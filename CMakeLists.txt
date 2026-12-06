@@ -5,9 +5,9 @@ cmake_minimum_required(VERSION 3.24)
 # libvirtualhid requires 3.24
 # todo - set this conditionally
 
-project(Sunshine VERSION 0.0.0
+project(Lumax VERSION 0.0.0
         DESCRIPTION "Self-hosted game stream host for Moonlight"
-        HOMEPAGE_URL "https://sunshine.lizardbyte.dev")
+        HOMEPAGE_URL "https://github.com/saxlamen/Lumax")
 
 if(APPLE)
     # Pin the minimum macOS version instead of letting CMake inherit the build machine's SDK. An
@@ -56,10 +56,7 @@ set(PROJECT_FQDN "cc.saxcave.lumax")
 
 set(PROJECT_BRIEF_DESCRIPTION "GameStream host for Moonlight")  # must be <= 35 characters
 
-set(PROJECT_LONG_DESCRIPTION "Offering low latency, cloud gaming server capabilities with support for AMD, Intel, \
-and Nvidia GPUs for hardware encoding. Software encoding is also available. You can connect to Sunshine from any \
-Moonlight client on a variety of devices. A web UI is provided to allow configuration, and client pairing, from \
-your favorite web browser. Pair from the local server or any mobile device.")
+set(PROJECT_LONG_DESCRIPTION "Low latency game streaming from a Mac to any Moonlight client. Hardware encoding runs through VideoToolbox on Apple Silicon and Intel, with HDR capture and HDR10 metadata, on-demand virtual displays, system audio capture, native HID gamepads and clipboard sync. Configuration and client pairing happen in the web UI from any browser.")
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     message(STATUS "Setting build type to 'Release' as none was specified.")

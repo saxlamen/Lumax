@@ -362,13 +362,13 @@ TEST_F(ProcessPNGTest, CheckValidPNG_NonExistentFile) {
 }
 
 TEST_F(ProcessPNGTest, CheckValidPNG_RealFile) {
-  // Test with the actual sunshine.png from the project root
+  // Test with the actual lumax.png from the project root
 
   // Only run this test if the file exists
-  if (const fs::path sunshine_png = fs::path(SUNSHINE_SOURCE_DIR) / "sunshine.png"; fs::exists(sunshine_png)) {
+  if (const fs::path sunshine_png = fs::path(SUNSHINE_SOURCE_DIR) / "lumax.png"; fs::exists(sunshine_png)) {
     EXPECT_TRUE(proc::check_valid_png(sunshine_png));
   } else {
-    GTEST_SKIP() << "sunshine.png not found in project root";
+    GTEST_SKIP() << "lumax.png not found in project root";
   }
 }
 

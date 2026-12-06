@@ -36,12 +36,11 @@ else {
 const emitTrayIconsPlugin = {
     name: 'emit-tray-icons',
     buildStart() {
-        const trayIconRelPath = process.platform === 'darwin'
-            ? 'src_assets/macos/build/lumax-tray.svg'
-            : 'sunshine.svg';
+        // This fork builds for macOS only, so the tray art always comes from the bundle source.
+        const trayIconRelPath = 'src_assets/macos/build/lumax-tray.svg';
         this.emitFile({
             type: 'asset',
-            fileName: 'images/logo-sunshine.svg',
+            fileName: 'images/logo-lumax.svg',
             source: fs.readFileSync(resolve(projectRoot, trayIconRelPath)),
         });
 
