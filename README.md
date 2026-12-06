@@ -8,6 +8,12 @@
   <h4 align="center">Self-hosted game stream host for Moonlight, built for the Mac.</h4>
 </div>
 
+<p align="center">
+  <a href="README.md">English</a> ·
+  <a href="README.zh-Hant.md">繁體中文</a> ·
+  <a href="README.zh-Hans.md">简体中文</a>
+</p>
+
 <div align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--only-blue.svg?style=for-the-badge" alt="License: GPL-3.0-only"></a>
   <a href="https://github.com/saxlamen/Lumax/stargazers"><img src="https://img.shields.io/github/stars/saxlamen/Lumax.svg?logo=github&style=for-the-badge" alt="GitHub stars"></a>
@@ -26,17 +32,48 @@ Pair it from any Moonlight client and stream your desktop or a game window with 
 Sunshine is known for. Configuration and pairing happen in the web UI upstream provides, extended
 with the macOS options listed below.
 
-## ✨ What Lumax adds over upstream
+## 🕰️ From Lumen to Lumax
+
+Lumax grew out of **Lumen**, an earlier macOS focused fork of Sunshine. Lumen tracked a newer
+upstream release than the one this branch started from, and when the two were reconciled the result
+was restructured rather than merged: Linux and Windows were dropped, the macOS capture path was
+rewritten around a session loop, and the features worth keeping were carried across one at a time.
+
+The split is visible in the tree, so the table below is not a claim but something you can check.
+`hdr_capture.h`, `smooth_scroll`, `vd_helper`, `virtual_display`, `permissions`, `misc`, the HID
+gamepad files and the Core Audio tap audio all exist on both lines. The Qt tray, the ScreenCaptureKit
+audio path, `nv12_zero_device` and `capture_guard` exist only on the Lumen side, and `tray_macos.mm`,
+`sc_capture_loop`, `vt_encoder` and `clipboard_macos` exist only here.
+
+One consequence is worth knowing about: Lumen captured system audio through ScreenCaptureKit, which
+works from macOS 12.3, while Lumax uses Core Audio taps, which need macOS 14 or newer. Since Lumax
+targets 15.0 anyway this costs nothing today, but it is why the requirement is stated as it is.
+
+## ✨ Features
+
+### Carried over from Lumen
 
 | Area | What it does |
 |---|---|
 | HDR | Captures HDR through ScreenCaptureKit and synthesises HDR10 mastering metadata, on by default. `capture_dynamic_range_macos` chooses `sdr`, `hdr_local` or `hdr_canonical`, and four tunables override the derived peak, black, MaxCLL and MaxFALL. [docs/macos_hdr.md](docs/macos_hdr.md) records the measurements behind the thresholds. |
-| System audio | Captures all system output through Core Audio taps, alongside microphone capture, with a drop-one-oldest queue policy. |
-| Virtual displays | Creates an on-demand virtual display matching what the client asked for, in a separate `vd_helper` process so a display failure cannot take the host with it. Displays are reused across sessions and keep their scaling through rebuilds via a deterministic serial. |
-| Gamepads | Presents a native macOS HID gamepad in one of two descriptor modes, standard Xbox (Usage 0x05) or generic joystick (Usage 0x04), with keyboard and mouse injection as a fallback. |
-| Input | Bidirectional clipboard sync, pixel-based smooth scrolling with inertia, dynamic bitrate, a cursor toggle that applies to a running session, and a per-session display name override for capture. |
-| Menu bar app | A native AppKit tray instead of Qt: permission state at a glance, start at login through `SMAppService`, and a first-run guide that opens the pane for whichever macOS permission is still missing. |
-| Packaging | A DMG with a checkbox installer, signed and notarised when a Developer ID identity is configured, and checked end to end after the build. It is produced from a desktop session so the Finder layout step can run. |
+| System audio | Captures all system output through Core Audio taps, alongside microphone capture. |
+| Virtual displays | Creates an on-demand virtual display matching what the client asked for, in a separate `vd_helper` process so a display failure cannot take the host with it. |
+| Gamepads | Presents a native macOS HID gamepad, with keyboard and mouse injection as a fallback. |
+| Smooth scrolling | Pixel-based smooth scrolling with inertia, plus scroll diagnostics for measuring it. |
+| Permission handling | A first-run guide that opens the pane for whichever macOS permission is still missing, start at login, and the state of every permission in the tray menu. |
+| Input details | Drop-one-oldest audio queue policy, a cursor toggle that applies to a running session, and persistence of that choice. |
+
+### Added in Lumax
+
+| Area | What it does |
+|---|---|
+| Menu bar app | A native AppKit tray replacing the Qt one, so the app has no Qt runtime to carry. |
+| Capture path | Rewritten around an explicit session loop (`sc_capture_loop`) with a per-session display name override, which is what makes HDR and virtual display behaviour predictable across sessions. |
+| Encoding | A dedicated VideoToolbox encoder module, including dynamic bitrate. |
+| Clipboard | Bidirectional clipboard sync between host and client. |
+| Gamepad descriptor | A choice of standard Xbox (Usage 0x05) or generic joystick (Usage 0x04) presentation. |
+| Virtual display lifecycle | Displays are reused across sessions and keep their scaling through rebuilds via a deterministic serial. |
+| Packaging | A DMG with a checkbox installer and selectable provisioning profiles, signed and notarised when a Developer ID identity is configured, and checked end to end after the build. |
 
 ## 🖥️ Requirements
 
@@ -112,11 +149,12 @@ Lumax is a fork of [Sunshine](https://github.com/LizardByte/Sunshine), copyright
 contributors and LizardByte, licensed **GPL-3.0-only**. The upstream license text is kept in
 [LICENSE](LICENSE) and the third-party notices in [NOTICE](NOTICE).
 
-This fork modifies Sunshine for macOS: the Linux and Windows backends are removed, the macOS capture
-and encode path is rewritten around VideoToolbox and ScreenCaptureKit, and HDR, virtual display,
-native HID gamepad, clipboard and smooth scrolling support are added. Those changes are recorded
-commit by commit in the history, and the macOS specific measurements and decisions are documented
-under `docs/`.
+Lumax itself grew out of Lumen, also a fork of Sunshine, and the features carried over from it are
+listed above. This fork modifies Sunshine for macOS: the Linux and Windows backends are removed, the
+macOS capture and encode path is rewritten around VideoToolbox and ScreenCaptureKit, and HDR,
+virtual display, native HID gamepad, clipboard and smooth scrolling support are added. Those changes
+are recorded commit by commit in the history, and the macOS specific measurements and decisions are
+documented under `docs/`.
 
 ## ❓ Support
 

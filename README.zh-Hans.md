@@ -1,0 +1,152 @@
+<div align="center">
+  <img
+    src="src_assets/macos/build/lumax.svg"
+    alt="Lumax 图标"
+    width="256"
+/>
+  <h1 align="center">Lumax</h1>
+  <h4 align="center">自行架设的 Moonlight 游戏串流主机，专为 Mac 打造。</h4>
+</div>
+
+<p align="center">
+  <a href="README.md">English</a> ·
+  <a href="README.zh-Hant.md">繁體中文</a> ·
+  <a href="README.zh-Hans.md">简体中文</a>
+</p>
+
+<div align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--only-blue.svg?style=for-the-badge" alt="许可：GPL-3.0-only"></a>
+  <a href="https://github.com/saxlamen/Lumax/stargazers"><img src="https://img.shields.io/github/stars/saxlamen/Lumax.svg?logo=github&style=for-the-badge" alt="GitHub stars"></a>
+  <a href="https://github.com/saxlamen/Lumax/releases"><img src="https://img.shields.io/badge/macOS-15.0%2B-black.svg?style=for-the-badge&logo=apple&logoColor=white" alt="需要 macOS 15.0 或更高版本"></a>
+</div>
+
+## ℹ️ 关于
+
+Lumax 是运行在 macOS 上、自行架设的 Moonlight 游戏串流主机。它是
+[Sunshine](https://github.com/LizardByte/Sunshine) 的分支，但整个围绕 Mac 平台层重建：这个 build
+不包含 Linux 与 Windows 的平台目标，剩下的部分是 VideoToolbox 编解码、ScreenCaptureKit 采集、
+Core Audio taps、CGVirtualDisplay 与原生 HID 手柄路径，而且包成菜单栏常驻程序，不是后台服务。
+
+从任何 Moonlight 客户端配对，就能串流你的桌面或游戏窗口，延迟表现与 Sunshine 一贯的水准相同。
+设置与配对都在上游提供的网页界面里完成，并附上下面列出的 macOS 选项。
+
+## 🕰️ 从 Lumen 到 Lumax
+
+Lumax 源自 **Lumen**，一个较早的、以 macOS 为主的 Sunshine 分支。Lumen 跟踪的上游版本比这个
+分支的起点新，两边整合的结果不是合并，而是重建：拿掉 Linux 与 Windows、把 macOS 的采集路径
+围绕会话循环重写，然后把值得留的功能一个个搬过来。
+
+这个分界在 tree 里看得出来，所以下面的表格不是说法，而是你可以自己查证的东西。
+`hdr_capture.h`、`smooth_scroll`、`vd_helper`、`virtual_display`、`permissions`、`misc`、HID
+手柄那几个文件，还有 Core Audio tap 的音频，两条线都存在。Qt tray、ScreenCaptureKit 的音频
+路径、`nv12_zero_device` 与 `capture_guard` 只存在于 Lumen 那侧；`tray_macos.mm`、
+`sc_capture_loop`、`vt_encoder` 与 `clipboard_macos` 则只有这边有。
+
+有一个后果值得知道：Lumen 通过 ScreenCaptureKit 采集系统音频，那从 macOS 12.3 就能用；Lumax 改用
+Core Audio taps，需要 macOS 14 或更高。因为 Lumax 本来就要求 15.0，今天这不造成任何损失，但这正是
+需求条件为什么这样写的原因。
+
+## ✨ 功能
+
+### 从 Lumen 带过来的
+
+| 领域 | 做什么 |
+|---|---|
+| HDR | 通过 ScreenCaptureKit 采集 HDR 并合成 HDR10 mastering 元数据，默认开启。`capture_dynamic_range_macos` 可选 `sdr`、`hdr_local` 或 `hdr_canonical`，另有四个可调参数覆盖推导出的峰值、黑位、MaxCLL 与 MaxFALL。[docs/macos_hdr.md](docs/macos_hdr.md) 记录了阈值背后的测量。 |
+| 系统音频 | 通过 Core Audio taps 采集所有系统输出，并支持麦克风采集。 |
+| 虚拟显示器 | 按客户端要求创建随需虚拟显示器，跑在独立的 `vd_helper` 进程里，所以显示器出问题不会拖垮主机。 |
+| 手柄 | 呈现原生 macOS HID 手柄，并保留键盘与鼠标注入作为后备。 |
+| 平滑滚动 | 带惯性的像素级平滑滚动，另有滚动诊断工具可供测量。 |
+| 权限处理 | 首次运行时向导，直接打开还缺的那个 macOS 权限设置面板；开机自动启动；菜单栏里列出每一项权限的状态。 |
+| 输入细节 | drop-one-oldest 音频队列策略、可应用到进行中会话的光标开关，以及该选择的持久化。 |
+
+### Lumax 新增的
+
+| 领域 | 做什么 |
+|---|---|
+| 菜单栏程序 | 用原生 AppKit tray 取代 Qt 的那个，所以程序不必背着 Qt runtime。 |
+| 采集路径 | 围绕明确的会话循环（`sc_capture_loop`）重写，并支持会话级别的 display name 覆盖，这是 HDR 与虚拟显示器行为能跨会话保持一致的原因。 |
+| 编解码 | 独立的 VideoToolbox 编解码模块，含动态比特率。 |
+| 剪贴板 | 主机与客户端之间的双向剪贴板同步。 |
+| 手柄描述符 | 可选标准 Xbox（Usage 0x05）或通用摇杆（Usage 0x04）的呈现方式。 |
+| 虚拟显示器生命周期 | 显示器可跨会话重用，并通过确定性序列号在重建后保持缩放设置。 |
+| 打包 | 附 checkbox 安装向导与可选描述文件（provisioning profile）的 DMG；有设置 Developer ID 身份时会签名并公证，build 完会自己验一遍。 |
+
+## 🖥️ 需求
+
+- **macOS 15.0 或更高版本。** 这是 build 所声明的部署目标。附带的第三方库可能垫高实际
+  下限：在较新的 macOS 上 build 出来的 DMG 会带着那台机器的依赖，所以要在 CI 上 build，或在你能
+  支持的最旧系统上 build。[CMakeLists.txt](CMakeLists.txt) 说明那个界限是从哪来的。
+- **Apple Silicon 或 Intel。** HDR 采集的 dynamic range 需要 Apple Silicon 与 macOS 15 或更高。
+- **一个 Moonlight 客户端**，装在你想要玩的那台设备上。
+- **屏幕录制与辅助功能**权限。Lumax 会在首次运行时要求它需要的权限，并在菜单栏里列出每一项的状态；
+  系统音频与麦克风采集各自声明自己的用途说明，以同样方式授权。
+
+## 📦 安装
+
+从 [Releases](https://github.com/saxlamen/Lumax/releases) 下载 DMG，打开它，运行安装向导，或把
+`Lumax.app` 拖进「应用程序」。磁盘映像里也直接放了程序本体，在安装向导旁边一个隐藏的 `.Lumax`
+文件夹。
+
+没有用 Developer ID 签名并公证的 build，首次启动时会被 Gatekeeper 拦下：对程序点右键、选「打开」，
+然后确认。
+
+## 🔨 从源码 build
+
+需要 Xcode 命令行工具与 CMake 3.24 或更高版本。
+
+```bash
+./tools/macos-dmg/lumax-dmg.command --full
+```
+
+这会 configure、build、打包，然后验证 DMG，成品放在桌面上，名为
+`Lumax-<version>-<arch>.dmg`。好用的参数：
+
+| 参数 | 效果 |
+|---|---|
+| `--full` | 重跑 CMake、build 与打包。改过代码之后用这个。 |
+| *（不带参数）* | 用现有的 build tree 重新打包，只有在签名身份变了才重 build。 |
+| `--unsigned` | 跳过签名与公证，用来检查流程本身能不能跑。 |
+| `--release` | 用 Developer ID 描述文件签名并公证。 |
+| `--dev` | 用 Apple Development 描述文件签名，本机测试 Virtual HID 时用。 |
+| `--profile=X` | 用名称、文件名或路径指定描述文件。 |
+
+要在桌面会话里跑，不要通过 SSH。打包最后一步会通过 AppleScript 驱动 Finder 排 DMG 窗口，
+而后台 session 里没有可交互的 Finder 可回应，所以它会一直等到天荒地老。
+
+`scripts/macos_build.sh` 是下面那层，也可以直接驱动。
+
+## ⚙️ 设置
+
+跑起来之后，开 <https://localhost:47990> 就能配对客户端与改设置。macOS 的选项 — HDR、虚拟显示器、
+光标、平滑滚动、手柄描述符模式、剪贴板同步 — 跟其他选项在同一个标签页里。每个选项都在
+[docs/configuration.md](docs/configuration.md) 有文档。
+
+## 📚 文档
+
+| 文档 | 内容 |
+|---|---|
+| [docs/configuration.md](docs/configuration.md) | 每一个设置选项，含默认值与可选值。 |
+| [docs/macos_hdr.md](docs/macos_hdr.md) | HDR 采集的测量、由它们推导出的阈值，以及一个 HDR 会话还待回答的问题。 |
+| [docs/macos_migration.md](docs/macos_migration.md) | 在 build 之间移动，以及之后要检查什么。 |
+| [docs/macos_latency_audit.md](docs/macos_latency_audit.md) | 采集、编解码、音频与输入的延迟审计，含它的 review 与收敛两者的 thread。 |
+| [docs/troubleshooting.md](docs/troubleshooting.md) | 常见失败，与怎么读日志。 |
+| [docs/api.md](docs/api.md) | 上游提供的 REST API。 |
+
+有些继承自上游的文档还在讲 Linux、Windows 或 FreeBSD 的 build；那些还没有适配这个分支。
+
+## 🙏 Attribution
+
+Lumax 是 [Sunshine](https://github.com/LizardByte/Sunshine) 的分支，版权归 Sunshine 贡献者与
+LizardByte，许可为 **GPL-3.0-only**。上游的许可全文保留在 [LICENSE](LICENSE)，第三方声明在
+[NOTICE](NOTICE)。
+
+Lumax 本身源自 Lumen，同样是 Sunshine 的分支，从它带过来的功能列在上面。这个分支为 macOS 修改了
+Sunshine：拿掉 Linux 与 Windows 后端、把 macOS 的采集与编解码路径围绕 VideoToolbox 与
+ScreenCaptureKit 重写，并新增 HDR、虚拟显示器、原生 HID 手柄、剪贴板与平滑滚动支持。这些修改
+在 history 里逐笔记录，macOS 特有的测量与决策则写在 `docs/` 下。
+
+## ❓ 支持
+
+开一个 [issue](https://github.com/saxlamen/Lumax/issues)，附上 `~/.config/sunshine/sunshine.log`
+的内容，以及你本来期待发生什么事。
