@@ -1,0 +1,96 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project aims to
+adhere to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+Lumax has not published a release yet. Everything below is the state of the `main` branch as
+recorded by `LUMAX_VERSION`, and the section order follows the categories above rather than a
+release timeline.
+
+## [1.1.6] - Unreleased
+
+The first version of this fork. It grew out of Lumen, an earlier macOS focused fork of Sunshine;
+the two lines were reconciled by rebuilding rather than merging, so the features listed under
+Added are split by where they came from.
+
+### Added
+
+Carried over from Lumen:
+
+- HDR capture through ScreenCaptureKit with synthesised HDR10 mastering metadata, on by default.
+  `capture_dynamic_range_macos` selects `sdr`, `hdr_local` or `hdr_canonical`, and four tunables
+  override the derived peak, black, MaxCLL and MaxFALL.
+- Pixel-based smooth scrolling with inertia, plus scroll diagnostics at `disabled`, `enabled` and
+  `trace` verbosity.
+- On-demand virtual displays created in a separate `vd_helper` process, so a display failure cannot
+  take the host down.
+- A first-run permission guide that opens the pane for whichever macOS permission is missing, start
+  at login through `SMAppService`, and the state of every permission in the tray menu.
+- Native HID gamepad presentation with keyboard and mouse injection as a fallback.
+- Drop-one-oldest audio queue policy, and persistence of the cursor choice.
+
+New in this fork:
+
+- A native AppKit menu bar application replacing the Qt tray, so the app carries no Qt runtime.
+- A capture path rewritten around an explicit session loop (`sc_capture_loop`) with a per-session
+  display name override.
+- A dedicated VideoToolbox encoder module, including dynamic bitrate.
+- Bidirectional clipboard sync between host and client.
+- A choice of standard Xbox (Usage 0x05) or generic joystick (Usage 0x04) gamepad descriptors.
+- Virtual displays reused across sessions, keeping their scaling through rebuilds via a
+  deterministic serial.
+- Client support for VoidLink: `GET /displays` enumerates host displays with their scale metadata,
+  session launch accepts `useVdd` and `display_name`, and `change_bitrate` adjusts the bitrate
+  inside a running session.
+- A DMG with a checkbox installer and selectable provisioning profiles, signed and notarised when a
+  Developer ID identity is configured.
+- The web UI exposes the macOS options alongside the upstream ones.
+
+### Changed
+
+- Renamed throughout from Lumen to Lumax: the version file, the generated version header, the
+  environment variables, the Homebrew service labels and every user-facing string.
+- Pinned `CMAKE_OSX_DEPLOYMENT_TARGET` to 15.0 so a local build matches what CI declares instead of
+  inheriting the build machine's SDK.
+- The project name, homepage and long description in `CMakeLists.txt` now describe Lumax.
+- The web UI logo, favicon and menu bar icons are the Lumax artwork under Lumax names. The state
+  icons were already drawn from the Lumax design and only needed renaming.
+- Documentation is available in English, Traditional and Simplified Chinese.
+
+### Fixed
+
+- macOS privacy prompts said "Sunshine" while the bundle said "Lumax", so granting a permission
+  appeared to authorize a different application. All four usage descriptions now name the product.
+- The app bundle declared no minimum system version, so an older macOS reported a generic launch
+  failure instead of the version requirement. `LSMinimumSystemVersion` is now set from the
+  deployment target.
+- `env_number` parsed HDR tunables with floating point `std::from_chars`, which is unavailable
+  before macOS 26. The branch could not compile at the minimum version it declared.
+- `tools/macos-verify` searched for `~/Desktop/Lumen-*.dmg` and `/Applications/Sunshine.app` while
+  the packager produces `Lumax-*.dmg` with the bundle at `.Lumax/Lumax.app`, so the verify, restore
+  and autostart scripts could not run against a real artifact.
+- The `.gitignore` rule for `build/` matched `src_assets/macos/build/` as well, so new assets in
+  the bundle source directory were silently ignored.
+- `uv sync --locked` failed on every checkout because a dependency group pointed at a submodule this
+  branch does not carry, which also prevented the formatting tooling from running.
+- Eleven configuration options existed in code but nowhere else, so they were invisible in the web
+  UI and absent from the reference.
+
+### Removed
+
+- The Linux and Windows platform targets and packaging. This is a macOS only fork.
+- Twenty-six of the twenty-seven CI workflows, which either targeted a platform this branch does not
+  build or wrapped automation belonging to another project's infrastructure.
+- The Docker images, the Homebrew formula, and the Crowdin, SonarCloud and Read the Docs
+  configuration that only those workflows used.
+
+### Documentation
+
+- `docs/macos_hdr.md`, `docs/macos_migration.md`, the latency audit and its review, and the
+  measurement scripts they cite were carried over from the earlier line and are now referenced
+  correctly from the source.
+- `docs/configuration.md` documents every option, including the eleven that were missing.
+
+[1.1.6]: https://github.com/saxlamen/Lumax/releases
