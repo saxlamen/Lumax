@@ -43,4 +43,4 @@ namespace platf::macos {
    * @param high_res_distance Scroll distance in protocol units.
    */
   void hscroll(int high_res_distance);
-}
+}  // namespace platf::macos

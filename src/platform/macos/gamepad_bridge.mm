@@ -4,13 +4,13 @@
  */
 #include "gamepad_bridge.h"
 
-#include <libvirtualhid/license.hpp>
-
 #include "gamepad.h"
 #include "hid_gamepad.h"
 #include "src/config.h"
 #include "src/logging.h"
 #include "src/platform/virtualhid_input.h"
+
+#include <libvirtualhid/license.hpp>
 
 namespace platf::macos {
   namespace {

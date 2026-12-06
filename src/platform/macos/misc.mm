@@ -42,12 +42,12 @@
 
 // local includes
 #include "misc.h"
-#include "virtual_display.h"
 #include "src/compat/boost_process.h"
 #include "src/config.h"
 #include "src/entry_handler.h"
 #include "src/logging.h"
 #include "src/platform/common.h"
+#include "virtual_display.h"
 
 using namespace std::literals;
 namespace fs = std::filesystem;
@@ -354,6 +354,7 @@ namespace platf {
         ::virtual_display_destroy();
       }
     };
+
     return std::make_unique<macos_deinit_t>();
   }
 

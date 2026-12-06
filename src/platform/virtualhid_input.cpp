@@ -26,8 +26,9 @@
 #include "src/logging.h"
 #include "virtualhid_input.h"
 #ifdef __APPLE__
-  #include <ApplicationServices/ApplicationServices.h>
   #include "src/platform/macos/smooth_scroll.h"
+
+  #include <ApplicationServices/ApplicationServices.h>
 #endif
 
 using namespace std::literals;
@@ -1165,14 +1166,14 @@ namespace platf {
    * @return Owning handle for the global virtual input backend.
    */
   input_t input() {
-#ifdef __APPLE__
+  #ifdef __APPLE__
     macos::init_smooth_scroll();
-#endif
+  #endif
     return input_t {new input_raw_t {}};
   }
 
   std::unique_ptr<client_input_t> allocate_client_input_context(input_t &input) {
-#ifdef __APPLE__
+  #ifdef __APPLE__
     // libvirtualhid caches CGMainDisplayID() inside its runtime SharedState.
     // When a virtual display becomes the main display for a session, refresh
     // the runtime so mouse/pointer bounds target the new main display.
@@ -1180,7 +1181,9 @@ namespace platf {
     const bool no_active_gamepads = std::none_of(
       input->virtualhid.gamepads.begin(),
       input->virtualhid.gamepads.end(),
-      [](const auto &slot) { return slot != nullptr; }
+      [](const auto &slot) {
+        return slot != nullptr;
+      }
     );
     if (vd_id != 0 && no_active_gamepads) {
       BOOST_LOG(info) << "Refreshing libvirtualhid runtime for virtual display "sv << vd_id
@@ -1193,14 +1196,14 @@ namespace platf {
         input->virtualhid.refresh_mouse();
       }
     }
-#endif
+  #endif
     return std::make_unique<client_input_raw_t>(input);
   }
 
   void freeInput(input_raw_t *input) {
-#ifdef __APPLE__
+  #ifdef __APPLE__
     macos::shutdown_smooth_scroll();
-#endif
+  #endif
     std::default_delete<input_raw_t> {}(input);
   }
 
