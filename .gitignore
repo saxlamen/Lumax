@@ -38,7 +38,9 @@
 .vscode/
 
 # build directories
-build/
+# Anchored to the repository root: an unanchored build/ also matches src_assets/macos/build/,
+# where the bundle icon and plist template live, so new assets there were silently ignored.
+/build/
 cmake-*/
 /.dockle/
 /_site/
