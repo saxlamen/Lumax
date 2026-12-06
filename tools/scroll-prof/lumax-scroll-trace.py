@@ -1,24 +1,24 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-lumen-scroll-trace.py — 解析 Lumen 的 per-packet trace，並在離端重放候補的 pacing 演算法。
+lumax-scroll-trace.py — 解析 Lumax 的 per-packet trace，並在離端重放候補的 pacing 演算法。
 
-trace 需要 LUMEN_SCROLL_DIAGNOSTICS=trace（放在 LaunchAgent plist 的 EnvironmentVariables），
+trace 需要 LUMAX_SCROLL_DIAGNOSTICS=trace（放在 LaunchAgent plist 的 EnvironmentVariables），
 會輸出兩類行：
   macOS scroll trace: input  phase=none dy=-41 dx=0 interval=25.1ms velocity_y=... mode=host_inertia
   macOS scroll trace: output phase=0 momentum_phase=0 dy=-41 dx=0
 
 input 行 = 從 client 來的 scroll packet（已經換算成 pixel，尚未注入）
-output 行 = 實際 CGEventPost 出去的事件（包含 Lumen 慣性迴圈自己加的）
+output 行 = 實際 CGEventPost 出去的事件（包含 Lumax 慣性迴圈自己加的）
 
 用途一：看清楚 client packet 到底是不是「爆發式」抵達（burst + 空隙）。
 用途二：把 input 序列当作輸入，離端模擬不同 latency target 的 leaky-bucket pacing，
         比較静帧% / Δv p95 / 額外延遲，先挑好參數再上機測。
 
 用法：
-  python3 lumen-scroll-trace.py                 # 解析最近一段 trace 並跑離端模擬
-  python3 lumen-scroll-trace.py --since 10:55   # 只看這個時刻之後
-  python3 lumen-scroll-trace.py --selftest      # 用合成的爆發流量驗證模擬器
+  python3 lumax-scroll-trace.py                 # 解析最近一段 trace 並跑離端模擬
+  python3 lumax-scroll-trace.py --since 10:55   # 只看這個時刻之後
+  python3 lumax-scroll-trace.py --selftest      # 用合成的爆發流量驗證模擬器
 """
 
 import argparse
@@ -229,7 +229,7 @@ def run_compare(packets):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Lumen scroll trace 解析 + pacing 离线模拟")
+    ap = argparse.ArgumentParser(description="Lumax scroll trace 解析 + pacing 离线模拟")
     ap.add_argument("--log", default=LOG_PATH)
     ap.add_argument("--since", help="只看这个时刻之后，例如 10:55 或 10:55:30")
     ap.add_argument("--selftest", action="store_true", help="用合成的爆发流量验证模拟器")
@@ -247,7 +247,7 @@ def main():
         since = args.since if len(args.since) > 5 else args.since + ":00"
     inputs, outputs = parse(args.log, since)
     if len(inputs) < 5:
-        print("trace 行不足（需要 LUMEN_SCROLL_DIAGNOSTICS=trace，并从 client 滑动几秒）。")
+        print("trace 行不足（需要 LUMAX_SCROLL_DIAGNOSTICS=trace，并从 client 滑动几秒）。")
         return 1
 
     print(f"input packets={len(inputs)}  output events={len(outputs)}  "
@@ -276,7 +276,7 @@ def main():
 
     if outputs and inputs:
         matched = sum(1 for o in outputs if any(abs(o["t"] - p["t"]) < 4 and abs(abs(o["dy"]) - abs(p["dy"])) < 3 for p in inputs))
-        print(f"\n  output 可对应到 packet 的：{matched}/{len(outputs)} → Lumen 自己加的事件 {len(outputs) - matched} 个")
+        print(f"\n  output 可对应到 packet 的：{matched}/{len(outputs)} → Lumax 自己加的事件 {len(outputs) - matched} 个")
 
     # 放手窗口：最後一個 packet 到第一個慣性事件之間畫面是完全凍結的，使用者報的「卡一下」就是它。
     print("\n── 放手凍結窗口（最後一個 packet → 第一個慣性事件）")
@@ -361,7 +361,7 @@ def main():
             bumps += sum(1 for a, b in zip(vs, vs[1:]) if a > 30 and b / a > 1.25)
         print(f"  滑行中途速度回升 >25%：{bumps}/{frames} 个样本（{100 * bumps / max(1, frames):.1f}%）")
 
-    print("\n── 离线模拟（只喂 client packet 序列，不含 Lumen 现有惯性）")
+    print("\n── 离线模拟（只喂 client packet 序列，不含 Lumax 现有惯性）")
     run_compare(inputs)
     return 0
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-lumen-scroll-census.py — 把 Lumen log 裡的 "Scroll census" 行抽出來排成表格。
+lumax-scroll-census.py — 把 Lumax log 裡的 "Scroll census" 行抽出來排成表格。
 
 census 是 src/input.cpp 裡的計數（要 macos_smooth_scrolling_diagnostics = enabled）：
   client packets   = 從 Moonlight 收到的 scroll packet 數（batch 之前）
@@ -10,10 +10,10 @@ census 是 src/input.cpp 裡的計數（要 macos_smooth_scrolling_diagnostics =
   packets_per_event= 平均幾個 packet 被合成一個事件（=1 代表沒合併）
 
 用法：
-  python3 lumen-scroll-census.py                 # 最近 200 行
-  python3 lumen-scroll-census.py --since "10:31" # 只看在 10:31 之後
-  python3 lumen-scroll-census.py --csv out.csv   # 匯出（要跟 scroll-data 的 CSV 對時用）
-  python3 lumen-scroll-census.py --all           # 全部（含 rotate 掉的 log）
+  python3 lumax-scroll-census.py                 # 最近 200 行
+  python3 lumax-scroll-census.py --since "10:31" # 只看在 10:31 之後
+  python3 lumax-scroll-census.py --csv out.csv   # 匯出（要跟 scroll-data 的 CSV 對時用）
+  python3 lumax-scroll-census.py --all           # 全部（含 rotate 掉的 log）
 """
 
 import argparse
@@ -54,7 +54,7 @@ def parse(paths):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Lumen Scroll census 檢視器")
+    ap = argparse.ArgumentParser(description="Lumax Scroll census 檢視器")
     ap.add_argument("--log", default=LOG_PATH)
     ap.add_argument("--all", action="store_true", help="含 rotate 出去的 sunshine.log.N")
     ap.add_argument("--since", help="只看這個時刻之後，例如 10:31 或 10:31:20")

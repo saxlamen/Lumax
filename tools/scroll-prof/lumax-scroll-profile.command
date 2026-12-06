@@ -1,38 +1,38 @@
 #!/bin/bash
-# Lumen 滾動事件記錄器（trackpad smoothness profiler）
+# Lumax 滾動事件記錄器（trackpad smoothness profiler）
 #
 # 在「被遙控的那一端」（Mac 主機）記錄實際送進系統的 scroll 事件：時間戳、事件間隔、
 # 像素位移、次像素位移、scroll phase / momentum phase、以及「是誰 inject 的」（pid）。
-# 之後用 lumen-scroll-compare.py 把三份記錄放在一起比較：
+# 之後用 lumax-scroll-compare.py 把三份記錄放在一起比較：
 #
 #   native   = 在這台 Mac 上直接用 touchpad 滑（原生基準）
-#   lumen    = 從 Moonlight client 滑進來（Lumen 用 CGEventPost 注入）
+#   lumax    = 從 Moonlight client 滑進來（Lumax 用 CGEventPost 注入）
 #   rustdesk = 從 RustDesk client 滑進來
 #
 # 用法：
-#   雙擊 lumen-scroll-profile.command → 會問你要記錄哪一種
-#   ./lumen-scroll-profile.command native            # 60 秒，含節奏引導
-#   ./lumen-scroll-profile.command lumen 45          # 45 秒
-#   ./lumen-scroll-profile.command lumen 45 --free   # 45 秒，不要節奏引導
-#   ./lumen-scroll-profile.command selftest          # 自己注入一段已知節奏，驗證腳本可用
-#   ./lumen-scroll-profile.command post [n]          # 只注入 n 個事件（給 selftest 用）
+#   雙擊 lumax-scroll-profile.command → 會問你要記錄哪一種
+#   ./lumax-scroll-profile.command native            # 60 秒，含節奏引導
+#   ./lumax-scroll-profile.command lumax 45          # 45 秒
+#   ./lumax-scroll-profile.command lumax 45 --free   # 45 秒，不要節奏引導
+#   ./lumax-scroll-profile.command selftest          # 自己注入一段已知節奏，驗證腳本可用
+#   ./lumax-scroll-profile.command post [n]          # 只注入 n 個事件（給 selftest 用）
 #   Ctrl-C 或按 Enter → 提前結束
 #
 # 需要「輸入監控」/「輔助使用」權限，而且一定要在 GUI session 裡跑（雙擊 .command 即可；
 # 從 SSH 跑會抓到 0 個事件，腳本會明確告訴你）。
 set -uo pipefail
 
-CACHE="$HOME/Library/Caches/lumen-scroll"
+CACHE="$HOME/Library/Caches/lumax-scroll"
 BIN="$CACHE/scrollprof"
 SRC="$CACHE/scrollprof.swift"
 STAMP="$CACHE/scrollprof.swift.built"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 
 # 記錄一律落在桌面，分析器就在旁邊（repo: tools/scroll-prof）。
-OUTDIR="${LUMEN_SCROLL_DATA:-$SCRIPT_DIR/../../var/scroll-data}"
+OUTDIR="${LUMAX_SCROLL_DATA:-$SCRIPT_DIR/../../var/scroll-data}"
 # Swift 側從環境變數讀寫位置（鎖定腳本自身目錄，與 repo 名稱無關）
-export LUMEN_SCROLL_DATA="$OUTDIR"
-ANALYZER="$SCRIPT_DIR/lumen-scroll-compare.py"
+export LUMAX_SCROLL_DATA="$OUTDIR"
+ANALYZER="$SCRIPT_DIR/lumax-scroll-compare.py"
 
 mkdir -p "$CACHE" "$OUTDIR"
 
@@ -317,7 +317,7 @@ guard !created.isEmpty else {
 let formatter = DateFormatter()
 formatter.dateFormat = "yyyyMMdd-HHmmss"
 let stamp = formatter.string(from: Date())
-let outDir = ProcessInfo.processInfo.environment["LUMEN_SCROLL_DATA"] ?? "~/Desktop/scroll-data"
+let outDir = ProcessInfo.processInfo.environment["LUMAX_SCROLL_DATA"] ?? "~/Desktop/scroll-data"
 let outPath = ("\(outDir)/\(label)_\(stamp).csv" as NSString).expandingTildeInPath
 
 print("記錄中：label=\(label)  時間軸 tap=\(created.joined(separator: "+"))  \(Int(duration)) 秒")
@@ -392,13 +392,13 @@ func finish(_ reason: String) {
       print("\n❌ selftest 連自己注入的事件都收不到 → 這個執行環境收不到 event tap。")
       print("   • launchctl managername 要是 Aqua（真的登入的桌面 session），Background 收不到")
       print("   • 系統設定 → 隱私與安全性 → 輸入監控 與 輔助使用：加入「終端機」")
-      print("   • 最穩的做法：在 Mac 桌面上雙擊 lumen-scroll-profile.command")
+      print("   • 最穩的做法：在 Mac 桌面上雙擊 lumax-scroll-profile.command")
     } else {
       print("\n⚠️ 一個事件都沒收到。常見原因：")
       print("   • 從 SSH 跑（launchctl managername = Background）→ 改成雙擊 .command")
       print("   • 沒給「輸入監控」權限")
       print("   • 這 \(Int(duration)) 秒內沒有人真的在滑")
-      print("   先跑一次：./lumen-scroll-profile.command selftest")
+      print("   先跑一次：./lumax-scroll-profile.command selftest")
     }
   } else if selftest {
     print("\n✅ selftest 收到 \(Store.shared.rows.count) 個事件（8ms 注入節奏），管線可用，可以開始正式記錄。")
@@ -464,7 +464,7 @@ fi
 
 # 從 SSH 跑的話幾乎一定收不到事件，先講清楚。
 if [ $# -eq 0 ]; then
-  printf "要記錄哪一種？native / lumen / rustdesk / selftest [native]: "
+  printf "要記錄哪一種？native / lumax / rustdesk / selftest [native]: "
   read -r ASK || ASK=""
   [ -z "${ASK:-}" ] && ASK="native"
   set -- "$ASK"

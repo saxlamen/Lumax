@@ -49,7 +49,7 @@ namespace args {
   int creds(const char *name, int argc, char *argv[]);
 
   /**
-   * @brief Report and optionally request the macOS permissions Lumen needs.
+   * @brief Report and optionally request the macOS permissions Lumax needs.
    *
    * @param name The program name.
    * @param argc The number of arguments passed to the command.

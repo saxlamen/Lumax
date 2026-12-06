@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""只看慣性的簡易檢測：讀一份 lumen 記錄，印一張表格加一句判定。
+"""只看慣性的簡易檢測：讀一份 lumax 記錄，印一張表格加一句判定。
 
 用法：
-  ./lumen-inertia.py                      # 自動取最新一份 lumen_*.csv
-  ./lumen-inertia.py scroll-data/xx.csv   # 指定檔案
+  ./lumax-inertia.py                      # 自動取最新一份 lumax_*.csv
+  ./lumax-inertia.py scroll-data/xx.csv   # 指定檔案
 
-指標全部從「系統實際收到的事件」（CGEvent tap）算，不靠 Lumen 自己的 log。
+指標全部從「系統實際收到的事件」（CGEvent tap）算，不靠 Lumax 自己的 log。
 卡頓會去對 ~/.config/sunshine/sunshine.log 裡的 Scroll census，區分是 client 沒包
-還是 Lumen 沒注入。
+還是 Lumax 沒注入。
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ import sys
 from collections import Counter
 
 REPO_ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-CSV_GLOB = os.path.join(REPO_ROOT, "var", "scroll-data", "lumen_*.csv")
+CSV_GLOB = os.path.join(REPO_ROOT, "var", "scroll-data", "lumax_*.csv")
 LOG_GLOB = os.path.expanduser("~/.config/sunshine/sunshine.log*")
 
 GOOD = "✅"
@@ -143,7 +143,7 @@ def analyze(events, census, start_ms):
             for clock, client_max, injected_max in census:
                 if abs(clock - when) > 3000:
                     continue
-                # client 停包會把注入端一起撐開；只有注入端較大才算 Lumen 的問題。
+                # client 停包會把注入端一起撐開；只有注入端較大才算 Lumax 的問題。
                 if 0.7 * gap <= client_max <= 1.4 * gap:
                     match = (client_max, injected_max)
                     break
@@ -159,7 +159,7 @@ def analyze(events, census, start_ms):
 def main():
     path = sys.argv[1] if len(sys.argv) > 1 else (max(glob.glob(CSV_GLOB), key=os.path.getmtime) if glob.glob(CSV_GLOB) else None)
     if not path or not os.path.exists(path):
-        print("找不到 lumen 記錄 CSV。")
+        print("找不到 lumax 記錄 CSV。")
         return 1
     events = load_events(path)
     if len(events) < 30:
@@ -185,7 +185,7 @@ def main():
         dist = st.median(t["distance"] for t in tails)
         length = st.median(t["length"] for t in tails)
         # 只給參考：連續甩動會被併成一段，而且絕對值會被原生來源的單位差放大；
-        # 要認真比較距離請用 lumen-scroll-compare.py，它會先校正 fixed 欄的單位。
+        # 要認真比較距離請用 lumax-scroll-compare.py，它會先校正 fixed 欄的單位。
         print(f"{'滑行段（參考）':<21}{f'median {dist:.0f}px / {length/1000:.2f}s':<26}{len(tails)} 段，單位未校正")
     else:
         print(f"{'尾巴':<22}{'找不到 >100px 的尾巴':<26}{WARN + ' 請做 6 次快速甩動'}")
@@ -197,7 +197,7 @@ def main():
         worst = max(stalls)[0]
         print(f"{'中段空窗':<22}{f'{len(stalls)} 次，最大 {worst:.0f}ms':<26}", end="")
         if verdicts and all(v[1] == "client 停包" for v in verdicts):
-            print(f"{WARN} client 端停包，非 Lumen")
+            print(f"{WARN} client 端停包，非 Lumax")
         else:
             print(f"{WARN} 需查 census 歸因")
         for gap, why, cmax, imax in verdicts[:3]:

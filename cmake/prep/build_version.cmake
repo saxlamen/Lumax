@@ -169,21 +169,21 @@ list(APPEND SUNSHINE_DEFINITIONS PROJECT_VERSION_MINOR="${PROJECT_VERSION_MINOR}
 list(APPEND SUNSHINE_DEFINITIONS PROJECT_VERSION_PATCH="${PROJECT_VERSION_PATCH}")
 list(APPEND SUNSHINE_DEFINITIONS PROJECT_VERSION_COMMIT="${GITHUB_COMMIT}")
 
-# Generate lumen_version.h from LUMEN_VERSION file so bumping Lumen version
-# only recompiles files that include lumen_version.h.
-set(LUMEN_VERSION_FILE "${CMAKE_SOURCE_DIR}/LUMEN_VERSION")
-if(EXISTS "${LUMEN_VERSION_FILE}")
-    file(STRINGS "${LUMEN_VERSION_FILE}" LUMEN_VERSION_STR LIMIT_COUNT 1)
-    string(STRIP "${LUMEN_VERSION_STR}" LUMEN_VERSION_STR)
+# Generate lumax_version.h from LUMAX_VERSION file so bumping Lumax version
+# only recompiles files that include lumax_version.h.
+set(LUMAX_VERSION_FILE "${CMAKE_SOURCE_DIR}/LUMAX_VERSION")
+if(EXISTS "${LUMAX_VERSION_FILE}")
+    file(STRINGS "${LUMAX_VERSION_FILE}" LUMAX_VERSION_STR LIMIT_COUNT 1)
+    string(STRIP "${LUMAX_VERSION_STR}" LUMAX_VERSION_STR)
 else()
-    set(LUMEN_VERSION_STR "1.0.0")
+    set(LUMAX_VERSION_STR "1.0.0")
 endif()
-file(WRITE "${CMAKE_BINARY_DIR}/lumen_version.h.tmp"
-"/**\n * @file lumen_version.h\n * @brief Generated Lumen version header.\n */\n#pragma once\n#define LUMEN_VERSION \"${LUMEN_VERSION_STR}\"\n")
+file(WRITE "${CMAKE_BINARY_DIR}/lumax_version.h.tmp"
+"/**\n * @file lumax_version.h\n * @brief Generated Lumax version header.\n */\n#pragma once\n#define LUMAX_VERSION \"${LUMAX_VERSION_STR}\"\n")
 execute_process(
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        "${CMAKE_BINARY_DIR}/lumen_version.h.tmp"
-        "${CMAKE_BINARY_DIR}/lumen_version.h"
+        "${CMAKE_BINARY_DIR}/lumax_version.h.tmp"
+        "${CMAKE_BINARY_DIR}/lumax_version.h"
 )
-file(REMOVE "${CMAKE_BINARY_DIR}/lumen_version.h.tmp")
-message("LUMEN_VERSION: ${LUMEN_VERSION_STR}")
+file(REMOVE "${CMAKE_BINARY_DIR}/lumax_version.h.tmp")
+message("LUMAX_VERSION: ${LUMAX_VERSION_STR}")

@@ -215,7 +215,7 @@ if [ -n "$SIGN" ] && [ "$STEP" = "dmg" ]; then
   fi
 fi
 
-VERSION="$(tr -d '[:space:]' < "$REPO/LUMEN_VERSION" 2>/dev/null || echo unknown)"
+VERSION="$(tr -d '[:space:]' < "$REPO/LUMAX_VERSION" 2>/dev/null || echo unknown)"
 if [ -n "$SIGN" ]; then
   if [ -n "$NOTARIZE" ]; then SIGN_TEXT="是（送公證）"; else SIGN_TEXT="是（只簽名，不送公證）"; fi
 else
