@@ -9,6 +9,19 @@ project(Sunshine VERSION 0.0.0
         DESCRIPTION "Self-hosted game stream host for Moonlight"
         HOMEPAGE_URL "https://sunshine.lizardbyte.dev")
 
+if(APPLE)
+    # Pin the minimum macOS version instead of letting CMake inherit the build machine's SDK. An
+    # unpinned build stamps LC_BUILD_VERSION with whatever macOS produced the artifact, so a DMG
+    # built here fails to launch on an older system with a generic load error that never mentions
+    # the OS version. Keep this in sync with MACOSX_DEPLOYMENT_TARGET in
+    # .github/workflows/ci-macos.yml, which matches the minimum required by the prebuilt macOS
+    # dependencies. CMake seeds this cache entry empty, so test the value instead of whether the
+    # entry exists; an explicit -DCMAKE_OSX_DEPLOYMENT_TARGET still wins over this default.
+    if(NOT CMAKE_OSX_DEPLOYMENT_TARGET)
+        set(CMAKE_OSX_DEPLOYMENT_TARGET "15.0" CACHE STRING "Minimum macOS version this build supports" FORCE)
+    endif()
+endif()
+
 # Minimum separately installed Virtual HID Broker version supported by this build.
 set(LIBVIRTUALHID_MINIMUM_VERSION "2026.914.1218.10")
 list(APPEND SUNSHINE_DEFINITIONS LIBVIRTUALHID_MINIMUM_VERSION="${LIBVIRTUALHID_MINIMUM_VERSION}")
