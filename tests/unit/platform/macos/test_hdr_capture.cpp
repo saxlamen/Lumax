@@ -305,7 +305,9 @@ TEST_F(MacosHdrDefaultsTest, ReadsTheEnvironmentTunables) {
 TEST_F(MacosHdrDefaultsTest, IgnoresMalformedTunables) {
   const mastering_defaults_t reference = platf::macos_hdr::mastering_defaults(5.0, unset_mastering_config());
 
-  for (const char *bad: {"", "abc", "12x", "1 2", "-5", "0x10"}) {
+  // The hand rolled scan has to reject exactly what std::from_chars rejected, which includes the
+  // hex float and the infinity/NaN spellings that std::strtod would otherwise read as numbers.
+  for (const char *bad: {"", "abc", "12x", "1 2", "-5", "0x10", "inf", "nan", " 12", "12 ", "1e"}) {
     setenv("LUMAX_HDR_MAX_LUMINANCE", bad, 1);
     EXPECT_DOUBLE_EQ(reference.max_luminance_nits, platf::macos_hdr::mastering_defaults(5.0, unset_mastering_config()).max_luminance_nits) << "value was [" << bad << ']';
 

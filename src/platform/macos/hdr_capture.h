@@ -11,7 +11,6 @@
 #pragma once
 
 // standard includes
-#include <charconv>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -267,9 +266,24 @@ namespace platf::macos_hdr {
     }
 
     const std::string_view text {value};
-    double parsed = fallback;
-    const auto result = std::from_chars(text.data(), text.data() + text.size(), parsed);
-    if (result.ec != std::errc {} || result.ptr != text.data() + text.size() || !std::isfinite(parsed) || parsed < 0.0) {
+    if (text.empty()) {
+      return fallback;
+    }
+
+    // std::from_chars for floating point types is unavailable before macOS 26, which is below the
+    // minimum version this host builds for, so the scan is done by hand. A plain decimal only ever
+    // holds digits, a point, an exponent marker and a sign, so refusing any other character is what
+    // keeps the hex float and the inf/nan spellings that std::strtod also accepts from being
+    // trusted. The C locale that main.cpp pins is what keeps the point a point.
+    for (const char c: text) {
+      if ((c < '0' || c > '9') && c != '.' && c != 'e' && c != 'E' && c != '+' && c != '-') {
+        return fallback;
+      }
+    }
+
+    char *end = nullptr;
+    const double parsed = std::strtod(text.data(), &end);
+    if (end != text.data() + text.size() || !std::isfinite(parsed) || parsed < 0.0) {
       return fallback;
     }
     return parsed;
