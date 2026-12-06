@@ -20,7 +20,7 @@ namespace platf {
     struct permission_state_t {
       std::string key;  ///< Stable identifier, also the `--report` name.
       std::string name;  ///< Short label for a menu, matching the name macOS uses.
-      std::string purpose;  ///< What Lumen needs the permission for.
+      std::string purpose;  ///< What Lumax needs the permission for.
       std::string action;  ///< What the user has to do, which is not always a switch.
       std::string pane;  ///< System Settings deep link for the matching list.
       bool granted;  ///< What macOS says right now.
@@ -52,9 +52,9 @@ namespace platf {
     void guide_missing_permissions_on_first_run();
 
     /**
-     * @brief Report the macOS permissions Lumen needs, live.
+     * @brief Report the macOS permissions Lumax needs, live.
      *
-     * The checks have to run in Lumen's own process, and they are re-read on every
+     * The checks have to run in Lumax's own process, and they are re-read on every
      * call so a guide can notice the user flipping a switch.
      *
      * @return One entry per required permission, in the order a guide should present them.
@@ -84,9 +84,9 @@ namespace platf {
     bool request_permission(const std::string &key, bool prompt = true);
 
     /**
-     * @brief Report and optionally request the macOS permissions Lumen needs.
+     * @brief Report and optionally request the macOS permissions Lumax needs.
      *
-     * The checks have to run in Lumen's own process because macOS attributes a
+     * The checks have to run in Lumax's own process because macOS attributes a
      * permission to whichever process asks for it, not to the installation the
      * user is configuring: a probe run from a shell script reports the terminal's
      * permissions instead.

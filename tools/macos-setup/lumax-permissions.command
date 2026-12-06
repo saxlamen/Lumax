@@ -1,10 +1,10 @@
 #!/bin/bash
-# Lumen macOS 授权引导（四项 TCC 授权 + 引导开启）
+# Lumax macOS 授权引导（四项 TCC 授权 + 引导开启）
 #
 # 为什么要这个工具：macOS 把权限给「提出要求的那个程序」，不是给你想配置的那个安装。
-# 所以外面写的脚本读到的都是它自己（或 Terminal）的权限，只有 Lumen 自己跑出来的
+# 所以外面写的脚本读到的都是它自己（或 Terminal）的权限，只有 Lumax 自己跑出来的
 # 结果才算数。分工是：
-#   app（lumen --permissions）：查询 + 向系统要求 + 决定顺序，一次一项
+#   app（lumax --permissions）：查询 + 向系统要求 + 决定顺序，一次一项
 #   这个脚本：你看到的一切（中文说明、现在该开哪个面板、进度、结束后的动作）
 # 两者靠 report 档案沟通：引导进程会在里面写 active=<key> 表示「现在这项」。
 #
@@ -13,8 +13,8 @@
 set -u
 
 APP="/Applications/Sunshine.app"
-BREW="/opt/homebrew/opt/lumen/bin/lumen"
-REPORT="$(mktemp /tmp/lumen-permissions.XXXXXX)"
+BREW="/opt/homebrew/opt/lumax/bin/lumax"
+REPORT="$(mktemp /tmp/lumax-permissions.XXXXXX)"
 trap 'rm -f "$REPORT" "$REPORT.tmp"' EXIT
 
 # key 的顺序与内容要和 src/platform/macos/permissions.mm 里的 key 一致
@@ -30,7 +30,7 @@ ACTIONS=(
 )
 
 # 每一项最多等 5 分钟（完全磁盘访问要拖档案）
-WAIT_PER_ITEM="${LUMEN_PERMS_WAIT:-300}"   # 测试时可以缩短
+WAIT_PER_ITEM="${LUMAX_PERMS_WAIT:-300}"   # 测试时可以缩短
 
 green() { printf '\033[32m%s\033[0m\n' "$1"; }
 red() { printf '\033[31m%s\033[0m\n' "$1"; }
@@ -50,9 +50,9 @@ index_of() {
 # 授权窗、系统设置面板、Finder 里选中的 app 都只在「已登录的桌面」（Aqua）里存在。
 # 从 SSH（Background 工作階段）跑，这些会全被丢进一个没人看的会话：引导进程照常
 # 轮询、状态档照常更新，但屏幕上什么都不会出现，看起来就像工具没跑。
-# 测试脚本逻辑时可以用 LUMEN_PERMS_ALLOW_ANY_SESSION=1 跳过（屏幕上不会有东西）。
+# 测试脚本逻辑时可以用 LUMAX_PERMS_ALLOW_ANY_SESSION=1 跳过（屏幕上不会有东西）。
 SESSION="$(launchctl managername 2>/dev/null || echo unknown)"
-if [ "$SESSION" != "Aqua" ] && [ "${LUMEN_PERMS_ALLOW_ANY_SESSION:-0}" != "1" ]; then
+if [ "$SESSION" != "Aqua" ] && [ "${LUMAX_PERMS_ALLOW_ANY_SESSION:-0}" != "1" ]; then
   bold "现在的位置不是登录桌面（工作階段：${SESSION}）"
   dim "请双击本档案，或在你自己登录的桌面里开「终端机」执行它。"
   dim "从 SSH 跑的话系统设置和授权窗都不会出现，引导会一直等。"
@@ -82,7 +82,7 @@ elif [ -x "$BREW" ]; then
   dim "注意：从终端机跑，权限会归给终端机（不是 LaunchAgent 里的服务）。"
   dim "服务自己缺什么会在 ~/.config/sunshine/sunshine.log 里写出来。"
 else
-  bold "找不到 Lumen 安装。"
+  bold "找不到 Lumax 安装。"
   dim "先装 DMG（拖进「应用程序」），或先 brew 安装。"
   exit 1
 fi
@@ -130,7 +130,7 @@ show() {
 bold "第 1 步：看现在的状态"
 if ! probe; then
   bold "❌ 检查没跑起来。"
-  dim "如果 Lumen 是刚装好的，先开过一次 app（或在终端机跑一次 lumen --permissions）再试。"
+  dim "如果 Lumax 是刚装好的，先开过一次 app（或在终端机跑一次 lumax --permissions）再试。"
   exit 1
 fi
 show

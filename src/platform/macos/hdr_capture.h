@@ -278,7 +278,7 @@ namespace platf::macos_hdr {
   /**
    * @brief The HDR10 numbers to synthesise for a macOS screen.
    *
-   * All four are resolved from three sources, most specific first: the `LUMEN_HDR_*` environment
+   * All four are resolved from three sources, most specific first: the `LUMAX_HDR_*` environment
    * variables, then the `hdr_*_macos` configuration values, then a value derived from the captured
    * screen. The environment keeps the first word because it is the knob used while measuring a client,
    * where editing sunshine.conf and relaunching costs a session.
@@ -306,16 +306,16 @@ namespace platf::macos_hdr {
     // here would only make the log line harder to read.
     const double derived_max_luminance = std::llround(kSdrWhiteNits * headroom);
 
-    const double max_luminance = env_number("LUMEN_HDR_MAX_LUMINANCE", config.max_luminance_nits >= 0.0 ? config.max_luminance_nits : derived_max_luminance);
-    const double min_luminance = env_number("LUMEN_HDR_MIN_LUMINANCE", config.min_luminance_nits >= 0.0 ? config.min_luminance_nits : kDefaultMasterBlackNits);
+    const double max_luminance = env_number("LUMAX_HDR_MAX_LUMINANCE", config.max_luminance_nits >= 0.0 ? config.max_luminance_nits : derived_max_luminance);
+    const double min_luminance = env_number("LUMAX_HDR_MIN_LUMINANCE", config.min_luminance_nits >= 0.0 ? config.min_luminance_nits : kDefaultMasterBlackNits);
 
     // Unset content statistics follow the peak or stay out of the stream; an explicit 0 stays 0, which
     // is how the side data is suppressed for a client that handles the metadata badly.
     const double configured_cll = config.max_cll_nits >= 0.0 ? config.max_cll_nits : max_luminance;
     const double configured_fall = config.max_fall_nits >= 0.0 ? config.max_fall_nits : 0.0;
 
-    const double max_cll = env_number("LUMEN_HDR_MAX_CLL", configured_cll);
-    const double max_fall = env_number("LUMEN_HDR_MAX_FALL", configured_fall);
+    const double max_cll = env_number("LUMAX_HDR_MAX_CLL", configured_cll);
+    const double max_fall = env_number("LUMAX_HDR_MAX_FALL", configured_fall);
 
     auto to_level = [max_luminance](double value) {
       if (value > max_luminance) {

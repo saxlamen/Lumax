@@ -568,7 +568,7 @@ namespace platf {
      * @return NSTerminateLater, because we terminate on our own schedule.
      */
     NSApplicationTerminateReply quit_requested([[maybe_unused]] id self_, NSApplication *app) {
-      BOOST_LOG(info) << "macOS asked Lumen to quit, exiting so it can be relaunched"sv;
+      BOOST_LOG(info) << "macOS asked Lumax to quit, exiting so it can be relaunched"sv;
       [app replyToApplicationShouldTerminate:YES];
       lifetime::exit_sunshine(0, true);
       return NSTerminateLater;
@@ -715,12 +715,12 @@ namespace platf {
     handle.close();
 
     if (!autostart_enabled() && set_autostart_enabled(true)) {
-      BOOST_LOG(info) << "Enabled starting Lumen at login, which can be turned off in the login items of System Settings"sv;
+      BOOST_LOG(info) << "Enabled starting Lumax at login, which can be turned off in the login items of System Settings"sv;
     }
   }
 
   /**
-   * @brief Restart the Lumen process on macOS, handling both app bundles and LaunchAgents.
+   * @brief Restart the Lumax process on macOS, handling both app bundles and LaunchAgents.
    */
   void restart() {
     const uid_t uid = getuid();
@@ -734,19 +734,19 @@ namespace platf {
     std::string plist_path;
     std::string service_label;
     if (home != nullptr) {
-      const std::string sh_brew_plist = std::string(home) + "/Library/LaunchAgents/sh.brew.lumen.plist";
-      const std::string legacy_brew_plist = std::string(home) + "/Library/LaunchAgents/homebrew.mxcl.lumen.plist";
+      const std::string sh_brew_plist = std::string(home) + "/Library/LaunchAgents/sh.brew.lumax.plist";
+      const std::string legacy_brew_plist = std::string(home) + "/Library/LaunchAgents/homebrew.mxcl.lumax.plist";
       if (access(sh_brew_plist.c_str(), F_OK) == 0) {
         plist_path = sh_brew_plist;
-        service_label = "sh.brew.lumen";
+        service_label = "sh.brew.lumax";
       } else if (access(legacy_brew_plist.c_str(), F_OK) == 0) {
         plist_path = legacy_brew_plist;
-        service_label = "homebrew.mxcl.lumen";
+        service_label = "homebrew.mxcl.lumax";
       }
     }
-    if (plist_path.empty() && access("/opt/homebrew/opt/lumen/sh.brew.lumen.plist", F_OK) == 0) {
-      plist_path = "/opt/homebrew/opt/lumen/sh.brew.lumen.plist";
-      service_label = "sh.brew.lumen";
+    if (plist_path.empty() && access("/opt/homebrew/opt/lumax/sh.brew.lumax.plist", F_OK) == 0) {
+      plist_path = "/opt/homebrew/opt/lumax/sh.brew.lumax.plist";
+      service_label = "sh.brew.lumax";
     }
 
     // Running from inside an app bundle is separate from the Homebrew launchd service;

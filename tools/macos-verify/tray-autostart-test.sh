@@ -6,10 +6,10 @@
 # need that; a background or ssh session gets no window server and the clicks silently do
 # nothing). Paths can be overridden with the environment variables listed below.
 #
-# Overridable: APP=/Applications/Sunshine.app
+# Overridable: APP=/Applications/Lumax.app
 # Exercise the tray item that toggles start at login, then restore the release build.
 set -u
-APP=/Applications/Sunshine.app
+APP=/Applications/Lumax.app
 
 sub() {  # print the permission submenu labels for a pid
   local p="$1"
@@ -19,15 +19,15 @@ sub() {  # print the permission submenu labels for a pid
   echo
 }
 
-items() { osascript -e 'tell application "System Events" to get the name of every login item' 2>&1 | tr ',' '\n' | sed 's/^ *//' | grep -ci sunshine; }
+items() { osascript -e 'tell application "System Events" to get the name of every login item' 2>&1 | tr ',' '\n' | sed 's/^ *//' | grep -ci lumax; }
 
 echo "1) 裝開發版並啟動"
-pkill -TERM -f "[S]unshine.app/Contents/MacOS" 2>/dev/null; sleep 3
-pkill -9 -f "[S]unshine.app/Contents/MacOS" 2>/dev/null; sleep 1
+pkill -TERM -f "[L]umax.app/Contents/MacOS" 2>/dev/null; sleep 3
+pkill -9 -f "[L]umax.app/Contents/MacOS" 2>/dev/null; sleep 1
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")/../.." && pwd)"
 (cd "$REPO" && SHOULD_SIGN=true cmake --install cmake-build-macos-app --prefix /Applications >/dev/null 2>&1)
 open -n "$APP"; sleep 10
-P=$(pgrep -x Sunshine | head -1)
+P=$(pgrep -x Lumax | head -1)
 echo "   pid=${P:-失敗}   登入項目筆數: $(items)"
 echo "   子菜單: $(sub "$P")"
 

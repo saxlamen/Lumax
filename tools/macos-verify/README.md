@@ -16,7 +16,7 @@ server, and clicks there fail in ways that look like the app being broken.
 | `restore-release.sh` | "Put the real build back." After testing a development build in `/Applications`, copies the notarized one back from the DMG, proves its CDHash matches, and staples the ticket onto the installed copy so it verifies without a network. |
 | `quit-reopen-test.sh` | "Does the app obey the quit request macOS sends before relaunching it?" Sends the same Apple event the "Quit & Reopen" button sends, and reports whether the process actually exits. |
 | `tray-autostart-test.sh` | "Does the start-at-login switch move both the menu label and the real login item?" Clicks it twice and checks the system's login items in between. Leaves a development build installed - run `restore-release.sh` afterwards. |
-| `toggle-accessibility.applescript` | Flips the Accessibility switch for Sunshine in System Settings and prints the dialog the system shows, for walking the permission flow without hands. |
+| `toggle-accessibility.applescript` | Flips the Accessibility switch for Lumax in System Settings and prints the dialog the system shows, for walking the permission flow without hands. |
 
 ## Release checklist
 
@@ -53,6 +53,6 @@ server, and clicks there fail in ways that look like the app being broken.
 ## Where things live
 
 Recordings and scratch output go to `var/scroll-data` in this repository, which is ignored by
-git. The desktop holds nothing but launchers: `~/Desktop/Lumen/*.command` are small scripts that
+git. The desktop holds nothing but launchers: `~/Desktop/Lumax/*.command` are small scripts that
 exec the versioned copies in this repository, so there is one copy of each tool and no symlinks
 to break when the tree moves.

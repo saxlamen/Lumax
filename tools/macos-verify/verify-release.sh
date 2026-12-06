@@ -6,22 +6,24 @@
 # need that; a background or ssh session gets no window server and the clicks silently do
 # nothing). Paths can be overridden with the environment variables listed below.
 #
-# Overridable: DMG=path/to/Lumen-x.y.z-arm64.dmg
-# Verify a freshly built Lumen DMG end to end: signature, notarization, packaging layout,
+# Overridable: DMG=path/to/Lumax-x.y.z-arm64.dmg
+# Verify a freshly built Lumax DMG end to end: signature, notarization, packaging layout,
 # patched FFmpeg, and that every fix made today is inside the shipped binary.
 set -u
 
-DMG=$(ls -t "$HOME"/Desktop/Lumen-*.dmg 2>/dev/null | head -1)
+DMG=$(ls -t "$HOME"/Desktop/Lumax-*.dmg 2>/dev/null | head -1)
 [ -n "${DMG:-}" ] || { echo "  找不到 DMG"; exit 1; }
 
 echo "  檔案: ${DMG##*/}   大小: $(du -h "$DMG" | awk '{print $1}')   時間: $(stat -f %Sm "$DMG")"
 echo "  圖片校驗: $(hdiutil verify "$DMG" 2>&1 | tail -1 | grep -o 'is VALID' || echo 失敗)"
 echo "  DMG 釘書: $(xcrun stapler validate "$DMG" 2>&1 | tail -1)"
 
-for V in $(ls -d /Volumes/Sunshine* 2>/dev/null); do hdiutil detach "$V" >/dev/null 2>&1; done
+for V in $(ls -d /Volumes/Lumax* 2>/dev/null); do hdiutil detach "$V" >/dev/null 2>&1; done
 MP=$(hdiutil attach -nobrowse -readonly "$DMG" 2>/dev/null | grep -oE '/Volumes/.*$' | tail -1 | sed 's/^[[:space:]]*//')
-APP="$MP/Sunshine.app"
-BIN="$APP/Contents/MacOS/Sunshine"
+# CPack's DragNDrop payload dir is ".Lumax" (see cmake/packaging/macos.cmake), so the bundle sits
+# one level down instead of at the root of the mounted image.
+APP="$MP/.Lumax/Lumax.app"
+BIN="$APP/Contents/MacOS/Lumax"
 [ -d "$APP" ] || { echo "  掛載或找不到 app: ${MP:-失敗}"; exit 1; }
 
 echo "  掛載點: $MP   頂層內容: $(ls "$MP" | tr '\n' ' ')"
@@ -33,7 +35,7 @@ codesign -d --entitlements - --xml "$APP" 2>/dev/null | plutil -p - 2>/dev/null 
 plutil -p "$APP/Contents/Info.plist" 2>/dev/null | grep CFBundleShortVersionString | tr -d ' ' | cut -c1-58 | sed 's/^/  版本: /'
 
 echo "  執行檔裡的東西（都應該是 1）:"
-for s in 'Now answering quit requests' 'relaunching the bundle' 'First run with a missing macOS permission' 'Enabled starting Lumen at login' 'Toggling start at login from the system tray' 'Asking for a macOS permission from the system tray'; do
+for s in 'Now answering quit requests' 'relaunching the bundle' 'First run with a missing macOS permission' 'Enabled starting Lumax at login' 'Toggling start at login from the system tray' 'Asking for a macOS permission from the system tray'; do
   printf "    %-58s %s\n" "「${s}」" "$(strings "$BIN" 2>/dev/null | grep -icE -- "$s")"
 done
 echo "    $(printf '%-56s' '殘留 full_disk_access（要 0）') $(strings "$BIN" 2>/dev/null | grep -c full_disk_access)"

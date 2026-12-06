@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-lumen-scroll-compare.py — 比較原生 / Lumen / RustDesk 的 scroll 事件剖面。
+lumax-scroll-compare.py — 比較原生 / Lumax / RustDesk 的 scroll 事件剖面。
 
-讀 lumen-scroll-profile.command 記錄的 CSV，算出「順不順」的可量化指標：
+讀 lumax-scroll-profile.command 記錄的 CSV，算出「順不順」的可量化指標：
 事件節奏、 jitter、次像素位移、phase/momentum 有無、慣性尾韻長度與衰減常數、
 尾韻被切斷時的跳變、每步速度變化（jerk）。
 
 用法：
-  python3 lumen-scroll-compare.py                    # 自動讀 var/scroll-data（桌面有軟鏈）/*.csv
-  python3 lumen-scroll-compare.py a.csv b.csv        # 只比這幾個
-  python3 lumen-scroll-compare.py --gestures a.csv   # 多列每個手勢的明細 + 速度曲線
-  python3 lumen-scroll-compare.py --json a.csv       # 機器可讀輸出
+  python3 lumax-scroll-compare.py                    # 自動讀 var/scroll-data（桌面有軟鏈）/*.csv
+  python3 lumax-scroll-compare.py a.csv b.csv        # 只比這幾個
+  python3 lumax-scroll-compare.py --gestures a.csv   # 多列每個手勢的明細 + 速度曲線
+  python3 lumax-scroll-compare.py --json a.csv       # 機器可讀輸出
 """
 
 import argparse
@@ -25,8 +25,8 @@ import sys
 
 SPARK = "▁▂▃▄▅▆▇█"
 
-# Lumen 的常數（src/platform/macos/smooth_scroll.mm），拿來對照指紋用
-LUMEN = {
+# Lumax 的常數（src/platform/macos/smooth_scroll.mm），拿來對照指紋用
+LUMAX = {
     "RELEASE_THRESHOLD_MS": 25.0,   # 手停 -> 開始模擬慣性 的等待
     "FRAME_DURATION_MS": 8.0,       # 慣性迴圈 sleep
     "FRICTION_PER_SECOND": 5.5,     # exp(-5.5 * t)
@@ -149,7 +149,7 @@ class Run:
         return row["point_y"] if self.axis == "y" else row["point_x"]
 
     def _calibrate(self):
-        """fixed_y/fixed_x 的單位不是寫死的：實測 Lumen 的事件是「line 的 16.16」，
+        """fixed_y/fixed_x 的單位不是寫死的：實測 Lumax 的事件是「line 的 16.16」，
         原生事件可能是「像素的 16.16」。用 fixed/point 的中位比值自己校準。"""
         ratios = []
         key_f = "fixed_y" if self.axis == "y" else "fixed_x"
@@ -265,7 +265,7 @@ class Run:
         g["friction"], g["friction_r2"] = _fit_decay([v for _, v in tail], tail_intervals)
 
         g["gap_max"] = max(intervals) if intervals else 0.0
-        # 峰後的空檔：Lumen 的 RELEASE_THRESHOLD 會在這裡留指紋
+        # 峰後的空檔：Lumax 的 RELEASE_THRESHOLD 會在這裡留指紋
         t_peak = series[g["i_peak"]][0] if series else g["t0"]
         after = [(b[col] or 0) - (a[col] or 0) for a, b in zip(rows, rows[1:]) if (a[col] or 0) >= t_peak]
         g["gap_max_tail"] = max(after) if after else 0.0
@@ -410,20 +410,20 @@ class Run:
                          f"（以 {s['bin_ms']:.1f} ms/帧算）→ 視覺上就是一頓一頓")
         if 18 <= s["gap_tail_med"] <= 32:
             notes.append(f"手勢峰後最大空檔中位數 {s['gap_tail_med']:.0f} ms，"
-                         f"跟 Lumen RELEASE_THRESHOLD={LUMEN['RELEASE_THRESHOLD_MS']:.0f}ms 吻合")
+                         f"跟 Lumax RELEASE_THRESHOLD={LUMAX['RELEASE_THRESHOLD_MS']:.0f}ms 吻合")
         buckets = s["hist"]
         b8 = sum(buckets[k] for k in ("4-8", "8-12"))
         if b8 > 45 and s["phase_pct"] < 5:
             notes.append(f"{b8:.0f}% 的事件間隔落在 4–12 ms：定時注入的節奏"
-                         f"（Lumen FRAME_DURATION={LUMEN['FRAME_DURATION_MS']:.0f}ms sleep）")
+                         f"（Lumax FRAME_DURATION={LUMAX['FRAME_DURATION_MS']:.0f}ms sleep）")
         if s["tail_end_v_med"] > 60:
             notes.append(f"尾韻最後一跳：{s['tail_end_v_med']:.0f} px/s 直接歸零（明顯「切掉」而非減到 0）")
         elif s["tail_end_v_med"] < 25:
             notes.append(f"尾韻收尾速度 {s['tail_end_v_med']:.0f} px/s，接近自然停下")
         if s["friction_med"] is not None:
-            diff = abs(abs(s["friction_med"]) - LUMEN["FRICTION_PER_SECOND"])
+            diff = abs(abs(s["friction_med"]) - LUMAX["FRICTION_PER_SECOND"])
             notes.append(f"尾韻衰減常數 {abs(s['friction_med']):.2f}/s"
-                         + (f"（≈ Lumen FRICTION_PER_SECOND={LUMEN['FRICTION_PER_SECOND']}）" if diff < 1.2 else ""))
+                         + (f"（≈ Lumax FRICTION_PER_SECOND={LUMAX['FRICTION_PER_SECOND']}）" if diff < 1.2 else ""))
         if s["int_gt33"] > 8:
             notes.append(f"{s['int_gt33']:.0f}% 的間隔 > 33 ms：以 60Hz 顯示器來說等于每 2 帧以上才有進展")
         return notes
@@ -609,11 +609,11 @@ def main():
     args = ap.parse_args()
 
     repo_root = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-    default_dir = os.environ.get("LUMEN_SCROLL_DATA") or os.path.join(repo_root, "var", "scroll-data")
+    default_dir = os.environ.get("LUMAX_SCROLL_DATA") or os.path.join(repo_root, "var", "scroll-data")
     files = args.files or sorted(glob.glob(os.path.join(default_dir, "*.csv")),
                                  key=os.path.getmtime)
     if not files:
-        print("找不到 CSV。先跑 tools/scroll-prof/lumen-scroll-profile.command 記錄。")
+        print("找不到 CSV。先跑 tools/scroll-prof/lumax-scroll-profile.command 記錄。")
         return 1
 
     runs = []
@@ -663,7 +663,7 @@ def main():
             for r in sorted(runs, key=lambda r: -r.stats.get("score", 0))))
         print(f"  最好：{best.tag()}   最差：{worst.tag()}")
         print("  （分數只是同一把尺的相對比較：節奏 40% + 速度穩定 30% + 尾韻 30%，見檔案尾註解）")
-    print("\n註解：衰減常數越接近原生越好；Lumen 的 FRICTION_PER_SECOND=5.5、MIN_VELOCITY=12 px/s、"
+    print("\n註解：衰減常數越接近原生越好；Lumax 的 FRICTION_PER_SECOND=5.5、MIN_VELOCITY=12 px/s、"
           "RELEASE_THRESHOLD=25ms、FRAME_DURATION=8ms。")
     return 0
 

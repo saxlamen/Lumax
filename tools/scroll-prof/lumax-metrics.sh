@@ -1,5 +1,5 @@
 #!/bin/bash
-# Harvest the seven agreed P0+P1 metrics from Lumen's logs.
+# Harvest the seven agreed P0+P1 metrics from Lumax's logs.
 LOGS="$HOME/.config/sunshine/sunshine.log"
 for pat in \
   "Video: sample queue delivery" \
@@ -20,6 +20,6 @@ for pat in \
   echo "  total_lines=$c"
 done
 echo "== crash reports =="
-ls -1 $HOME/Library/Logs/DiagnosticReports/lumen-*.ips 2>/dev/null | tail -3 || echo "  none"
+ls -1 $HOME/Library/Logs/DiagnosticReports/lumax-*.ips 2>/dev/null | tail -3 || echo "  none"
 echo "== session markers =="
 grep -hE "CLIENT CONNECTED|Client has exited|Reinitializing audio" $LOGS* 2>/dev/null | tail -4

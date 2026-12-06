@@ -586,7 +586,7 @@ namespace platf::macos {
         point_carry_y = 0.0;
         point_carry_x = 0.0;
       }
-      const auto *diagnostics_value = std::getenv("LUMEN_SCROLL_DIAGNOSTICS");
+      const auto *diagnostics_value = std::getenv("LUMAX_SCROLL_DIAGNOSTICS");
       const auto &diagnostics_mode = config::input.macos_smooth_scrolling_diagnostics;
       scroll_diagnostics_enabled = diagnostics_mode != "disabled" || diagnostics_value != nullptr;
       scroll_diagnostics_trace = diagnostics_mode == "trace" ||

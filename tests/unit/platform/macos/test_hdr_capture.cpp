@@ -39,10 +39,10 @@ protected:
 
 private:
   /**
-   * @brief Unset every `LUMEN_HDR_*` variable the synthesiser reads.
+   * @brief Unset every `LUMAX_HDR_*` variable the synthesiser reads.
    */
   static void clear() {
-    for (const auto *name: {"LUMEN_HDR_MAX_LUMINANCE", "LUMEN_HDR_MIN_LUMINANCE", "LUMEN_HDR_MAX_CLL", "LUMEN_HDR_MAX_FALL"}) {
+    for (const auto *name: {"LUMAX_HDR_MAX_LUMINANCE", "LUMAX_HDR_MIN_LUMINANCE", "LUMAX_HDR_MAX_CLL", "LUMAX_HDR_MAX_FALL"}) {
       unsetenv(name);
     }
   }
@@ -243,7 +243,7 @@ TEST_F(MacosHdrDefaultsTest, ReadsTheConfiguredLuminances) {
  * @brief The environment wins over the configuration, which is the knob used while measuring a client.
  */
 TEST_F(MacosHdrDefaultsTest, EnvironmentOverridesTheConfiguration) {
-  setenv("LUMEN_HDR_MAX_LUMINANCE", "1500", 1);
+  setenv("LUMAX_HDR_MAX_LUMINANCE", "1500", 1);
 
   const auto config = platf::macos_hdr::mastering_config_t {
     .max_luminance_nits = 300.0,
@@ -275,8 +275,8 @@ TEST_F(MacosHdrDefaultsTest, ClampsContentLightLevelsToThePeak) {
   EXPECT_EQ(300, configured.max_cll_nits);
   EXPECT_EQ(300, configured.max_fall_nits);
 
-  setenv("LUMEN_HDR_MAX_CLL", "9000", 1);
-  setenv("LUMEN_HDR_MAX_FALL", "9000", 1);
+  setenv("LUMAX_HDR_MAX_CLL", "9000", 1);
+  setenv("LUMAX_HDR_MAX_FALL", "9000", 1);
   const mastering_defaults_t from_environment = platf::macos_hdr::mastering_defaults(5.0, unset_mastering_config());
   EXPECT_EQ(500, from_environment.max_cll_nits);
   EXPECT_EQ(500, from_environment.max_fall_nits);
@@ -286,10 +286,10 @@ TEST_F(MacosHdrDefaultsTest, ClampsContentLightLevelsToThePeak) {
  * @brief The tunables exist to re-reference the 100 cd/m2 white this host renders on a real client.
  */
 TEST_F(MacosHdrDefaultsTest, ReadsTheEnvironmentTunables) {
-  setenv("LUMEN_HDR_MAX_LUMINANCE", "4000", 1);
-  setenv("LUMEN_HDR_MIN_LUMINANCE", "0.01", 1);
-  setenv("LUMEN_HDR_MAX_CLL", "400", 1);
-  setenv("LUMEN_HDR_MAX_FALL", "200", 1);
+  setenv("LUMAX_HDR_MAX_LUMINANCE", "4000", 1);
+  setenv("LUMAX_HDR_MIN_LUMINANCE", "0.01", 1);
+  setenv("LUMAX_HDR_MAX_CLL", "400", 1);
+  setenv("LUMAX_HDR_MAX_FALL", "200", 1);
 
   const mastering_defaults_t defaults = platf::macos_hdr::mastering_defaults(5.0, unset_mastering_config());
 
@@ -306,19 +306,19 @@ TEST_F(MacosHdrDefaultsTest, IgnoresMalformedTunables) {
   const mastering_defaults_t reference = platf::macos_hdr::mastering_defaults(5.0, unset_mastering_config());
 
   for (const char *bad: {"", "abc", "12x", "1 2", "-5", "0x10"}) {
-    setenv("LUMEN_HDR_MAX_LUMINANCE", bad, 1);
+    setenv("LUMAX_HDR_MAX_LUMINANCE", bad, 1);
     EXPECT_DOUBLE_EQ(reference.max_luminance_nits, platf::macos_hdr::mastering_defaults(5.0, unset_mastering_config()).max_luminance_nits) << "value was [" << bad << ']';
 
-    setenv("LUMEN_HDR_MIN_LUMINANCE", bad, 1);
+    setenv("LUMAX_HDR_MIN_LUMINANCE", bad, 1);
     EXPECT_DOUBLE_EQ(reference.min_luminance_nits, platf::macos_hdr::mastering_defaults(5.0, unset_mastering_config()).min_luminance_nits) << "value was [" << bad << ']';
 
-    unsetenv("LUMEN_HDR_MAX_LUMINANCE");
-    unsetenv("LUMEN_HDR_MIN_LUMINANCE");
+    unsetenv("LUMAX_HDR_MAX_LUMINANCE");
+    unsetenv("LUMAX_HDR_MIN_LUMINANCE");
   }
 
   // Zero is a plain number, and it is what suppresses the content light level side data.
-  setenv("LUMEN_HDR_MAX_CLL", "0", 1);
-  setenv("LUMEN_HDR_MAX_FALL", "0", 1);
+  setenv("LUMAX_HDR_MAX_CLL", "0", 1);
+  setenv("LUMAX_HDR_MAX_FALL", "0", 1);
   const mastering_defaults_t suppressed = platf::macos_hdr::mastering_defaults(5.0, unset_mastering_config());
   EXPECT_EQ(0, suppressed.max_cll_nits);
   EXPECT_EQ(0, suppressed.max_fall_nits);

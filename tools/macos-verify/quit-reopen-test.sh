@@ -6,11 +6,11 @@
 # need that; a background or ssh session gets no window server and the clicks silently do
 # nothing). Paths can be overridden with the environment variables listed below.
 #
-# Overridable: APP=/Applications/Sunshine.app
+# Overridable: APP=/Applications/Lumax.app
 # Reproduce the macOS "Quit & Reopen" flow: send the same Apple event the system sends
-# after a permission is granted, and watch what Lumen actually does.
-APP='[S]unshine.app/Contents/MacOS/Sunshine'
-CLI='[l]umen/bin/lumen'
+# after a permission is granted, and watch what Lumax actually does.
+APP='[L]umax.app/Contents/MacOS/Lumax'
+CLI='[l]umen/bin/lumax'
 
 tray_count() {
   local pid="$1"
@@ -22,12 +22,12 @@ ports() { lsof -nP -iTCP -sTCP:LISTEN 2>/dev/null | grep -cE '47984|47989|48010'
 
 pkill -TERM -f "$CLI" 2>/dev/null
 sleep 2
-launchctl bootout "gui/$(id -u)/sh.brew.lumen" >/dev/null 2>&1
+launchctl bootout "gui/$(id -u)/sh.brew.lumax" >/dev/null 2>&1
 pkill -TERM -f "$APP" 2>/dev/null
 sleep 3
 echo "  起跑前 → app:$(alive) CLI:$(pgrep -f "$CLI" | wc -l | tr -d ' ') ports:$(ports)"
 
-open -n /Applications/Sunshine.app
+open -n /Applications/Lumax.app
 sleep 9
 P=$(pgrep -f "$APP" | head -1)
 echo "  啟動 pid=$P tray=$(tray_count "$P")"
