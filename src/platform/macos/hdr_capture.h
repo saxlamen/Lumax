@@ -275,7 +275,7 @@ namespace platf::macos_hdr {
     // holds digits, a point, an exponent marker and a sign, so refusing any other character is what
     // keeps the hex float and the inf/nan spellings that std::strtod also accepts from being
     // trusted. The C locale that main.cpp pins is what keeps the point a point.
-    for (const char c: text) {
+    for (const char c : text) {
       if ((c < '0' || c > '9') && c != '.' && c != 'e' && c != 'E' && c != '+' && c != '-') {
         return fallback;
       }

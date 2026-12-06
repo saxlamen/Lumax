@@ -6,12 +6,12 @@
  *          The numbers these tests expect are the ones measured in section 10 of `docs/macos_hdr.md`.
  */
 #ifdef __APPLE__
+  #include "../../../tests_common.h"
+  #include "src/platform/macos/hdr_capture.h"
+
   #include <cstdlib>
   #include <limits>
   #include <string>
-
-  #include "../../../tests_common.h"
-  #include "src/platform/macos/hdr_capture.h"
 
 using namespace std::literals;  ///< Lets the tests spell expected names as `"sdr"sv`.
 
@@ -42,7 +42,7 @@ private:
    * @brief Unset every `LUMAX_HDR_*` variable the synthesiser reads.
    */
   static void clear() {
-    for (const auto *name: {"LUMAX_HDR_MAX_LUMINANCE", "LUMAX_HDR_MIN_LUMINANCE", "LUMAX_HDR_MAX_CLL", "LUMAX_HDR_MAX_FALL"}) {
+    for (const auto *name : {"LUMAX_HDR_MAX_LUMINANCE", "LUMAX_HDR_MIN_LUMINANCE", "LUMAX_HDR_MAX_CLL", "LUMAX_HDR_MAX_FALL"}) {
       unsetenv(name);
     }
   }
@@ -81,7 +81,7 @@ TEST(MacosHdrCapture, NamesRangesTheWayTheConfigSpellsThem) {
   EXPECT_EQ("hdr_local"sv, platf::macos_hdr::to_string(capture_dynamic_range_e::hdr_local));
   EXPECT_EQ("hdr_canonical"sv, platf::macos_hdr::to_string(capture_dynamic_range_e::hdr_canonical));
 
-  for (const auto range: {capture_dynamic_range_e::sdr, capture_dynamic_range_e::hdr_local, capture_dynamic_range_e::hdr_canonical}) {
+  for (const auto range : {capture_dynamic_range_e::sdr, capture_dynamic_range_e::hdr_local, capture_dynamic_range_e::hdr_canonical}) {
     EXPECT_EQ(range, platf::macos_hdr::dynamic_range_from_view(platf::macos_hdr::to_string(range)));
   }
 }
@@ -307,7 +307,7 @@ TEST_F(MacosHdrDefaultsTest, IgnoresMalformedTunables) {
 
   // The hand rolled scan has to reject exactly what std::from_chars rejected, which includes the
   // hex float and the infinity/NaN spellings that std::strtod would otherwise read as numbers.
-  for (const char *bad: {"", "abc", "12x", "1 2", "-5", "0x10", "inf", "nan", " 12", "12 ", "1e"}) {
+  for (const char *bad : {"", "abc", "12x", "1 2", "-5", "0x10", "inf", "nan", " 12", "12 ", "1e"}) {
     setenv("LUMAX_HDR_MAX_LUMINANCE", bad, 1);
     EXPECT_DOUBLE_EQ(reference.max_luminance_nits, platf::macos_hdr::mastering_defaults(5.0, unset_mastering_config()).max_luminance_nits) << "value was [" << bad << ']';
 
