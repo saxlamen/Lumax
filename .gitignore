@@ -45,6 +45,26 @@ cmake-*/
 /.dockle/
 /_site/
 
+# Stale submodule checkouts. These packages were submodules on the pre-Lumax line; this branch
+# fetches the same ones through CPM into the build tree and nothing under cmake/ points at these
+# directories any more. The tracked third-party entries (dockle, lizardbyte-common, nvfbc) are
+# listed individually below rather than covered by a wildcard, so they stay visible.
+/third-party/Simple-Web-Server/
+/third-party/TPCircularBuffer/
+/third-party/build-deps/
+/third-party/doxyconfig/
+/third-party/glad/
+/third-party/libdisplaydevice/
+/third-party/libvirtualhid/
+/third-party/moonlight-common-c/
+/third-party/tray/
+
+# Local scratch: a virtual display proof of concept, scroll profiling output and the logs the test
+# executable leaves in the directory it was run from.
+/deps/
+/var/
+/test_sunshine.log*
+
 # npm
 node_modules/
 coverage/
