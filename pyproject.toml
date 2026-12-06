@@ -22,10 +22,11 @@ glad = [
     "jinja2>=2.7,<4.0",
 ]
 
-flatpak = [
-    "flatpak_node_generator",
-    "flatpak_pip_generator",
-]
+# The flatpak group upstream declares here pointed at packaging/linux/flatpak/deps/
+# flatpak-builder-tools, a submodule this macOS only branch does not carry. Leaving it in made
+# `uv sync --locked` fail outright, which also took down the clang format tooling that depends on
+# a synced environment. .github/workflows/ci-flatpak.yml is the only consumer and is already
+# unusable without the Linux packaging it expects.
 
 [project.urls]
 Homepage = "https://sunshine.lizardbyte.dev"
@@ -36,6 +37,4 @@ Issues = "https://github.com/SunshineStream/Sunshine/issues"
 py-modules = []
 
 [tool.uv.sources]
-flatpak_node_generator = { path = "packaging/linux/flatpak/deps/flatpak-builder-tools/node" }
-flatpak_pip_generator = { path = "packaging/linux/flatpak/deps/flatpak-builder-tools/pip" }
 lizardbyte-common = { path = "third-party/lizardbyte-common" }
