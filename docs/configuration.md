@@ -325,6 +325,29 @@ consent prompt for directory ACLs, so the Web UI shows setup steps for correctin
     </tr>
 </table>
 
+### clipboard_sync
+
+<table>
+    <tr>
+        <td>Description</td>
+        <td colspan="2">
+            Synchronize clipboard text between the macOS host and compatible streaming clients during a session.
+        </td>
+    </tr>
+    <tr>
+        <td>Default</td>
+        <td colspan="2">@code{}
+            enabled
+            @endcode</td>
+    </tr>
+    <tr>
+        <td>Example</td>
+        <td colspan="2">@code{}
+            clipboard_sync = disabled
+            @endcode</td>
+    </tr>
+</table>
+
 ### gamepad_driver
 
 <table>
@@ -367,6 +390,39 @@ consent prompt for directory ACLs, so the Web UI shows setup steps for correctin
     <tr>
         <td>none</td>
         <td>Disable virtual gamepads on Windows and macOS without changing keyboard or mouse input. Suppress broker and driver choice notices.</td>
+    </tr>
+</table>
+
+### macos_hid_gamepad_mode
+
+<table>
+    <tr>
+        <td>Description</td>
+        <td colspan="2">
+            Choose how the macOS native HID gamepad describes itself to the client. The HID usage decides which
+            clients recognise the controller and how it is mapped.
+        </td>
+    </tr>
+    <tr>
+        <td>Default</td>
+        <td colspan="2">@code{}
+            standard
+            @endcode</td>
+    </tr>
+    <tr>
+        <td>Example</td>
+        <td colspan="2">@code{}
+            macos_hid_gamepad_mode = generic
+            @endcode</td>
+    </tr>
+    <tr>
+        <td rowspan="2">Choices</td>
+        <td>standard</td>
+        <td>Advertise Usage 0x05 (Gamepad). Recognised by macOS GameController, GeForce NOW and browser standard mapping.</td>
+    </tr>
+    <tr>
+        <td>generic</td>
+        <td>Advertise Usage 0x04 (Joystick), exposing raw HID directly for legacy SDL or emulator tools.</td>
     </tr>
 </table>
 
@@ -725,6 +781,67 @@ consent prompt for directory ACLs, so the Web UI shows setup steps for correctin
         <td colspan="2">@code{}
             high_resolution_scrolling = enabled
             @endcode</td>
+    </tr>
+</table>
+
+### macos_smooth_scrolling
+
+<table>
+    <tr>
+        <td>Description</td>
+        <td colspan="2">
+            Use pixel-based smooth scrolling with inertia on macOS, rather than passing whole scroll wheel events
+            through to the guest.
+        </td>
+    </tr>
+    <tr>
+        <td>Default</td>
+        <td colspan="2">@code{}
+            enabled
+            @endcode</td>
+    </tr>
+    <tr>
+        <td>Example</td>
+        <td colspan="2">@code{}
+            macos_smooth_scrolling = disabled
+            @endcode</td>
+    </tr>
+</table>
+
+### macos_smooth_scrolling_diagnostics
+
+<table>
+    <tr>
+        <td>Description</td>
+        <td colspan="2">
+            Log macOS smooth scrolling diagnostics to the Sunshine log. Diagnostics cost throughput, so leave this
+            off unless you are measuring scroll smoothness.
+        </td>
+    </tr>
+    <tr>
+        <td>Default</td>
+        <td colspan="2">@code{}
+            disabled
+            @endcode</td>
+    </tr>
+    <tr>
+        <td>Example</td>
+        <td colspan="2">@code{}
+            macos_smooth_scrolling_diagnostics = trace
+            @endcode</td>
+    </tr>
+    <tr>
+        <td rowspan="3">Choices</td>
+        <td>disabled</td>
+        <td>Write nothing.</td>
+    </tr>
+    <tr>
+        <td>enabled</td>
+        <td>Write a summary of each scroll gesture, at most once per second.</td>
+    </tr>
+    <tr>
+        <td>trace</td>
+        <td>Write the summary plus per-event timing, for offline analysis with the tools under `tools/scroll-prof`.</td>
     </tr>
 </table>
 
@@ -1570,6 +1687,62 @@ consent prompt for directory ACLs, so the Web UI shows setup steps for correctin
     <tr>
         <td>1-1000</td>
         <td>Specify your own value. The real minimum may differ from this value.</td>
+    </tr>
+</table>
+
+### virtual_display
+
+<table>
+    <tr>
+        <td>Description</td>
+        <td colspan="2">
+            Automatically create a virtual display matching the client's requested resolution and refresh rate.
+            @note{macOS only. A session that asks for a specific display can still override this per session.}
+        </td>
+    </tr>
+    <tr>
+        <td>Default</td>
+        <td colspan="2">@code{}
+            enabled
+            @endcode</td>
+    </tr>
+    <tr>
+        <td>Example</td>
+        <td colspan="2">@code{}
+            virtual_display = disabled
+            @endcode</td>
+    </tr>
+    <tr>
+        <td rowspan="2">Choices</td>
+        <td>enabled</td>
+        <td>Create an on-demand virtual display when the client asks for one.</td>
+    </tr>
+    <tr>
+        <td>disabled</td>
+        <td>Stream to a physical display only.</td>
+    </tr>
+</table>
+
+### show_cursor
+
+<table>
+    <tr>
+        <td>Description</td>
+        <td colspan="2">
+            Include the mouse cursor in the captured stream.
+        </td>
+    </tr>
+    <tr>
+        <td>Default</td>
+        <td colspan="2">@code{}
+            enabled
+            @endcode</td>
+    </tr>
+    <tr>
+        <td>Example</td>
+        <td colspan="2">@code{}
+            show_cursor = disabled
+            @endcode</td>
     </tr>
 </table>
 
@@ -3275,6 +3448,175 @@ consent prompt for directory ACLs, so the Web UI shows setup steps for correctin
         <td colspan="2">@code{}
             vt_realtime = enabled
             @endcode</td>
+    </tr>
+</table>
+
+### capture_dynamic_range_macos
+
+<table>
+    <tr>
+        <td>Description</td>
+        <td colspan="2">
+            Controls ScreenCaptureKit dynamic range on macOS 15+ Apple Silicon when streaming to a 10-bit client.
+        </td>
+    </tr>
+    <tr>
+        <td>Default</td>
+        <td colspan="2">@code{}
+            hdr_canonical
+            @endcode</td>
+    </tr>
+    <tr>
+        <td>Example</td>
+        <td colspan="2">@code{}
+            capture_dynamic_range_macos = hdr_local
+            @endcode</td>
+    </tr>
+    <tr>
+        <td rowspan="3">Choices</td>
+        <td>hdr_canonical</td>
+        <td>Report the canonical HDR transfer function. Recommended for clients that normalise by the declared peak.</td>
+    </tr>
+    <tr>
+        <td>hdr_local</td>
+        <td>Capture the display's local HDR range rather than a canonical one.</td>
+    </tr>
+    <tr>
+        <td>sdr</td>
+        <td>Capture SDR only, leaving HDR metadata out of the stream.</td>
+    </tr>
+</table>
+
+### hdr_max_luminance_macos
+
+<table>
+    <tr>
+        <td>Description</td>
+        <td colspan="2">
+            Peak luminance in cd/m2 for HDR10 metadata. -1 derives it automatically from the display EDR headroom
+            (100 * headroom).
+            @note{Declaring a peak above what the content reaches makes a client that normalises by it darken the
+            whole frame, SDR desktop included.}
+        </td>
+    </tr>
+    <tr>
+        <td>Default</td>
+        <td colspan="2">@code{}
+            -1
+            @endcode</td>
+    </tr>
+    <tr>
+        <td>Example</td>
+        <td colspan="2">@code{}
+            hdr_max_luminance_macos = 1000
+            @endcode</td>
+    </tr>
+    <tr>
+        <td rowspan="2">Choices</td>
+        <td>-1</td>
+        <td>Derive the peak from the display's EDR headroom.</td>
+    </tr>
+    <tr>
+        <td>0-10000</td>
+        <td>Declare a fixed peak luminance in cd/m2.</td>
+    </tr>
+</table>
+
+### hdr_min_luminance_macos
+
+<table>
+    <tr>
+        <td>Description</td>
+        <td colspan="2">
+            Black luminance in cd/m2 for HDR10 metadata. -1 uses the 0.005 cd/m2 reference black.
+        </td>
+    </tr>
+    <tr>
+        <td>Default</td>
+        <td colspan="2">@code{}
+            -1
+            @endcode</td>
+    </tr>
+    <tr>
+        <td>Example</td>
+        <td colspan="2">@code{}
+            hdr_min_luminance_macos = 0.005
+            @endcode</td>
+    </tr>
+    <tr>
+        <td rowspan="2">Choices</td>
+        <td>-1</td>
+        <td>Use the 0.005 cd/m2 reference black.</td>
+    </tr>
+    <tr>
+        <td>0-100</td>
+        <td>Declare a fixed black luminance in cd/m2.</td>
+    </tr>
+</table>
+
+### hdr_max_cll_macos
+
+<table>
+    <tr>
+        <td>Description</td>
+        <td colspan="2">
+            Maximum content light level in cd/m2 for HDR10 metadata. -1 follows the declared peak; 0 leaves the side
+            data out of the stream.
+        </td>
+    </tr>
+    <tr>
+        <td>Default</td>
+        <td colspan="2">@code{}
+            -1
+            @endcode</td>
+    </tr>
+    <tr>
+        <td>Example</td>
+        <td colspan="2">@code{}
+            hdr_max_cll_macos = 1000
+            @endcode</td>
+    </tr>
+    <tr>
+        <td rowspan="2">Choices</td>
+        <td>-1</td>
+        <td>Follow the declared peak luminance.</td>
+    </tr>
+    <tr>
+        <td>0-10000</td>
+        <td>Declare a fixed MaxCLL in cd/m2. 0 omits the side data.</td>
+    </tr>
+</table>
+
+### hdr_max_fall_macos
+
+<table>
+    <tr>
+        <td>Description</td>
+        <td colspan="2">
+            Maximum frame average light level in cd/m2 for HDR10 metadata. -1 and 0 both leave the side data out of
+            the stream.
+        </td>
+    </tr>
+    <tr>
+        <td>Default</td>
+        <td colspan="2">@code{}
+            -1
+            @endcode</td>
+    </tr>
+    <tr>
+        <td>Example</td>
+        <td colspan="2">@code{}
+            hdr_max_fall_macos = 400
+            @endcode</td>
+    </tr>
+    <tr>
+        <td rowspan="2">Choices</td>
+        <td>-1</td>
+        <td>Omit the MaxFALL side data.</td>
+    </tr>
+    <tr>
+        <td>0-10000</td>
+        <td>Declare a fixed MaxFALL in cd/m2. 0 also omits the side data.</td>
     </tr>
 </table>
 

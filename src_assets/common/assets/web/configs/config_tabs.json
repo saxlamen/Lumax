@@ -32,6 +32,8 @@
       "key_rightalt_to_key_win": "disabled",
       "mouse": "enabled",
       "high_resolution_scrolling": "enabled",
+      "macos_smooth_scrolling": "enabled",
+      "macos_smooth_scrolling_diagnostics": "disabled",
       "native_pen_touch": "enabled",
       "keybindings": "[0x10,0xA0,0x11,0xA2,0x12,0xA4]"
     }
@@ -63,7 +65,9 @@
       },
       "max_bitrate": 0,
       "max_stream_resolution": "",
-      "minimum_fps_target": 0
+      "minimum_fps_target": 0,
+      "virtual_display": "enabled",
+      "show_cursor": "enabled"
     }
   },
   {
@@ -155,7 +159,12 @@
     "nameKey": "config.category_videotoolbox_encoder",
     "options": {
       "vt_coder": "auto",
-      "vt_realtime": "enabled"
+      "vt_realtime": "enabled",
+      "capture_dynamic_range_macos": "hdr_canonical",
+      "hdr_max_luminance_macos": -1,
+      "hdr_min_luminance_macos": -1,
+      "hdr_max_cll_macos": -1,
+      "hdr_max_fall_macos": -1
     }
   },
   {
