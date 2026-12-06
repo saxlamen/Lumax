@@ -15,7 +15,15 @@ if(APPLE)
     # built here fails to launch on an older system with a generic load error that never mentions
     # the OS version. Keep this in sync with MACOSX_DEPLOYMENT_TARGET in
     # .github/workflows/ci-macos.yml, which matches the minimum required by the prebuilt macOS
-    # dependencies. CMake seeds this cache entry empty, so test the value instead of whether the
+    # dependencies.
+    #
+    # This is the floor for the project's own code. The bundled third party dylibs can set a higher
+    # one: packaging copies whatever the build machine's Homebrew produced into Contents/Frameworks,
+    # so a DMG built on a newer macOS still needs that newer system at runtime even though the app
+    # declares 15.0. CI builds on macos-15, where those dylibs are 15.0, so the release artifact
+    # matches this value and a local one does not.
+    #
+    # CMake seeds this cache entry empty, so test the value instead of whether the
     # entry exists; an explicit -DCMAKE_OSX_DEPLOYMENT_TARGET still wins over this default.
     if(NOT CMAKE_OSX_DEPLOYMENT_TARGET)
         set(CMAKE_OSX_DEPLOYMENT_TARGET "15.0" CACHE STRING "Minimum macOS version this build supports" FORCE)
