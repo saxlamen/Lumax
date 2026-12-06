@@ -4,7 +4,7 @@
  * @details macOS has no public API that puts a display into HDR mode, so the HDR state of a stream is
  *          decided by a configuration switch plus what the captured screen reports. Everything here is
  *          free of Objective-C and of ScreenCaptureKit so the decision can be unit tested; the callers
- *          in `display.mm` and `sc_capture.m` are the only places that touch the frameworks. The
+ *          in `display.mm` and `sc_capture.mm` are the only places that touch the frameworks. The
  *          measurements behind the thresholds and the 100 cd/m2 white level are section 10 of
  *          `docs/macos_hdr.md`.
  */
