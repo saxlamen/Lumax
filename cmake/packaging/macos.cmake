@@ -27,7 +27,7 @@ else()
         BUNDLE DESTINATION .
         COMPONENT Runtime)
 
-    install(FILES "${PROJECT_SOURCE_DIR}/src_assets/macos/build/sunshine.icns"
+    install(FILES "${PROJECT_SOURCE_DIR}/src_assets/macos/build/lumax.icns"
             DESTINATION "${INSTALLER_BUNDLE_RESOURCES}"
             COMPONENT Runtime)
 
@@ -43,7 +43,7 @@ else()
             DESTINATION "${MAC_BUNDLE_CONTENTS}"
             COMPONENT Runtime)
 
-    install(FILES "${PROJECT_SOURCE_DIR}/src_assets/macos/build/sunshine.icns"
+    install(FILES "${PROJECT_SOURCE_DIR}/src_assets/macos/build/lumax.icns"
             DESTINATION "${MAC_BUNDLE_RESOURCES}"
             COMPONENT Runtime)
 
@@ -199,7 +199,7 @@ else()
     set(CPACK_PACKAGE_FILE_NAME "Lumax")
     set(CPACK_BUNDLE_NAME "Lumax")
     set(CPACK_BUNDLE_PLIST "${APPLE_PLIST_FILE}")
-    set(CPACK_BUNDLE_ICON "${PROJECT_SOURCE_DIR}/src_assets/macos/build/sunshine.icns")
+    set(CPACK_BUNDLE_ICON "${PROJECT_SOURCE_DIR}/src_assets/macos/build/lumax.icns")
     set(CPACK_PACKAGING_INSTALL_PREFIX "/")
     set(CPACK_DMG_DS_STORE_SETUP_SCRIPT "${PROJECT_SOURCE_DIR}/src_assets/macos/build/dmg-finder-layout.applescript")
 endif()
