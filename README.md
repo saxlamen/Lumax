@@ -75,6 +75,29 @@ targets 15.0 anyway this costs nothing today, but it is why the requirement is s
 | Virtual display lifecycle | Displays are reused across sessions and keep their scaling through rebuilds via a deterministic serial. |
 | Packaging | A DMG with a checkbox installer and selectable provisioning profiles, signed and notarised when a Developer ID identity is configured, and checked end to end after the build. |
 
+## 📱 Client support: VoidLink
+
+Lumax carries a set of host-side additions written for one particular client,
+[VoidLink](https://github.com/ExecFox/VoidLink): a touch oriented, controller friendly Moonlight
+client for iOS and tvOS, built on Limelight and itself GPL-3.0.
+
+If you are pairing an iPad, iPhone or Apple TV, start there. It is also the client Lumax was
+measured against: section 10.9 of [docs/macos_hdr.md](docs/macos_hdr.md) reads what VoidLink does
+with HDR10 metadata, and the on-device A/B in section 12 was taken on an iPad Pro M4 running it.
+
+What Lumax implements for it:
+
+| Addition | What it lets the client do |
+|---|---|
+| `GET /displays` | Enumerate the host's displays, each with its index, name, device id, whether it is the primary one, and the scale percentages the host can report or set. |
+| `useVdd` on session launch | Ask for a virtual display for that session instead of a physical one. |
+| `display_name` on session launch | Capture a named display rather than the one the host chooses. |
+| `change_bitrate` | Raise or lower the bitrate while a session is already running. |
+| Clipboard sync | Move text between host and client in both directions. |
+
+These extend the protocol surface rather than changing it, so a client that never sends them is
+unaffected and any Moonlight client can still pair and stream.
+
 ## 🖥️ Requirements
 
 - **macOS 15.0 or newer.** That is the deployment target the build declares. The bundled
@@ -82,7 +105,7 @@ targets 15.0 anyway this costs nothing today, but it is why the requirement is s
   machine's dependencies, so build in CI or on the oldest system you intend to support.
   [CMakeLists.txt](CMakeLists.txt) explains where that boundary comes from.
 - **Apple Silicon or Intel.** HDR capture dynamic range needs Apple Silicon and macOS 15 or newer.
-- **A Moonlight client** on the device you want to play from.
+- **A Moonlight client** on the device you want to play from. [VoidLink](https://github.com/ExecFox/VoidLink) is the one Lumax is measured against; see the client section above.
 - **Screen Recording and Accessibility** permission. Lumax asks for what it needs on first run and
   lists the state of each in the tray menu; system audio and microphone capture declare their own
   usage strings and are granted the same way.

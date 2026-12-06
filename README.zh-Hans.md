@@ -72,13 +72,36 @@ Core Audio taps，需要 macOS 14 或更高。因为 Lumax 本来就要求 15.0�
 | 虚拟显示器生命周期 | 显示器可跨会话重用，并通过确定性序列号在重建后保持缩放设置。 |
 | 打包 | 附 checkbox 安装向导与可选描述文件（provisioning profile）的 DMG；有设置 Developer ID 身份时会签名并公证，build 完会自己验一遍。 |
 
+## 📱 客户端支持：VoidLink
+
+Lumax 带了一组为特定客户端写的主机端扩展：
+[VoidLink](https://github.com/ExecFox/VoidLink) — 一个触控导向、对手柄友好的 Moonlight 客户端，
+支持 iOS 与 tvOS，基于 Limelight 构建，本身也是 GPL-3.0。
+
+如果你要配对的是 iPad、iPhone 或 Apple TV，从这个开始。它也是 Lumax 用来测量的客户端：
+[docs/macos_hdr.md](docs/macos_hdr.md) 的 section 10.9 在解析 VoidLink 怎么处理 HDR10 元数据，
+而 section 12 的设备端 A/B 测量是在跑它的 iPad Pro M4 上取的。
+
+Lumax 为它实现的东西：
+
+| 扩展 | 让客户端能做什么 |
+|---|---|
+| `GET /displays` | 枚举主机上的显示器，每一台带索引、名称、device id、是否为主要显示器，以及主机能上报或设置的缩放百分比。 |
+| 会话启动时的 `useVdd` | 要求这次会话用虚拟显示器，而不是物理显示器。 |
+| 会话启动时的 `display_name` | 采集指定的显示器，而不是主机自己选的那一台。 |
+| `change_bitrate` | 在会话进行中调高或调低比特率。 |
+| 剪贴板同步 | 主机与客户端之间双向传递文字。 |
+
+这些是扩展协议接口，不是修改它，所以不发送这些字段的客户端完全不受影响，任何 Moonlight
+客户端都能照样配对与串流。
+
 ## 🖥️ 需求
 
 - **macOS 15.0 或更高版本。** 这是 build 所声明的部署目标。附带的第三方库可能垫高实际
   下限：在较新的 macOS 上 build 出来的 DMG 会带着那台机器的依赖，所以要在 CI 上 build，或在你能
   支持的最旧系统上 build。[CMakeLists.txt](CMakeLists.txt) 说明那个界限是从哪来的。
 - **Apple Silicon 或 Intel。** HDR 采集的 dynamic range 需要 Apple Silicon 与 macOS 15 或更高。
-- **一个 Moonlight 客户端**，装在你想要玩的那台设备上。
+- **一个 Moonlight 客户端**，装在你想要玩的那台设备上。[VoidLink](https://github.com/ExecFox/VoidLink) 是 Lumax 用来测量的那一个；见上面的客户端章节。
 - **屏幕录制与辅助功能**权限。Lumax 会在首次运行时要求它需要的权限，并在菜单栏里列出每一项的状态；
   系统音频与麦克风采集各自声明自己的用途说明，以同样方式授权。
 
