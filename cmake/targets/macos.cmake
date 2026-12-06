@@ -9,7 +9,7 @@ else()
             MACOSX_BUNDLE_BUNDLE_NAME "Lumax"
             MACOSX_BUNDLE_GUI_IDENTIFIER "${PROJECT_FQDN}"
             MACOSX_BUNDLE_INFO_PLIST "${APPLE_PLIST_FILE}"
-            MACOSX_BUNDLE_ICON_FILE "sunshine.icns"
+            MACOSX_BUNDLE_ICON_FILE "lumax.icns"
             MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
             MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}")
 
@@ -20,8 +20,8 @@ else()
             COMMAND "${CMAKE_COMMAND}" -E make_directory "${_bundle_resources_dir}"
             COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_BINARY_DIR}/assets" "${_bundle_resources_dir}/assets"
             COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-                    "${PROJECT_SOURCE_DIR}/src_assets/macos/build/sunshine.icns"
-                    "${_bundle_resources_dir}/sunshine.icns"
+                    "${PROJECT_SOURCE_DIR}/src_assets/macos/build/lumax.icns"
+                    "${_bundle_resources_dir}/lumax.icns"
             VERBATIM)
 
     # Native DMG installer app ("Install Lumax.app")
@@ -37,7 +37,7 @@ else()
             MACOSX_BUNDLE_BUNDLE_NAME "Install ${MACOS_APP_NAME}"
             MACOSX_BUNDLE_GUI_IDENTIFIER "${PROJECT_FQDN}.installer"
             MACOSX_BUNDLE_INFO_PLIST "${INSTALLER_PLIST_FILE}"
-            MACOSX_BUNDLE_ICON_FILE "sunshine.icns"
+            MACOSX_BUNDLE_ICON_FILE "lumax.icns"
             MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
             MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}")
     target_compile_definitions(install_lumax PRIVATE PROJECT_FQDN="${PROJECT_FQDN}")

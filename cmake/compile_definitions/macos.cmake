@@ -10,6 +10,9 @@ else()
     set(SUNSHINE_ASSETS_DIR_DEF "../Resources/assets")
 endif()
 set(MACOS_APP_NAME "Lumax")
+# Expose the product name the user actually sees so runtime strings and the permission prompts
+# cannot drift back to the upstream project name.
+list(APPEND SUNSHINE_DEFINITIONS MACOS_APP_NAME="${MACOS_APP_NAME}")
 
 set(MACOS_LINK_DIRECTORIES
         /opt/homebrew/lib
