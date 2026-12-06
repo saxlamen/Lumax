@@ -72,13 +72,36 @@ Core Audio taps，需要 macOS 14 或更新。因為 Lumax 本來就要求 15.0�
 | 虛擬螢幕生命週期 | 螢幕可跨工作階段重用，並透過確定性序號在重建後保持縮放設定。 |
 | 打包 | 附 checkbox 安裝精靈與可選描述檔（provisioning profile）的 DMG；有設定 Developer ID 身分時會簽名並公證，build 完會自己驗一遍。 |
 
+## 📱 用戶端支援：VoidLink
+
+Lumax 帶了一組是為特定用戶端寫的主機端擴充：
+[VoidLink](https://github.com/ExecFox/VoidLink) — 一個觸控導向、對手把友善的 Moonlight 用戶端，
+支援 iOS 與 tvOS，基於 Limelight 打造，本身也是 GPL-3.0。
+
+如果你要配對的是 iPad、iPhone 或 Apple TV，從這個開始。它也是 Lumax 用來量測的用戶端：
+[docs/macos_hdr.md](docs/macos_hdr.md) 的 section 10.9 在解析 VoidLink 怎麼處理 HDR10 中繼資料，
+而 section 12 的裝置端 A/B 量測是在跑它的 iPad Pro M4 上取的。
+
+Lumax 為它實作的東西：
+
+| 擴充 | 讓用戶端能做什麼 |
+|---|---|
+| `GET /displays` | 列舉主機上的螢幕，每一台帶索引、名稱、device id、是否為主要螢幕，以及主機能回報或設定的縮放百分比。 |
+| 工作階段啟動時的 `useVdd` | 要求這次工作階段用虛擬螢幕，而不是實體螢幕。 |
+| 工作階段啟動時的 `display_name` | 擷取指定的螢幕，而不是主機自己選的那一台。 |
+| `change_bitrate` | 在工作階段進行中調高或調低位元速率。 |
+| 剪貼簿同步 | 主機與用戶端之間雙向傳遞文字。 |
+
+這些是擴充通訊協定介面，不是修改它，所以不送這些欄位的用戶端完全不受影響，任何 Moonlight
+用戶端都一樣能配對與串流。
+
 ## 🖥️ 需求
 
 - **macOS 15.0 或更新版本。** 這是 build 所宣告的部署目標。附帶的第三方函式庫可能墊高實際
   下限：在較新的 macOS 上 build 出來的 DMG 會帶著那台機器的依賴，所以要在 CI 上 build，或在你能
   支援的最舊系統上 build。[CMakeLists.txt](CMakeLists.txt) 說明那個界線是從哪來的。
 - **Apple Silicon 或 Intel。** HDR 擷取的 dynamic range 需要 Apple Silicon 與 macOS 15 或更新。
-- **一個 Moonlight 用戶端**，裝在你想要玩的那台裝置上。
+- **一個 Moonlight 用戶端**，裝在你想要玩的那台裝置上。[VoidLink](https://github.com/ExecFox/VoidLink) 是 Lumax 用來量測的那一個；見上面的用戶端章節。
 - **螢幕錄製與輔助使用**權限。Lumax 會在首次執行時要求它需要的權限，並在選單列裡列出每一項的狀態；
   系統音訊與麥克風擷取各自宣告自己的用途說明，以同樣方式授權。
 
