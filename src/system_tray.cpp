@@ -84,10 +84,10 @@
   #ifdef _WIN32
     #include "platform/windows/utf_utils.h"
   #elif defined(__APPLE__)
-    #include <dispatch/dispatch.h>
-
     #include "platform/macos/misc.h"
     #include "platform/macos/permissions.h"
+
+    #include <dispatch/dispatch.h>
   #endif
 
 using namespace std::literals;

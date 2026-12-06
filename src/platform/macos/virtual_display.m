@@ -8,14 +8,15 @@
  *
  * This file is compiled with ARC (-fobjc-arc). See macos.cmake.
  */
-#import <Foundation/Foundation.h>
+#include "virtual_display.h"
+
 #import <CoreGraphics/CoreGraphics.h>
+#import <Foundation/Foundation.h>
 #include <pthread.h>
 #include <signal.h>
 #include <spawn.h>
 #include <sys/wait.h>
 #include <unistd.h>
-#include "virtual_display.h"
 
 extern char **environ;
 
@@ -39,7 +40,9 @@ static NSString *helperPath(void) {
       mainExe = [[NSString stringWithUTF8String:buf] stringByResolvingSymlinksInPath];
     }
   }
-  if (!mainExe) return nil;
+  if (!mainExe) {
+    return nil;
+  }
   NSString *dir = [mainExe stringByDeletingLastPathComponent];
   return [dir stringByAppendingPathComponent:@"vd_helper"];
 }
@@ -49,12 +52,10 @@ uint32_t virtual_display_create(int width, int height, int fps) {
   vd_reused = false;
 
   // Reuse existing persistent vd_helper if alive and parameters match
-  if (vd_helper_pid > 0 && vd_display_id != 0 && kill(vd_helper_pid, 0) == 0 &&
-      vd_width == width && vd_height == height && vd_fps == fps) {
-    NSLog(@"[Sunshine] Reusing persistent virtual display %u (pid=%d, %dx%d@%dHz)",
-          vd_display_id, vd_helper_pid, width, height, fps);
+  if (vd_helper_pid > 0 && vd_display_id != 0 && kill(vd_helper_pid, 0) == 0 && vd_width == width && vd_height == height && vd_fps == fps) {
+    NSLog(@"[Sunshine] Reusing persistent virtual display %u (pid=%d, %dx%d@%dHz)", vd_display_id, vd_helper_pid, width, height, fps);
     kill(vd_helper_pid, SIGUSR1);
-    usleep(250000); // 250ms for WindowServer main-display swap
+    usleep(250000);  // 250ms for WindowServer main-display swap
     vd_reused = true;
     uint32_t reused_id = vd_display_id;
     pthread_mutex_unlock(&vd_mutex);
@@ -63,8 +64,7 @@ uint32_t virtual_display_create(int width, int height, int fps) {
 
   // Destroy existing display if resolution/fps changed or child exited
   if (vd_helper_pid > 0) {
-    NSLog(@"[Sunshine] Killing existing vd_helper (pid=%d, display=%u) before creating new one",
-          vd_helper_pid, vd_display_id);
+    NSLog(@"[Sunshine] Killing existing vd_helper (pid=%d, display=%u) before creating new one", vd_helper_pid, vd_display_id);
     kill(vd_helper_pid, SIGTERM);
     int status;
     waitpid(vd_helper_pid, &status, 0);
@@ -120,7 +120,7 @@ uint32_t virtual_display_create(int width, int height, int fps) {
   posix_spawn_file_actions_addclose(&actions, pipefd[1]);
 
   pid_t pid;
-  int err = posix_spawn(&pid, argv[0], &actions, NULL, (char *const *)argv, environ);
+  int err = posix_spawn(&pid, argv[0], &actions, NULL, (char *const *) argv, environ);
   posix_spawn_file_actions_destroy(&actions);
 
   // Close write end in parent
@@ -159,7 +159,7 @@ uint32_t virtual_display_create(int width, int height, int fps) {
     return 0;
   }
 
-  uint32_t displayID = (uint32_t)strtoul(buf, NULL, 10);
+  uint32_t displayID = (uint32_t) strtoul(buf, NULL, 10);
   if (displayID == 0) {
     NSLog(@"[Sunshine] vd_helper returned displayID=0, killing");
     kill(pid, SIGTERM);
@@ -185,10 +185,12 @@ uint32_t virtual_display_create(int width, int height, int fps) {
   if (CGGetActiveDisplayList(32, activeDisplays, &displayCount) == kCGErrorSuccess) {
     BOOL found = NO;
     for (uint32_t i = 0; i < displayCount; i++) {
-      if (activeDisplays[i] == displayID) { found = YES; break; }
+      if (activeDisplays[i] == displayID) {
+        found = YES;
+        break;
+      }
     }
-    NSLog(@"[Sunshine] Parent sees display %u: %@ in CGGetActiveDisplayList (%u total)",
-          displayID, found ? @"FOUND" : @"NOT found", displayCount);
+    NSLog(@"[Sunshine] Parent sees display %u: %@ in CGGetActiveDisplayList (%u total)", displayID, found ? @"FOUND" : @"NOT found", displayCount);
   }
 
   pthread_mutex_unlock(&vd_mutex);
@@ -199,8 +201,7 @@ void virtual_display_deactivate(void) {
   pthread_mutex_lock(&vd_mutex);
 
   if (vd_helper_pid > 0 && kill(vd_helper_pid, 0) == 0) {
-    NSLog(@"[Sunshine] Deactivating virtual display %u (keeping vd_helper pid=%d alive)",
-          vd_display_id, vd_helper_pid);
+    NSLog(@"[Sunshine] Deactivating virtual display %u (keeping vd_helper pid=%d alive)", vd_display_id, vd_helper_pid);
     kill(vd_helper_pid, SIGUSR2);
   }
 
@@ -218,8 +219,10 @@ void virtual_display_destroy(void) {
     // Non-blocking wait — child might take a moment
     int status;
     for (int i = 0; i < 10; i++) {
-      if (waitpid(old_pid, &status, WNOHANG) != 0) break;
-      usleep(100000); // 100ms
+      if (waitpid(old_pid, &status, WNOHANG) != 0) {
+        break;
+      }
+      usleep(100000);  // 100ms
     }
     vd_helper_pid = 0;
     vd_display_id = 0;

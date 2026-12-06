@@ -11,14 +11,14 @@
 // platform includes
 #import <AppKit/AppKit.h>
 #import <CoreGraphics/CoreGraphics.h>
+#include <dispatch/dispatch.h>
 #import <Foundation/Foundation.h>
 #import <UserNotifications/UserNotifications.h>
-#include <dispatch/dispatch.h>
 
 // lib includes
 #include <tray.h>
 
-@interface LumaxTrayDelegate : NSObject <UNUserNotificationCenterDelegate>
+@interface LumaxTrayDelegate: NSObject <UNUserNotificationCenterDelegate>
 - (void)menuItemClicked:(NSMenuItem *)sender;
 @end
 
@@ -226,8 +226,8 @@ namespace {
 }
 
 - (void)userNotificationCenter:(UNUserNotificationCenter *)center
-didReceiveNotificationResponse:(UNNotificationResponse *)response
-         withCompletionHandler:(void (^)(void))completionHandler {
+  didReceiveNotificationResponse:(UNNotificationResponse *)response
+           withCompletionHandler:(void (^)(void))completionHandler {
   (void) center;
   (void) response;
   void (*cb)() = nullptr;
@@ -253,6 +253,7 @@ extern "C" {
     g_should_exit.store(false);
     std::string icon_path = tray->icon ? tray->icon : "";
     std::string tooltip = tray->tooltip ? tray->tooltip : "";
+
     struct tray_menu *menu_items = tray->menu;
 
     {
@@ -315,6 +316,7 @@ extern "C" {
     std::string notif_title = tray->notification_title ? tray->notification_title : "";
     std::string notif_text = tray->notification_text ? tray->notification_text : "";
     void (*notif_cb)() = tray->notification_cb;
+
     struct tray_menu *menu_items = tray->menu;
 
     {
@@ -395,6 +397,7 @@ extern "C" {
       std::scoped_lock lock(g_tray_mutex);
       current = g_current_tray;
     }
+
     if (!current || !current->menu || index < 0) {
       return;
     }

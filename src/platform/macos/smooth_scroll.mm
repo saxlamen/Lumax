@@ -5,23 +5,23 @@
 
 #include "src/platform/macos/smooth_scroll.h"
 
-#import <ApplicationServices/ApplicationServices.h>
-#include <mach/mach_time.h>
-#include <array>
-#include <string>
+#include "src/logging.h"
+
 #include <algorithm>
+#import <ApplicationServices/ApplicationServices.h>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cmath>
 #include <condition_variable>
-#include <deque>
 #include <cstdlib>
+#include <deque>
+#include <mach/mach_time.h>
 #include <mutex>
 #include <pthread.h>
+#include <string>
 #include <string_view>
 #include <thread>
-
-#include "src/logging.h"
 
 namespace platf::macos {
 
@@ -109,6 +109,7 @@ namespace platf::macos {
       std::atomic<uint64_t> frame_samples {0};
       std::atomic<double> frame_max_ms {0.0};
     } scroll_diagnostics;
+
     bool scroll_diagnostics_enabled = false;
     bool scroll_diagnostics_trace = false;
     std::chrono::steady_clock::time_point last_diagnostics_report {};
@@ -144,15 +145,9 @@ namespace platf::macos {
       const auto frame_samples = scroll_diagnostics.frame_samples.exchange(0);
       const auto frame_max_ms = scroll_diagnostics.frame_max_ms.exchange(0.0);
       const auto momentum_cancelled = scroll_diagnostics.momentum_cancelled.exchange(0);
-      const auto average_interval_ms = interval_samples == 0
-        ? 0.0
-        : static_cast<double>(interval_total_us) / interval_samples / 1000.0;
-      const auto average_output_interval_ms = output_interval_samples == 0
-        ? 0.0
-        : static_cast<double>(output_interval_total_us) / output_interval_samples / 1000.0;
-      const auto average_post_duration_ms = post_duration_samples == 0
-        ? 0.0
-        : static_cast<double>(post_duration_total_us) / post_duration_samples / 1000.0;
+      const auto average_interval_ms = interval_samples == 0 ? 0.0 : static_cast<double>(interval_total_us) / interval_samples / 1000.0;
+      const auto average_output_interval_ms = output_interval_samples == 0 ? 0.0 : static_cast<double>(output_interval_total_us) / output_interval_samples / 1000.0;
+      const auto average_post_duration_ms = post_duration_samples == 0 ? 0.0 : static_cast<double>(post_duration_total_us) / post_duration_samples / 1000.0;
 
       BOOST_LOG(info) << "macOS scroll diagnostics: input=" << input_events
                       << " output=" << output_events
@@ -172,8 +167,8 @@ namespace platf::macos {
       // apart from the rate of events, which idle time between gestures otherwise blends in.
       if (frame_samples > 0) {
         std::string frame_report = "macOS inertia frames [" + std::to_string(frame_samples) +
-          " frames, ms <4/4-8/8-12/12-16/16-25/25-33/33-50/>50]:";
-        for (const auto bucket: frame_buckets) {
+                                   " frames, ms <4/4-8/8-12/12-16/16-25/25-33/33-50/>50]:";
+        for (const auto bucket : frame_buckets) {
           frame_report += " " + std::to_string(bucket);
         }
         frame_report += " max=" + std::to_string(static_cast<uint64_t>(frame_max_ms)) + "ms";
@@ -242,7 +237,10 @@ namespace platf::macos {
         scroll_diagnostics.post_duration_total_us.fetch_add(post_duration_us, std::memory_order_relaxed);
         auto previous_post_max = scroll_diagnostics.post_duration_max_us.load(std::memory_order_relaxed);
         while (previous_post_max < post_duration_us && !scroll_diagnostics.post_duration_max_us.compare_exchange_weak(
-                 previous_post_max, post_duration_us, std::memory_order_relaxed)) {
+                                                         previous_post_max,
+                                                         post_duration_us,
+                                                         std::memory_order_relaxed
+                                                       )) {
         }
         scroll_diagnostics.output_events.fetch_add(1, std::memory_order_relaxed);
         const auto now = std::chrono::steady_clock::now();
@@ -254,7 +252,10 @@ namespace platf::macos {
           scroll_diagnostics.output_interval_total_us.fetch_add(interval_us, std::memory_order_relaxed);
           auto previous_max = scroll_diagnostics.output_interval_max_us.load(std::memory_order_relaxed);
           while (previous_max < interval_us && !scroll_diagnostics.output_interval_max_us.compare_exchange_weak(
-                   previous_max, interval_us, std::memory_order_relaxed)) {
+                                                 previous_max,
+                                                 interval_us,
+                                                 std::memory_order_relaxed
+                                               )) {
           }
         }
         last_output_time = now;
@@ -285,7 +286,7 @@ namespace platf::macos {
       static const mach_timebase_info_data_t timebase = [] {
         mach_timebase_info_data_t info {};
         mach_timebase_info(&info);
-        return info.denom == 0 || info.numer == 0 ? mach_timebase_info_data_t { .numer = 1, .denom = 1 } : info;
+        return info.denom == 0 || info.numer == 0 ? mach_timebase_info_data_t {.numer = 1, .denom = 1} : info;
       }();
       return static_cast<double>(timebase.numer) / static_cast<double>(timebase.denom);
     }
@@ -315,7 +316,7 @@ namespace platf::macos {
         // frame period the inertia loop asks for.
         std::array<double, 16> oversleep_ms {};
         auto deadline = mach_absolute_time() + milliseconds_to_mach_ticks(8.0);
-        for (auto &sample: oversleep_ms) {
+        for (auto &sample : oversleep_ms) {
           mach_wait_until(deadline);
           const auto now = mach_absolute_time();
           sample = static_cast<double>(now - deadline) * mach_nanoseconds_per_tick() / 1'000'000.0;
@@ -405,7 +406,10 @@ namespace platf::macos {
             scroll_diagnostics.frame_samples.fetch_add(1, std::memory_order_relaxed);
             auto previous_max = scroll_diagnostics.frame_max_ms.load(std::memory_order_relaxed);
             while (previous_max < elapsed_ms && !scroll_diagnostics.frame_max_ms.compare_exchange_weak(
-                     previous_max, elapsed_ms, std::memory_order_relaxed)) {
+                                                  previous_max,
+                                                  elapsed_ms,
+                                                  std::memory_order_relaxed
+                                                )) {
             }
           }
           velocity_y *= std::exp(-FRICTION_PER_SECOND * elapsed);
@@ -441,9 +445,7 @@ namespace platf::macos {
       std::unique_lock<std::mutex> lock(scroll_mutex);
       const auto now = std::chrono::steady_clock::now();
       const bool has_previous_input = last_input_time.time_since_epoch().count() != 0;
-      const auto sample_dt = has_previous_input
-        ? std::chrono::duration<double>(now - last_input_time).count()
-        : 0.0;
+      const auto sample_dt = has_previous_input ? std::chrono::duration<double>(now - last_input_time).count() : 0.0;
       const bool had_scroll = scroll_in_progress;
 
       if (scroll_diagnostics_enabled) {
@@ -454,7 +456,10 @@ namespace platf::macos {
           scroll_diagnostics.interval_total_us.fetch_add(interval_us, std::memory_order_relaxed);
           auto previous_max = scroll_diagnostics.interval_max_us.load(std::memory_order_relaxed);
           while (previous_max < interval_us && !scroll_diagnostics.interval_max_us.compare_exchange_weak(
-                   previous_max, interval_us, std::memory_order_relaxed)) {
+                                                 previous_max,
+                                                 interval_us,
+                                                 std::memory_order_relaxed
+                                               )) {
           }
         }
       }
@@ -499,7 +504,7 @@ namespace platf::macos {
       double window_dy = 0.0;
       double window_dx = 0.0;
       double window_total_dt = 0.0;
-      for (const auto &sample: scroll_samples) {
+      for (const auto &sample : scroll_samples) {
         window_dy += sample.dy;
         window_dx += sample.dx;
         window_total_dt += sample.dt;
@@ -530,7 +535,7 @@ namespace platf::macos {
         scroll_cv.notify_one();
       }
     }
-  }
+  }  // namespace
 
   double update_scroll_velocity(
     double current_velocity,
@@ -576,7 +581,6 @@ namespace platf::macos {
   void init_smooth_scroll() {
     std::lock_guard<std::mutex> lock(lifecycle_mutex);
     if (!scroll_thread_initialized) {
-
       {
         std::lock_guard<std::mutex> state_lock(scroll_mutex);
         scroll_in_progress = false;

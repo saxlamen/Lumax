@@ -1298,9 +1298,7 @@ namespace input {
         // Also require the packet's modifier bitmask to agree so a missed
         // modifier-release packet cannot leave shortcutFlags stuck swallowing 'n'.
         constexpr auto kShortcutModifiers = MODIFIER_SHIFT | MODIFIER_CTRL | MODIFIER_ALT;
-        if (input->shortcutFlags == input_t::SHORTCUT &&
-            (modifiers & kShortcutModifiers) == kShortcutModifiers &&
-            apply_shortcut(keyCode) > 0) {
+        if (input->shortcutFlags == input_t::SHORTCUT && (modifiers & kShortcutModifiers) == kShortcutModifiers && apply_shortcut(keyCode) > 0) {
           return;
         }
 
