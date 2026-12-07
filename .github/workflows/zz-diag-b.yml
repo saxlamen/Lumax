@@ -9,6 +9,8 @@ on:
 jobs:
   call:
     name: Call the reusable workflow
+    permissions:
+      contents: read
     uses: ./.github/workflows/ci-macos.yml
     with:
       publish_release: false
