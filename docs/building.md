@@ -125,22 +125,24 @@ You can either use [Homebrew](https://brew.sh) or [MacPorts](https://www.macport
 ##### Homebrew
 ```bash
 dependencies=(
-  "boost"  # Optional
   "cmake"
   "doxygen"  # Optional, for docs
   "graphviz"  # Optional, for docs
-  "icu4c"  # Optional, if boost is not installed
+  "icu4c@79"
+  "llvm"
   "miniupnpc"
-  "ninja"
   "node"
-  "openssl@3"
+  "openssl@4"
   "opus"
-  "pkg-config"
-  "qtbase"
-  "qtsvg"
+  "pkgconf"
 )
 brew install "${dependencies[@]}"
 ```
+
+`scripts/macos_build.sh` installs this list itself, so running the script is enough; it is written
+out here for building by hand. Boost is absent because CMake fetches the version it needs, and the
+generator is Unix Makefiles, so Ninja is not required either. There is no Qt entry: the tray is
+native AppKit and the build links no Qt libraries.
 
 If there are issues with an SSL header that is not found:
 
@@ -166,8 +168,6 @@ dependencies=(
   "ninja"
   "npm9"
   "pkgconfig"
-  "qt6-qtbase"
-  "qt6-qtsvg"
 )
 sudo port install "${dependencies[@]}"
 ```
