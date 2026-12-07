@@ -21,8 +21,8 @@ jobs:
     uses: ./.github/workflows/ci-macos.yml
     with:
       publish_release: true
-      # build_version.cmake strips a leading "v" from BUILD_VERSION, so the tag can be passed
-      # through unchanged and still land as a plain semantic version in the bundle.
+      # cmake/prep/build_version.cmake strips a leading "v" from PROJECT_VERSION, so the tag can be
+      # passed through unchanged and still land as a plain semantic version in the bundle.
       release_version: ${{ github.ref_name }}
       release_commit: ${{ github.sha }}
     secrets: inherit
