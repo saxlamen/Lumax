@@ -15,6 +15,7 @@ in the [latest release][latest-release].
 > [!IMPORTANT]
 > Virtual gamepads require the separately installed, licensed
 > [Virtual HID Broker](https://github.com/LizardByte/libvirtualhid/releases/latest).
+> When it is used, Lumax requires libvirtualhid version `2026.914.1218.10` or newer.
 
 To use gamepads, download the macOS universal libvirtualhid DMG from the link above. Open it and run
 **Install libvirtualhid.command** to install Virtual HID Broker. In **System Settings > Privacy & Security >
