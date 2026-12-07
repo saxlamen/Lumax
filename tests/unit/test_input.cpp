@@ -135,6 +135,21 @@ namespace {
     }
 
     /**
+     * @brief Whether macOS would route a controller arrival through libvirtualhid.
+     *
+     * gamepad_bridge.mm does that only while the broker is licensed. Without a license macOS falls
+     * back to native HID and then to keyboard/mouse emulation, and neither registers a device in the
+     * runtime under test, so an assertion on that runtime would be checking a path the platform never
+     * took. Callers must turn a false result into a GTEST_SKIP themselves: the macro returns from
+     * wherever it is written, so it cannot be hidden behind a helper.
+     *
+     * @return True when the virtual HID backend is reachable and the tests can assert on it.
+     */
+    bool virtual_hid_backend_reachable() {
+      return lvh::get_license_status().license.licensed();
+    }
+
+    /**
      * @brief Access the fake runtime installed for the current test.
      *
      * @return Fake libvirtualhid runtime.
@@ -295,6 +310,9 @@ TEST_F(InputGamepadSessionTest, RejectsMalformedBatchablePacketsAtQueueIngress) 
 }
 
 TEST_F(InputGamepadSessionTest, SerializesArrivalAndStatePacketsForOneController) {
+  if (!virtual_hid_backend_reachable()) {
+    GTEST_SKIP() << "Virtual HID Broker is not licensed, so macOS does not route gamepads through libvirtualhid";
+  }
   ASSERT_FALSE(task_pool.running());
   config::input.gamepad = "auto";
 
@@ -476,6 +494,9 @@ TEST_F(InputGamepadSessionTest, BatchesContinuousPacketsWithoutCrossingStateChan
 }
 
 TEST_F(InputGamepadSessionTest, ReusesGamepadsAcrossPauseAndDestroysThemOnTermination) {
+  if (!virtual_hid_backend_reachable()) {
+    GTEST_SKIP() << "Virtual HID Broker is not licensed, so macOS does not route gamepads through libvirtualhid";
+  }
   const std::string session_id = "paired-client-certificate";
   auto first_mail = std::make_shared<safe::mail_raw_t>();
   auto first = input::alloc(first_mail, session_id);
@@ -508,6 +529,9 @@ TEST_F(InputGamepadSessionTest, ReusesGamepadsAcrossPauseAndDestroysThemOnTermin
 }
 
 TEST_F(InputGamepadSessionTest, ReplaysMotionAndRumbleAfterResumedControllerArrival) {
+  if (!virtual_hid_backend_reachable()) {
+    GTEST_SKIP() << "Virtual HID Broker is not licensed, so macOS does not route gamepads through libvirtualhid";
+  }
   config::input.gamepad = "ds5";
   const std::string session_id = "late-controller-arrival";
   const auto capabilities = static_cast<std::uint16_t>(LI_CCAP_ACCEL | LI_CCAP_GYRO | LI_CCAP_RUMBLE);
@@ -574,6 +598,9 @@ TEST_F(InputGamepadSessionTest, ReplaysMotionAndRumbleAfterResumedControllerArri
 }
 
 TEST_F(InputGamepadSessionTest, ReportsMissingRetainedBackendOnArrival) {
+  if (!virtual_hid_backend_reachable()) {
+    GTEST_SKIP() << "Virtual HID Broker is not licensed, so macOS does not route gamepads through libvirtualhid";
+  }
   auto stream_input = input::alloc(std::make_shared<safe::mail_raw_t>(), "missing-retained-backend");
   const platf::gamepad_arrival_t metadata {LI_CTYPE_XBOX, 0, 0};
   const auto id = input::testing::alloc_gamepad(stream_input, 0, metadata);
