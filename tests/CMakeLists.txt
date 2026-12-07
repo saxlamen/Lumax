@@ -171,6 +171,15 @@ set(SUNSHINE_SOURCES
 # remove main.cpp from the list of sources
 list(REMOVE_ITEM SUNSHINE_SOURCES ${CMAKE_SOURCE_DIR}/src/main.cpp)
 
+# tray_macos.mm is compiled into this target as well as into the sunshine target, and source file
+# properties do not cross directory scopes, so the -fobjc-arc flag that cmake/compile_definitions/
+# macos.cmake sets from the top level directory never reaches the object built here. Without ARC the
+# file scope NSStatusItem pointer is not retained: the status item is deallocated while the global
+# still names it, and the tray tests die inside objc_msgSend on the freed object.
+set_source_files_properties(
+        "${CMAKE_SOURCE_DIR}/src/platform/macos/tray_macos.mm"
+        PROPERTIES COMPILE_FLAGS "-fobjc-arc")
+
 add_executable(${PROJECT_NAME}
         ${TEST_SOURCES}
         ${SUNSHINE_SOURCES})
