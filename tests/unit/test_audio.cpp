@@ -6,6 +6,9 @@
 // test includes
 #include "../tests_common.h"
 
+// standard includes
+#include <cstdlib>
+
 // local includes
 #include <src/audio.h>
 #include <src/rtsp.h>
@@ -89,6 +92,14 @@ INSTANTIATE_TEST_SUITE_P(
 );
 
 TEST_P(AudioTest, TestEncode) {
+  // This captures real system audio, so it needs an audio path to capture. A hosted runner has
+  // none and spends about three minutes per configuration failing to find one, which is most of
+  // the step's budget spent proving nothing. Set LUMAX_AUDIO_CAPTURE_TESTS=1 to run it on a
+  // machine where audio actually exists.
+  if (std::getenv("LUMAX_AUDIO_CAPTURE_TESTS") == nullptr) {
+    GTEST_SKIP() << "set LUMAX_AUDIO_CAPTURE_TESTS=1 to run the audio capture test";
+  }
+
   std::jthread timer([this] {
     // Terminate the audio capture after 100 ms
     std::this_thread::sleep_for(100ms);
