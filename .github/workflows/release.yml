@@ -14,6 +14,10 @@ on:
   push:
     tags:
       - "v*"
+  # Diagnostic: a tag that never produced a single job is hard to reason about from the API, which
+  # reports startup_failure with no message. Manual runs report more, and a release can be cut from
+  # a branch while the tag path is being understood.
+  workflow_dispatch:
 
 jobs:
   build:
