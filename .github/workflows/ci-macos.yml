@@ -220,6 +220,10 @@ jobs:
       - name: Test
         id: test
         working-directory: build/tests
+        # The suite finishes in well under a minute on a workstation. A runner that hangs on the
+        # menu bar would otherwise hold the job for the platform's entire six hour limit, so bound
+        # it and let a hang surface as a failure rather than a quiet queue.
+        timeout-minutes: 15
         run: ./test_sunshine --gtest_color=yes --gtest_output=xml:test_results.xml
 
       - name: Upload system tray screenshots
@@ -230,7 +234,9 @@ jobs:
         with:
           name: lumax-screenshots-${{ matrix.name }}
           path: build/tests/screenshots
-          if-no-files-found: error
+          # These are debugging pictures of the menu bar, not release artifacts. The visual test that
+          # produces them is opt-in, so an empty directory is the normal outcome here.
+          if-no-files-found: warn
 
       - name: Generate gcov report
         id: test_report
