@@ -14,14 +14,16 @@ on:
   push:
     tags:
       - "v*"
-  # Diagnostic: a tag that never produced a single job is hard to reason about from the API, which
-  # reports startup_failure with no message. Manual runs report more, and a release can be cut from
-  # a branch while the tag path is being understood.
-  workflow_dispatch:
 
 jobs:
   build:
     name: Build and notarise
+    # A reusable workflow may not ask for more permissions than its caller grants, and the jobs in
+    # ci-macos.yml ask for contents: read. Granting nothing here made GitHub reject the whole
+    # workflow before it could create a single job, reporting startup_failure with no message and
+    # no check run to attach one to.
+    permissions:
+      contents: read
     uses: ./.github/workflows/ci-macos.yml
     with:
       publish_release: true
