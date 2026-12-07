@@ -36,11 +36,12 @@ Lumax 源自 **Lumen**，一個較早的、以 macOS 為主的 Sunshine 分支�
 分支的起點新，兩邊整併的結果不是合併，而是重建：拿掉 Linux 與 Windows、把 macOS 的擷取路徑
 圍繞工作階段迴圈重寫，然後把值得留的功能一個個搬過來。
 
-這個分界在 tree 裡看得出來，所以下面的表格不是說法，而是你可以自己查證的東西。
-`hdr_capture.h`、`smooth_scroll`、`vd_helper`、`virtual_display`、`permissions`、`misc`、HID
-遊戲手把那幾支檔案，還有 Core Audio tap 的音訊，兩條線都存在。Qt tray、ScreenCaptureKit 的音訊
-路徑、`nv12_zero_device` 與 `capture_guard` 只存在於 Lumen 那側；`tray_macos.mm`、
-`sc_capture_loop`、`vt_encoder` 與 `clipboard_macos` 則只有這邊有。
+Lumen 在 [github.com/lumaaaaaa/Lumen](https://github.com/lumaaaaaa/Lumen)，下面這個分界是從它的
+tree 讀出來的、不是猜的。`vd_helper`、`virtual_display`、`hid_gamepad`、`misc`、`av_audio` 與
+`sc_capture` 兩條線都存在。ScreenCaptureKit 的音訊路徑（`sc_audio`）、`nv12_zero_device` 與
+`get_display_origin` 只存在於 Lumen 那側；`smooth_scroll`、`hdr_capture`、`permissions`、
+`tray_macos.mm`、`sc_capture_loop`、`vt_encoder`、`clipboard_macos` 與 `gamepad_bridge` 則只有
+這邊有。
 
 有一個後果值得知道：Lumen 透過 ScreenCaptureKit 擷取系統音訊，那從 macOS 12.3 就能用；Lumax 改用
 Core Audio taps，需要 macOS 14 或更新。因為 Lumax 本來就要求 15.0，今天這不造成任何損失，但這正是
@@ -52,18 +53,18 @@ Core Audio taps，需要 macOS 14 或更新。因為 Lumax 本來就要求 15.0�
 
 | 領域 | 做什麼 |
 |---|---|
-| HDR | 透過 ScreenCaptureKit 擷取 HDR 並合成 HDR10 mastering 中繼資料，預設開啟。`capture_dynamic_range_macos` 可選 `sdr`、`hdr_local` 或 `hdr_canonical`，另有四個可調參數覆寫推導出的峰值、黑位、MaxCLL 與 MaxFALL。[docs/macos_hdr.md](docs/macos_hdr.md) 記錄了閾值背後的量測。 |
-| 系統音訊 | 透過 Core Audio taps 擷取所有系統輸出，並支援麥克風擷取。 |
 | 虛擬螢幕 | 依用戶端要求建立隨需虛擬螢幕，跑在獨立的 `vd_helper` 程序裡，所以螢幕出問題不會拖垮主機。 |
-| 遊戲手把 | 呈現原生 macOS HID 遊戲手把，並保留鍵盤與滑鼠注入作為後備。 |
-| 平滑捲動 | 帶慣性的像素級平滑捲動，另有捲動診斷工具可供量測。 |
-| 權限處理 | 首次執行時引導精靈，直接打開還缺的那個 macOS 權限設定面板；開機自動啟動；選單列裡列出每一項權限的狀態。 |
-| 輸入細節 | drop-one-oldest 音訊佇列策略、可套用到進行中工作階段的游標開關，以及該選擇的持久化。 |
+| 遊戲手把 | 呈現原生 macOS HID 遊戲手把，並保留鍵盤與滑鼠注入作為後備。Lumax 把這塊推到比帶過來時遠很多。 |
 
 ### Lumax 新增的
 
 | 領域 | 做什麼 |
 |---|---|
+| HDR | 透過 ScreenCaptureKit 擷取 HDR 並合成 HDR10 mastering 中繼資料，預設開啟。`capture_dynamic_range_macos` 可選 `sdr`、`hdr_local` 或 `hdr_canonical`，另有四個可調參數覆寫推導出的峰值、黑位、MaxCLL 與 MaxFALL。[docs/macos_hdr.md](docs/macos_hdr.md) 記錄了閾值背後的量測。 |
+| 系統音訊 | 透過 Core Audio taps 擷取所有系統輸出，並支援麥克風擷取。 |
+| 平滑捲動 | 帶慣性的像素級平滑捲動，另有捲動診斷工具可供量測。 |
+| 權限處理 | 首次執行時引導精靈，直接打開還缺的那個 macOS 權限設定面板；開機自動啟動；選單列裡列出每一項權限的狀態。 |
+| 輸入細節 | drop-one-oldest 音訊佇列策略、可套用到進行中工作階段的游標開關，以及該選擇的持久化。 |
 | 選單列程式 | 用原生 AppKit tray 取代 Qt 的那個，所以程式不必背著 Qt runtime。 |
 | 擷取路徑 | 圍繞明確的工作階段迴圈（`sc_capture_loop`）重寫，並支援工作階段等級的 display name 覆寫，這是 HDR 與虛擬螢幕行為能跨工作階段保持一致的原因。 |
 | 編解碼 | 獨立的 VideoToolbox 編解碼模組，含動態位元速率。 |
