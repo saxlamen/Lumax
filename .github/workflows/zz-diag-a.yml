@@ -1,0 +1,17 @@
+---
+name: ZZ-diag-a
+permissions: {}
+
+# Only hypothesis one: a job asking for more permissions than the workflow level grants.
+on:
+  workflow_dispatch:
+
+jobs:
+  trivial:
+    name: Trivial job with escalated permissions
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Report
+        run: echo "accepted"

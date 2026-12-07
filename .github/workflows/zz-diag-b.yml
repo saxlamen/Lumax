@@ -1,0 +1,17 @@
+---
+name: ZZ-diag-b
+permissions: {}
+
+# Only hypothesis two: the reusable-workflow reference.
+on:
+  workflow_dispatch:
+
+jobs:
+  call:
+    name: Call the reusable workflow
+    uses: ./.github/workflows/ci-macos.yml
+    with:
+      publish_release: false
+      release_version: diag
+      release_commit: ${{ github.sha }}
+    secrets: inherit
