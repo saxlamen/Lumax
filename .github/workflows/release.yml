@@ -1,0 +1,62 @@
+---
+name: Release
+permissions: {}
+
+# A tag is the whole trigger. ci-macos.yml already knows how to build, sign and notarise both
+# architectures, and it leaves the stapled DMGs behind as the build-macOS-* artifacts; nothing else
+# in this repository turns those into a release any more, so this is the piece that does.
+#
+# The signed release path in ci-macos.yml only runs when publish_release is true, which is also what
+# makes it name its artifacts unsigned-* before the notarize job restaples them into build-*. Both
+# halves are needed here: without the flag there is no signing, and without waiting for this job
+# there is no published release.
+on:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  build:
+    name: Build and notarise
+    uses: ./.github/workflows/ci-macos.yml
+    with:
+      publish_release: true
+      # build_version.cmake strips a leading "v" from BUILD_VERSION, so the tag can be passed
+      # through unchanged and still land as a plain semantic version in the bundle.
+      release_version: ${{ github.ref_name }}
+      release_commit: ${{ github.sha }}
+    secrets: inherit
+
+  release:
+    name: Publish release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download the stapled DMGs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          pattern: build-macOS-*
+          merge-multiple: true
+
+      - name: Fail early if the artifacts are not what this expects
+        run: |
+          set -eu
+          found=$(ls -1 *.dmg 2>/dev/null || true)
+          printf '%s\n' "${found:-<none>}"
+          test -n "$found"
+          test "$(printf '%s\n' "$found" | grep -c '\.dmg$')" -eq 2
+
+      - name: Create the release and attach both DMGs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          # --generate-notes summarises merged pull requests; this repository has none, so the
+          # notes come out thin. Replace them with --notes-from-tag or a written note once there is
+          # something worth saying.
+          gh release create "$TAG" \
+            --title "$TAG" \
+            --generate-notes \
+            Lumax-macOS-arm64.dmg Lumax-macOS-x86_64.dmg
