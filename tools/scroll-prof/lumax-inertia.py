@@ -6,7 +6,7 @@
   ./lumax-inertia.py scroll-data/xx.csv   # 指定檔案
 
 指標全部從「系統實際收到的事件」（CGEvent tap）算，不靠 Lumax 自己的 log。
-卡頓會去對 ~/.config/sunshine/sunshine.log 裡的 Scroll census，區分是 client 沒包
+卡頓會去對 ~/.config/lumax/sunshine.log 裡的 Scroll census，區分是 client 沒包
 還是 Lumax 沒注入。
 """
 from __future__ import annotations
@@ -21,7 +21,7 @@ from collections import Counter
 
 REPO_ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 CSV_GLOB = os.path.join(REPO_ROOT, "var", "scroll-data", "lumax_*.csv")
-LOG_GLOB = os.path.expanduser("~/.config/sunshine/sunshine.log*")
+LOG_GLOB = os.path.expanduser("~/.config/lumax/sunshine.log*")
 
 GOOD = "✅"
 WARN = "⚠️"

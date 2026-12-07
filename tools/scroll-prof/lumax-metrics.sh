@@ -1,6 +1,6 @@
 #!/bin/bash
 # Harvest the seven agreed P0+P1 metrics from Lumax's logs.
-LOGS="$HOME/.config/sunshine/sunshine.log"
+LOGS="$HOME/.config/lumax/sunshine.log"
 for pat in \
   "Video: sample queue delivery" \
   "Video: skipped" \

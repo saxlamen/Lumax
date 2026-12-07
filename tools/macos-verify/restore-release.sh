@@ -35,7 +35,7 @@ echo "  簽章: $(codesign --verify --strict "$APP" 2>&1 | tail -1)"
 echo "  Gatekeeper: $(spctl -a -vv "$APP" 2>&1 | tail -1)"
 echo "  CDHash: $(codesign -dvvv "$APP" 2>&1 | grep '^CDHash' | cut -d= -f2)"
 echo "  四個修正: $(strings "$APP/Contents/MacOS/Lumax" 2>/dev/null | grep -icE 'Now answering quit requests|relaunching the bundle|First run with a missing')"
-rm -f ~/.config/sunshine/autostart.stamp
+rm -f ~/.config/lumax/autostart.stamp
 open -n "$APP"; sleep 9
 P=$(pgrep -x Lumax | head -1)
 echo "  啟動: pid=${P:-失敗}  端口=$(lsof -nP -iTCP -sTCP:LISTEN 2>/dev/null | awk '$9 ~ /47984|47989|48010/ {print $2}' | sort -u | tr '\n' ' ')"

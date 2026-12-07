@@ -23,7 +23,7 @@ import os
 import re
 import sys
 
-LOG_PATH = os.path.expanduser("~/.config/sunshine/sunshine.log")
+LOG_PATH = os.path.expanduser("~/.config/lumax/sunshine.log")
 LINE_RE = re.compile(
     r"\[(?P<date>[\d-]+) (?P<time>[\d:.]+)\].*Scroll census \[(?P<window>[\d.]+)s\]: "
     r"client packets=(?P<packets>\d+) avg_gap=(?P<recv_gap>[\d.]+)ms max_gap=(?P<recv_max>[\d.]+)ms"
@@ -74,7 +74,7 @@ def main():
 
     if not rows:
         print(f"{args.log} 裡還沒有 'Scroll census' 行。")
-        print("確認 ~/.config/sunshine/sunshine.conf 有 macos_smooth_scrolling_diagnostics = enabled，")
+        print("確認 ~/.config/lumax/sunshine.conf 有 macos_smooth_scrolling_diagnostics = enabled，")
         print("然後從 client 滑幾秒（census 只在有滾動時才會輸出）。")
         return 1
 

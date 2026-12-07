@@ -32,7 +32,7 @@ import sys
 GOOD = "\u2705"
 WARN = "\u26a0\ufe0f"
 
-LOG_PATH = os.path.expanduser("~/.config/sunshine/sunshine.log")
+LOG_PATH = os.path.expanduser("~/.config/lumax/sunshine.log")
 IN_RE = re.compile(r"\[(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d)\.(\d{3})\].*scroll trace: input(?: phase=\S+)? dy=(-?\d*\.?\d*) dx=(-?\d*\.?\d*) interval=([\d.]+)ms")
 OUT_RE = re.compile(r"\[(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d)\.(\d{3})\].*scroll trace: output(?: phase=(\S+))?(?: momentum_phase=(\S+))? dy=(-?\d*\.?\d*) dx=(-?\d*\.?\d*)")
 

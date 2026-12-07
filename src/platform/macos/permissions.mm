@@ -188,7 +188,7 @@ namespace platf {
           dir = std::string {home} + "/.config";
         }
 
-        return dir.empty() ? std::string {} : dir + "/sunshine/permission-guide.stamp";
+        return dir.empty() ? std::string {} : dir + "/lumax/permission-guide.stamp";
       }
     }  // namespace
 

@@ -29,7 +29,7 @@ location by modifying the configuration file.
 
 | OS    | Location                                |
 |-------|-----------------------------------------|
-| macOS | @code{}~/.config/sunshine@endcode       |
+| macOS | @code{}~/.config/lumax@endcode       |
 
 Although it is recommended to use the configuration UI, it is possible manually configure Lumax by
 editing the `conf` file in a text editor. Use the examples as reference.

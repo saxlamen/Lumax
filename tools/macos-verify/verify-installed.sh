@@ -47,5 +47,5 @@ if [ -n "${P:-}" ]; then
   echo "  狀態項目: $(osascript -e "tell application \"System Events\" to tell (first process whose unix id is $P) to return count of menu bar items of menu bar 2" 2>&1 | head -1)"
   echo "  app 自己讀到的權限: $(osascript -e "tell application \"System Events\" to tell (first process whose unix id is $P) to return name of every menu item of menu 1 of menu item \"Permissions\" of menu 1 of menu bar item 1 of menu bar 2" 2>&1 | tr ',' '\n' | sed 's/^ *//' | grep -v "missing value" | tr '\n' ' ')"
 fi
-cd ~/.config/sunshine 2>/dev/null && echo "  這一輪報錯: $(grep -ahiE 'No screen capture|Platform failed|SCCapture setup failed|Encoder .* failed' sunshine.log 2>/dev/null | tail -3 | cut -c12-70 | tr '\n' ' ' || echo 無)"
+cd ~/.config/lumax 2>/dev/null && echo "  這一輪報錯: $(grep -ahiE 'No screen capture|Platform failed|SCCapture setup failed|Encoder .* failed' sunshine.log 2>/dev/null | tail -3 | cut -c12-70 | tr '\n' ' ' || echo 無)"
 echo "  登入項目: $(osascript -e 'tell application "System Events" to get the name of every login item' 2>&1 | tr ',' '\n' | sed 's/^ *//' | grep -ci lumax) 筆 Lumax"
