@@ -1125,12 +1125,27 @@ TEST_F(VirtualHidDeviceTest, TranslatesPenButtonsToolsAndTransitions) {
 }
 
 TEST_F(VirtualHidDeviceTest, PlatformWrappersForwardToVirtualHidContext) {
+  // gamepad_bridge.mm routes a controller arrival through libvirtualhid only while the broker is
+  // licensed. Without a license macOS creates a native HID device, or falls back to keyboard/mouse
+  // emulation, and neither registers anything in the runtime every assertion here inspects, so the
+  // test would be checking a route this platform does not take. Splitting the gamepad blocks out
+  // would keep the pointer and scroll wrappers covered, but they are thin forwarders and the input
+  // tests already exercise them.
+  if (!lvh::get_license_status().license.licensed()) {
+    GTEST_SKIP() << "Virtual HID Broker is not licensed, so macOS does not route gamepads through libvirtualhid";
+  }
+
   auto platform_input = platf::input();
   ASSERT_TRUE(platform_input);
   auto &platform_context = platf::virtualhid::get_input_context(platform_input);
   platform_context = platf::virtualhid::input_context_t {lvh::BackendKind::fake};
   ASSERT_NE(platform_context.mouse, nullptr);
   ASSERT_NE(platform_context.keyboard, nullptr);
+
+  // macOS diverts scroll and hscroll into the smooth scrolling path while that option is on, which
+  // is its default. This test is about the wrappers forwarding to the virtual HID context, so switch
+  // the diversion off instead of asserting a route this platform takes deliberately.
+  config::input.macos_smooth_scrolling = false;
 
   const platf::touch_port_t viewport {0, 0, 1280, 720, 1280, 720};
   platf::move_mouse(platform_input, 2, 3);
