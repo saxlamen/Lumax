@@ -12,7 +12,7 @@
 
 set -u
 
-APP="/Applications/Sunshine.app"
+APP="/Applications/Lumax.app"
 BREW="/opt/homebrew/opt/lumax/bin/lumax"
 REPORT="$(mktemp /tmp/lumax-permissions.XXXXXX)"
 trap 'rm -f "$REPORT" "$REPORT.tmp"' EXIT
@@ -25,8 +25,8 @@ NAMES=(
   "辅助功能      送出键盘、鼠标、滚动事件"
 )
 ACTIONS=(
-  "在列表里把 Sunshine 的开关打开"
-  "在列表里把 Sunshine 的开关打开（若 macOS 要求先退出 Sunshine，同意，之后再开一次）"
+  "在列表里把 Lumax 的开关打开"
+  "在列表里把 Lumax 的开关打开（若 macOS 要求先退出 Lumax，同意，之后再开一次）"
 )
 
 # 每一项最多等 5 分钟（完全磁盘访问要拖档案）
@@ -61,7 +61,7 @@ fi
 
 # ── 收掉残留的引导实例 ─────────────────────────────────────────────────────
 # 上一次跑到一半没结束的引导实例会把 TCC 要求握在那里没人答复，超时后 macOS 把它
-# 结算成「已拒绝」；之后不但不会再弹窗，连面板清单里都不会列出 Sunshine。
+# 结算成「已拒绝」；之后不但不会再弹窗，连面板清单里都不会列出 Lumax。
 stale="$(pgrep -f -- '-[-]permissions --report' | tr '\n' ' ')"
 if [ -n "$stale" ]; then
   dim "发现上次没结束的引导实例（pid: ${stale}），先收掉——不然它们会把授权要求握在手里。"
@@ -83,7 +83,7 @@ elif [ -x "$BREW" ]; then
   dim "服务自己缺什么会在 ~/.config/sunshine/sunshine.log 里写出来。"
 else
   bold "找不到 Lumax 安装。"
-  dim "先装 DMG（拖进「应用程序」），或先 brew 安装。"
+  dim "先装 DMG（拖进「应用程序」）。"
   exit 1
 fi
 echo
@@ -138,7 +138,7 @@ echo
 
 if [ "${MISSING:-0}" -eq 0 ]; then
   green "全部都已经给了，不用动作。"
-  dim "换版本（brew upgrade / 重装 DMG / 换签名）之后权限会重置，那时候再跑本工具。"
+  dim "换版本（重装 DMG / 换签名）之后权限会重置，那时候再跑本工具。"
   exit 0
 fi
 
@@ -189,7 +189,7 @@ while pgrep -f "[-]-permissions --report" >/dev/null 2>&1; do   # 字元类别�
   if [ "$current" = "$previous" ]; then
     frozen=$((frozen + 1))
     if [ "$frozen" -eq 45 ]; then
-      dim "  （45 秒没进展。如果面板里没有 Sunshine 这一项：它被记成「已拒绝」了，"
+      dim "  （45 秒没进展。如果面板里没有 Lumax 这一项：它被记成「已拒绝」了，"
       dim "    照本档案最后的修法清一次再重跑）"
     elif [ "$frozen" -ge 180 ]; then
       dim "  （3 分钟没进展，这边先收尾；剩下的项目照下面列的手动开就好）"
@@ -211,15 +211,15 @@ echo
 
 if [ "${MISSING:-0}" -eq 0 ]; then
   green "✅ 四项授权都给了。"
-  bold "  现在请正式启动 Sunshine：到「应用程序」双击 Sunshine（或 Spotlight 搜 Sunshine）。"
+  bold "  现在请正式启动 Lumax：到「应用程序」双击 Lumax（或 Spotlight 搜 Lumax）。"
   dim "菜单栏图标只有正式跑起来才会出现；如果它已经在跑，先「结束」再开一次，"
   dim "因为跑着的进程只保留启动时拿到的权限。"
   exit 0
 fi
 
-dim "如果菜单栏出现两个 Sunshine 图标：绑 port 的那个才是真的在服务，另一个是某个"
+dim "如果菜单栏出现两个 Lumax 图标：绑 port 的那个才是真的在服务，另一个是某个"
 dim "实例退出后残留的图画（引导必须用 open -n 才能把参数传给 app，所以过程中会短暂"
-dim "出现第二个实例）。结束 Sunshine 再开一次就干净。"
+dim "出现第二个实例）。结束 Lumax 再开一次就干净。"
 echo
 red "❌ 还有缺的（上面列的名字）。"
 echo "     手动开：系统设置 → 隐私与安全性 →"
@@ -229,17 +229,17 @@ for i in "${!KEYS[@]}"; do
   dim "         ${ACTIONS[$i]}"
 done
 echo
-dim "如果列表里已经有 Sunshine 但开关是关的：打开它；macOS 可能要求先结束 Sunshine，"
-dim "就照它做，然后再开一次开关并重启 Sunshine，接着重跑本工具。"
-dim "如果面板里连 Sunshine 都看不到：它被记成「已拒绝」了（要求没被答复就会这样结算，"
+dim "如果列表里已经有 Lumax 但开关是关的：打开它；macOS 可能要求先结束 Lumax，"
+dim "就照它做，然后再开一次开关并重启 Lumax，接着重跑本工具。"
+dim "如果面板里连 Lumax 都看不到：它被记成「已拒绝」了（要求没被答复就会这样结算，"
 dim "比如引导实例跑到一半没结束）。已拒绝的状态 macOS 不再弹窗、清单也不列出来，要这样清："
 echo
-echo "       1. 菜单栏 Sunshine 图标 → Quit"
+echo "       1. 菜单栏 Lumax 图标 → Quit"
 echo "       2. tccutil reset All cc.saxcave.lumax"
 dim "          （只想清一项就换服务名：ScreenCapture / Accessibility / ListenEvent /"
 dim "            SystemPolicyAllFiles，例如 tccutil reset Accessibility cc.saxcave.lumax）"
-echo "       3. 到「应用程序」双击 Sunshine —— 它会重新提出要求，这时弹窗才会出现 → 按【允许】"
-dim "          （屏幕录制也可以在面板里按左下角「+」手动选 Sunshine.app）"
+echo "       3. 到「应用程序」双击 Lumax —— 它会重新提出要求，这时弹窗才会出现 → 按【允许】"
+dim "          （屏幕录制也可以在面板里按左下角「+」手动选 Lumax.app）"
 echo "       4. 再跑本工具"
 echo
 dim "如果列表里出现的是「bash」或「Terminal」：那是以前从别的身份跑造成的，"
