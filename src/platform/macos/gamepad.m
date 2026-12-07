@@ -115,7 +115,7 @@
  * @param wasPressed Was pressed.
  * @param isPressed Is pressed.
  */
-- (void)handleButtonChange:(uint16_t)buttonMask keyCode:(int)keyCode wasPressed:(BOOL)wasPressed isPressed:(BOOL)isPressed {
+- (void)handleButtonChange:(uint16_t)buttonMask keyCode:(int)keyCode wasPressed:(bool)wasPressed isPressed:(bool)isPressed {
   if (isPressed && !wasPressed) {
     [self pressKey:keyCode];
   } else if (!isPressed && wasPressed) {
