@@ -116,7 +116,7 @@ namespace platf::macos_hdr {
   /**
    * @brief Case-insensitive equality for a configuration value, ignoring surrounding whitespace.
    *
-   * @param value Configuration text as read from sunshine.conf.
+   * @param value Configuration text as read from lumax.conf.
    * @param name The spelling to compare against.
    * @return True when `value` names `name`.
    */
@@ -295,7 +295,7 @@ namespace platf::macos_hdr {
    * All four are resolved from three sources, most specific first: the `LUMAX_HDR_*` environment
    * variables, then the `hdr_*_macos` configuration values, then a value derived from the captured
    * screen. The environment keeps the first word because it is the knob used while measuring a client,
-   * where editing sunshine.conf and relaunching costs a session.
+   * where editing lumax.conf and relaunching costs a session.
    *
    * The derived peak is `kSdrWhiteNits` times the screen's EDR headroom, which is the brightest picture
    * the host can render: section 10.4 of `docs/macos_hdr.md` measures the capture passing that range

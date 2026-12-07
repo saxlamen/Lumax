@@ -7,7 +7,7 @@
 
 Use macOS 14.2 or newer. Keep a copy of your existing binary and
 `~/.config/lumax` before replacing an installation. Pairing state, credentials,
-`apps.json`, and `sunshine.conf` remain in that configuration directory.
+`apps.json`, and `lumax.conf` remain in that configuration directory.
 Stop the existing Lumax process or its login service before starting another build.
 
 ## Audio and desktop input

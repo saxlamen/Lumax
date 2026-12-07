@@ -43,6 +43,6 @@ for i in $(seq 1 12); do
 done
 
 echo "=== 退出相關日誌 ==="
-grep -ahiE "quit|terminat|stopping|shut|signal" ~/.config/lumax/sunshine.log 2>/dev/null | tail -5 | cut -c1-115 | sed 's/^/  /'
+grep -ahiE "quit|terminat|stopping|shut|signal" ~/.config/lumax/lumax.log 2>/dev/null | tail -5 | cut -c1-115 | sed 's/^/  /'
 echo "=== 最終 ==="
 echo "  app:$(alive) CLI:$(pgrep -f "$CLI" | wc -l | tr -d ' ') ports:$(ports)"

@@ -56,7 +56,7 @@ TEST(MacosHdrCapture, MapsConfiguredNamesToADynamicRange) {
   EXPECT_EQ(capture_dynamic_range_e::hdr_local, platf::macos_hdr::dynamic_range_from_view("hdr_local"));
   EXPECT_EQ(capture_dynamic_range_e::hdr_canonical, platf::macos_hdr::dynamic_range_from_view("hdr_canonical"));
 
-  // sunshine.conf is edited by hand, so case and stray whitespace must not silently drop a host to SDR.
+  // lumax.conf is edited by hand, so case and stray whitespace must not silently drop a host to SDR.
   EXPECT_EQ(capture_dynamic_range_e::hdr_canonical, platf::macos_hdr::dynamic_range_from_view("  HDR_Canonical \t"));
   EXPECT_EQ(capture_dynamic_range_e::hdr_local, platf::macos_hdr::dynamic_range_from_view("HDR_LOCAL"));
 }
@@ -183,7 +183,7 @@ TEST(MacosHdrCapture, ClampsChromaticitiesThatDoNotFit) {
 }
 
 /**
- * @brief The four luminance options as sunshine.conf leaves them when none is named.
+ * @brief The four luminance options as lumax.conf leaves them when none is named.
  *
  * @return A configuration carrying `kUnsetMasteringValue` in every field.
  */

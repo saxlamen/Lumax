@@ -183,4 +183,4 @@ documented under `docs/`.
 ## ❓ Support
 
 Open an [issue](https://github.com/saxlamen/Lumax/issues) with the log from
-`~/.config/lumax/sunshine.log` and what you expected to happen.
+`~/.config/lumax/lumax.log` and what you expected to happen.

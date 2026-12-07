@@ -23,7 +23,7 @@ import os
 import re
 import sys
 
-LOG_PATH = os.path.expanduser("~/.config/lumax/sunshine.log")
+LOG_PATH = os.path.expanduser("~/.config/lumax/lumax.log")
 LINE_RE = re.compile(
     r"\[(?P<date>[\d-]+) (?P<time>[\d:.]+)\].*Scroll census \[(?P<window>[\d.]+)s\]: "
     r"client packets=(?P<packets>\d+) avg_gap=(?P<recv_gap>[\d.]+)ms max_gap=(?P<recv_max>[\d.]+)ms"
@@ -56,7 +56,7 @@ def parse(paths):
 def main():
     ap = argparse.ArgumentParser(description="Lumax Scroll census 檢視器")
     ap.add_argument("--log", default=LOG_PATH)
-    ap.add_argument("--all", action="store_true", help="含 rotate 出去的 sunshine.log.N")
+    ap.add_argument("--all", action="store_true", help="含 rotate 出去的 lumax.log.N")
     ap.add_argument("--since", help="只看這個時刻之後，例如 10:31 或 10:31:20")
     ap.add_argument("--tail", type=int, default=200, help="只列最後 N 筆（預設 200）")
     ap.add_argument("--csv", help="額外匯出 CSV")
@@ -74,7 +74,7 @@ def main():
 
     if not rows:
         print(f"{args.log} 裡還沒有 'Scroll census' 行。")
-        print("確認 ~/.config/lumax/sunshine.conf 有 macos_smooth_scrolling_diagnostics = enabled，")
+        print("確認 ~/.config/lumax/lumax.conf 有 macos_smooth_scrolling_diagnostics = enabled，")
         print("然後從 client 滑幾秒（census 只在有滾動時才會輸出）。")
         return 1
 
