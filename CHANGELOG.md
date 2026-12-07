@@ -10,9 +10,11 @@ a long release timeline.
 
 ## [1.1.6] - 2026-12-07
 
-The first version of this fork. It grew out of Lumen, an earlier macOS focused fork of Sunshine;
-the two lines were reconciled by rebuilding rather than merging, so the features listed under
-Added are split by where they came from.
+The first version of this fork. It grew out of [Lumen](https://github.com/lumaaaaaa/Lumen), an
+earlier macOS focused fork of Sunshine; the two lines were reconciled by rebuilding rather than
+merging, so the features listed under Added are split by where they came from. That split was read
+off Lumen's tree: `vd_helper`, `virtual_display`, `hid_gamepad`, `misc`, `av_audio` and `sc_capture`
+appear in both, while `smooth_scroll`, `hdr_capture` and `permissions` appear only here.
 
 ### Added
 
