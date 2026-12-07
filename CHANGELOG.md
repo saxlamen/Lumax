@@ -8,6 +8,20 @@ adhere to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Lumax 1.1.6 is the first published release, so the categories below describe this fork rather than
 a long release timeline.
 
+## [Unreleased]
+
+### Changed
+
+- **Breaking:** configuration moved from `~/.config/sunshine/` to `~/.config/lumax/`, and three
+  files inside it were renamed: `sunshine.conf` to `lumax.conf`, `sunshine.log` to `lumax.log`, and
+  `sunshine_state.json` to `lumax_state.json`. `apps.json`, `credentials`, `autostart.stamp` and
+  `permission-guide.stamp` keep their names.
+
+  Nothing migrates automatically, and an existing `~/.config/sunshine/` is simply not read. To keep
+  existing settings, move the directory and rename those three files; otherwise remove it and the
+  next launch starts from defaults. The tools under `tools/` that read the log by absolute path were
+  updated with the move.
+
 ## [1.1.6] - 2026-12-07
 
 The first version of this fork. It grew out of [Lumen](https://github.com/lumaaaaaa/Lumen), an
