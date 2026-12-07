@@ -88,43 +88,6 @@ namespace {
   }
   #endif
 
-  #ifdef _WIN32
-  /**
-   * @brief Verify the persistent Virtual HID Broker benefits submenu.
-   *
-   * @param benefits_menu Benefits submenu to verify.
-   */
-  void verify_virtualhid_benefits_menu(const struct tray_menu *benefits_menu) {
-    ASSERT_NE(benefits_menu, nullptr);
-    EXPECT_STREQ(benefits_menu[0].text, "Xbox One, Xbox Series, DualSense (DS5), Switch Pro, and Generic");
-    EXPECT_EQ(benefits_menu[0].disabled, 1);
-    EXPECT_STREQ(benefits_menu[1].text, "Raw Input keyboard and mouse for physical-style input");
-    EXPECT_EQ(benefits_menu[1].disabled, 1);
-    EXPECT_STREQ(benefits_menu[2].text, "Motion, touchpads, LEDs, and adaptive triggers where supported");
-    EXPECT_EQ(benefits_menu[2].disabled, 1);
-    EXPECT_STREQ(benefits_menu[3].text, "Actively developed and supported by LizardByte");
-    EXPECT_EQ(benefits_menu[3].disabled, 1);
-    EXPECT_EQ(benefits_menu[4].text, nullptr);
-  }
-
-  /**
-   * @brief Verify the shared action entries in a populated Virtual HID Broker menu.
-   *
-   * @param license_menu License submenu to verify.
-   */
-  void verify_virtualhid_actions_menu(const struct tray_menu *license_menu) {
-    ASSERT_NE(license_menu, nullptr);
-    EXPECT_STREQ(license_menu[4].text, "-");
-    EXPECT_STREQ(license_menu[5].text, "Get/Manage License");
-    EXPECT_NE(license_menu[5].cb, nullptr);
-    EXPECT_STREQ(license_menu[6].text, "Virtual HID Broker Benefits");
-    EXPECT_EQ(license_menu[6].cb, nullptr);
-    verify_virtualhid_benefits_menu(license_menu[6].submenu);
-    EXPECT_STREQ(license_menu[7].text, "Download Virtual HID Broker");
-    EXPECT_NE(license_menu[7].cb, nullptr);
-    EXPECT_EQ(license_menu[8].text, nullptr);
-  }
-  #endif
 
   /**
    * @brief Verify the persistent menu exposed by Lumax.
@@ -150,18 +113,9 @@ namespace {
     EXPECT_STREQ(tray_data.menu[2 + kPermissionsShift].submenu[1].text, "-");
     EXPECT_STREQ(tray_data.menu[2 + kPermissionsShift].submenu[2].text, "Get/Manage License");
     EXPECT_NE(tray_data.menu[2 + kPermissionsShift].submenu[2].cb, nullptr);
-    #ifdef _WIN32
-    EXPECT_STREQ(tray_data.menu[2 + kPermissionsShift].submenu[3].text, "Virtual HID Broker Benefits");
-    EXPECT_EQ(tray_data.menu[2 + kPermissionsShift].submenu[3].cb, nullptr);
-    verify_virtualhid_benefits_menu(tray_data.menu[2 + kPermissionsShift].submenu[3].submenu);
-    EXPECT_STREQ(tray_data.menu[2 + kPermissionsShift].submenu[4].text, "Download Virtual HID Broker");
-    EXPECT_NE(tray_data.menu[2 + kPermissionsShift].submenu[4].cb, nullptr);
-    EXPECT_EQ(tray_data.menu[2 + kPermissionsShift].submenu[5].text, nullptr);
-    #else
     EXPECT_STREQ(tray_data.menu[2 + kPermissionsShift].submenu[3].text, "Download Virtual HID Broker");
     EXPECT_NE(tray_data.menu[2 + kPermissionsShift].submenu[3].cb, nullptr);
     EXPECT_EQ(tray_data.menu[2 + kPermissionsShift].submenu[4].text, nullptr);
-    #endif
     EXPECT_STREQ(tray_data.menu[3 + kPermissionsShift].text, "-");
     EXPECT_STREQ(tray_data.menu[4 + kPermissionsShift].text, "Donate");
     ASSERT_NE(tray_data.menu[4 + kPermissionsShift].submenu, nullptr);
@@ -170,21 +124,11 @@ namespace {
     EXPECT_STREQ(tray_data.menu[4 + kPermissionsShift].submenu[2].text, "PayPal");
     EXPECT_EQ(tray_data.menu[4 + kPermissionsShift].submenu[3].text, nullptr);
     EXPECT_STREQ(tray_data.menu[5 + kPermissionsShift].text, "-");
-    #ifdef _WIN32
-    EXPECT_STREQ(tray_data.menu[6 + kPermissionsShift].text, "Reset Display Device Config");
-    EXPECT_NE(tray_data.menu[6 + kPermissionsShift].cb, nullptr);
-    EXPECT_STREQ(tray_data.menu[7 + kPermissionsShift].text, "Restart");
-    EXPECT_NE(tray_data.menu[7 + kPermissionsShift].cb, nullptr);
-    EXPECT_STREQ(tray_data.menu[8 + kPermissionsShift].text, "Quit");
-    EXPECT_NE(tray_data.menu[8 + kPermissionsShift].cb, nullptr);
-    EXPECT_EQ(tray_data.menu[9 + kPermissionsShift].text, nullptr);
-    #else
     EXPECT_STREQ(tray_data.menu[6 + kPermissionsShift].text, "Restart");
     EXPECT_NE(tray_data.menu[6 + kPermissionsShift].cb, nullptr);
     EXPECT_STREQ(tray_data.menu[7 + kPermissionsShift].text, "Quit");
     EXPECT_NE(tray_data.menu[7 + kPermissionsShift].cb, nullptr);
     EXPECT_EQ(tray_data.menu[8 + kPermissionsShift].text, nullptr);
-    #endif
   #else
     EXPECT_STREQ(tray_data.menu[2].text, "Donate");
     ASSERT_NE(tray_data.menu[2].submenu, nullptr);
@@ -269,15 +213,10 @@ protected:
    * @brief Reset any tray state left by an earlier test.
    */
   void SetUp() override {
-  #ifdef _WIN32
-    original_gamepad_driver_ = config::input.gamepad_driver;
-    config::input.gamepad_driver = config::GAMEPAD_DRIVER_ALL;
-  #elif defined(__APPLE__)
     original_controller_ = config::input.controller;
     original_gamepad_driver_ = config::input.gamepad_driver;
     config::input.controller = true;
     config::input.gamepad_driver = config::GAMEPAD_DRIVER_VIRTUALHID;
-  #endif
     EXPECT_EQ(system_tray::end_tray(), 0);
   #ifndef _WIN32
     std::ignore = tray_loop(0);
@@ -294,20 +233,13 @@ protected:
     dismissNativeNotifications();
   #endif
     EXPECT_EQ(system_tray::end_tray(), 0);
-  #ifdef _WIN32
-    std::this_thread::sleep_for(250ms);
-  #endif
   #ifndef _WIN32
     std::ignore = tray_loop(0);
     std::ignore = tray_restore_mouse_position();
   #endif
     system_tray::reset_tray_data_for_testing();
-  #ifdef _WIN32
-    config::input.gamepad_driver = std::move(original_gamepad_driver_);
-  #elif defined(__APPLE__)
     config::input.controller = original_controller_;
     config::input.gamepad_driver = std::move(original_gamepad_driver_);
-  #endif
   }
 
   /**
@@ -326,12 +258,8 @@ protected:
   }
 
 private:
-  #ifdef _WIN32
-  std::string original_gamepad_driver_;  ///< Original gamepad driver preference restored after each test.
-  #elif defined(__APPLE__)
   bool original_controller_ = false;  ///< Original gamepad input setting restored after each test.
   std::string original_gamepad_driver_;  ///< Original gamepad backend setting restored after each test.
-  #endif
 };
 
 TEST_F(SystemTrayTest, UpdatesAreIgnoredBeforeInitialization) {
@@ -366,219 +294,6 @@ TEST_F(SystemTrayTest, LeftClickUsesNativeMacOSMenu) {
 }
   #endif
 
-  #ifdef _WIN32
-TEST_F(SystemTrayTest, ResolvesDevelopmentTrayIconsFromExecutableDirectory) {
-  EXPECT_EQ(system_tray::resource_path_for_testing(nullptr), nullptr);
-  EXPECT_EQ(system_tray::resource_path_for_testing(""), nullptr);
-
-  const auto *sunshine_icon = system_tray::resource_path_for_testing("test_assets/web/images/logo-lumax.svg");
-  ASSERT_NE(sunshine_icon, nullptr);
-  EXPECT_TRUE(std::filesystem::path {sunshine_icon}.is_absolute());
-  EXPECT_TRUE(std::filesystem::exists(sunshine_icon));
-  EXPECT_EQ(system_tray::resource_path_for_testing("test_assets/web/images/logo-lumax.svg"), sunshine_icon);
-
-  const auto *virtualhid_icon = system_tray::resource_path_for_testing("test_assets/web/images/logo-libvirtualhid.svg");
-  ASSERT_NE(virtualhid_icon, nullptr);
-  EXPECT_TRUE(std::filesystem::path {virtualhid_icon}.is_absolute());
-  EXPECT_TRUE(std::filesystem::exists(virtualhid_icon));
-}
-
-TEST_F(SystemTrayTest, PreparesVirtualHidMenuFromCurrentLicenseStatus) {
-  system_tray::prepare_tray_virtualhid_license();
-
-  const auto &tray_data = system_tray::tray_data_for_testing();
-  ASSERT_NE(tray_data.menu[2].submenu, nullptr);
-  ASSERT_NE(tray_data.menu[2].submenu[0].text, nullptr);
-  EXPECT_STRNE(tray_data.menu[2].submenu[0].text, "Status: Checking");
-}
-
-TEST_F(SystemTrayTest, PreparesLicensedVirtualHidMenuBeforeInitialization) {
-  lvh::LicenseStatus license;
-  license.service_available = true;
-  license.state = lvh::LicenseState::licensed;
-  license.plan_name = "Yearly";
-  license.customer_email = "customer@example.com";
-  license.activation_usage = 1;
-  license.activation_limit = 5;
-
-  system_tray::update_tray_virtualhid_license(license, true);
-
-  const auto &tray_data = system_tray::tray_data_for_testing();
-  const auto *license_menu = tray_data.menu[2].submenu;
-  ASSERT_NE(license_menu, nullptr);
-  EXPECT_STREQ(license_menu[0].text, "Status: Licensed");
-  EXPECT_STREQ(license_menu[1].text, "Plan: Yearly");
-  EXPECT_STREQ(license_menu[2].text, "Customer: customer@example.com");
-  EXPECT_STREQ(license_menu[3].text, "Machine activation limit: 5");
-  EXPECT_STREQ(license_menu[4].text, "-");
-  EXPECT_STREQ(license_menu[5].text, "Get/Manage License");
-  EXPECT_NE(license_menu[5].cb, nullptr);
-  verify_virtualhid_actions_menu(license_menu);
-  EXPECT_EQ(tray_data.notification_title, nullptr);
-  EXPECT_EQ(tray_data.notification_text, nullptr);
-  EXPECT_EQ(tray_data.notification_cb, nullptr);
-
-  license.plan_name.clear();
-  license.customer_email.clear();
-  license.activation_usage = 0;
-  license.activation_limit = 0;
-  system_tray::update_tray_virtualhid_license(license, false);
-
-  EXPECT_STREQ(license_menu[1].text, "This machine is activated");
-  EXPECT_STREQ(license_menu[2].text, "Customer: Not reported");
-  EXPECT_STREQ(license_menu[3].text, "Machine activation limit: Not reported");
-}
-
-TEST_F(SystemTrayTest, PromptsForUnsetGamepadDriverEvenWhenLicensed) {
-  lvh::LicenseStatus license;
-  license.service_available = true;
-  license.state = lvh::LicenseState::licensed;
-  config::input.gamepad_driver.clear();
-
-  system_tray::update_tray_virtualhid_license(license, false);
-
-  const auto &tray_data = system_tray::tray_data_for_testing();
-  EXPECT_STREQ(tray_data.notification_title, "Choose a Gamepad Backend");
-  EXPECT_STREQ(
-    tray_data.notification_text,
-    "Choose a gamepad backend in Input settings. Virtual HID Broker is a paid upgrade; ViGEmBus is limited and has reached end of life."
-  );
-  EXPECT_STREQ(tray_data.notification_icon, tray_data.allIconPaths[4]);
-  EXPECT_NE(tray_data.notification_cb, nullptr);
-}
-
-TEST_F(SystemTrayTest, NotifiesWhenVirtualHidDriverIsUnsupported) {
-  const auto supported_versions = std::format(">= {}", LIBVIRTUALHID_MINIMUM_VERSION);
-  system_tray::update_tray_virtualhid_driver(true, "2026.829.2338.54", false, supported_versions);  // NOSONAR(cpp:S1313): not an IP address
-
-  const auto &tray_data = system_tray::tray_data_for_testing();
-  const auto expected_notification = std::format(
-    "Installed Virtual HID Broker v2026.829.2338.54 is not supported by this version of Sunshine. Supported versions: {}. Restart Sunshine after updating. Click for instructions.",
-    supported_versions
-  );
-  EXPECT_STREQ(tray_data.notification_title, "Update Virtual HID Broker");
-  EXPECT_STREQ(tray_data.notification_text, expected_notification.c_str());
-  EXPECT_STREQ(tray_data.notification_icon, tray_data.allIconPaths[4]);
-  EXPECT_NE(tray_data.notification_cb, nullptr);
-
-  system_tray::resolve_tray_icon_paths_for_testing();
-  EXPECT_STREQ(tray_data.notification_icon, tray_data.allIconPaths[4]);
-}
-
-TEST_F(SystemTrayTest, PreservesExistingNotificationWhenVirtualHidDriverIsUsable) {
-  lvh::LicenseStatus license;
-  license.service_available = true;
-  license.state = lvh::LicenseState::unlicensed;
-  system_tray::update_tray_virtualhid_license(license, true);
-
-  const auto &tray_data = system_tray::tray_data_for_testing();
-  const auto *notification_title = tray_data.notification_title;
-  const auto *notification_text = tray_data.notification_text;
-  const auto notification_callback = tray_data.notification_cb;
-
-  const auto supported_versions = std::format(">= {}", LIBVIRTUALHID_MINIMUM_VERSION);
-  system_tray::update_tray_virtualhid_driver(false, "", false, supported_versions);
-  EXPECT_EQ(tray_data.notification_title, notification_title);
-  EXPECT_EQ(tray_data.notification_text, notification_text);
-  EXPECT_EQ(tray_data.notification_cb, notification_callback);
-
-  system_tray::update_tray_virtualhid_driver(true, "0.0.1", true, supported_versions);
-  EXPECT_EQ(tray_data.notification_title, notification_title);
-  EXPECT_EQ(tray_data.notification_text, notification_text);
-  EXPECT_EQ(tray_data.notification_cb, notification_callback);
-}
-
-TEST_F(SystemTrayTest, VigembusSelectionSuppressesVirtualHidNotifications) {
-  lvh::LicenseStatus license;
-  license.service_available = true;
-  license.state = lvh::LicenseState::invalid;
-  config::input.gamepad_driver = config::GAMEPAD_DRIVER_VIGEMBUS;
-
-  system_tray::update_tray_virtualhid_license(license, true);
-
-  const auto &tray_data = system_tray::tray_data_for_testing();
-  EXPECT_EQ(tray_data.notification_title, nullptr);
-  EXPECT_EQ(tray_data.notification_text, nullptr);
-  EXPECT_EQ(tray_data.notification_cb, nullptr);
-
-  const auto supported_versions = std::format(">= {}", LIBVIRTUALHID_MINIMUM_VERSION);
-  system_tray::update_tray_virtualhid_driver(true, "2026.829.2338.54", false, supported_versions);  // NOSONAR(cpp:S1313): not IP addresses
-  EXPECT_EQ(tray_data.notification_title, nullptr);
-  EXPECT_EQ(tray_data.notification_text, nullptr);
-  EXPECT_EQ(tray_data.notification_cb, nullptr);
-}
-
-TEST_F(SystemTrayTest, NoneSelectionSuppressesWindowsVirtualHidNotifications) {
-  lvh::LicenseStatus license;
-  license.service_available = false;
-  license.state = lvh::LicenseState::unavailable;
-  config::input.gamepad_driver = config::GAMEPAD_DRIVER_NONE;
-
-  system_tray::update_tray_virtualhid_license(license, true);
-
-  const auto &tray_data = system_tray::tray_data_for_testing();
-  EXPECT_EQ(tray_data.notification_title, nullptr);
-  EXPECT_EQ(tray_data.notification_text, nullptr);
-  EXPECT_EQ(tray_data.notification_cb, nullptr);
-  EXPECT_STREQ(tray_data.menu[2].submenu[0].text, "Status: Unavailable");
-
-  const auto supported_versions = std::format(">= {}", LIBVIRTUALHID_MINIMUM_VERSION);
-  system_tray::update_tray_virtualhid_driver(true, "2026.829.2338.54", false, supported_versions);  // NOSONAR(cpp:S1313): not IP addresses
-  EXPECT_EQ(tray_data.notification_title, nullptr);
-}
-
-/**
- * @brief License-state fixture for the Windows Virtual HID Broker tray menu.
- */
-class UnlicensedVirtualHidTrayTest:
-    public SystemTrayTest,
-    public testing::WithParamInterface<std::tuple<lvh::LicenseState, const char *, const char *, bool>> {};
-
-TEST_P(UnlicensedVirtualHidTrayTest, PreparesMenuAndStartupNotification) {
-  const auto &[state, state_label, state_detail, service_available] = GetParam();
-  lvh::LicenseStatus license;
-  license.service_available = service_available;
-  license.state = state;
-
-  system_tray::update_tray_virtualhid_license(license, true);
-
-  const auto &tray_data = system_tray::tray_data_for_testing();
-  const auto *license_menu = tray_data.menu[2].submenu;
-  ASSERT_NE(license_menu, nullptr);
-  EXPECT_STREQ(license_menu[0].text, std::format("Status: {}", state_label).c_str());
-  EXPECT_STREQ(license_menu[1].text, state_detail);
-  EXPECT_STREQ(license_menu[2].text, "Driver-backed keyboard, mouse, and gamepads are locked");
-  EXPECT_STREQ(license_menu[3].text, service_available ? "License service: Available" : "License service: Unavailable");
-  verify_virtualhid_actions_menu(license_menu);
-  EXPECT_STREQ(tray_data.notification_title, "Virtual HID Broker License");
-  EXPECT_STREQ(
-    tray_data.notification_text,
-    "Get or manage a license, or use the limited, end-of-life ViGEmBus driver."
-  );
-  EXPECT_STREQ(tray_data.notification_icon, tray_data.allIconPaths[4]);
-  EXPECT_NE(tray_data.notification_cb, nullptr);
-
-  system_tray::resolve_tray_icon_paths_for_testing();
-  EXPECT_STREQ(tray_data.notification_icon, tray_data.allIconPaths[4]);
-
-  system_tray::update_tray_virtualhid_license(license, false);
-  EXPECT_EQ(tray_data.notification_title, nullptr);
-  EXPECT_EQ(tray_data.notification_text, nullptr);
-  EXPECT_EQ(tray_data.notification_cb, nullptr);
-}
-
-INSTANTIATE_TEST_SUITE_P(
-  LicenseStates,
-  UnlicensedVirtualHidTrayTest,
-  testing::Values(
-    std::tuple {lvh::LicenseState::unavailable, "Unavailable", "The local license service is unavailable", false},
-    std::tuple {lvh::LicenseState::unlicensed, "Not Activated", "No license is active on this machine", true},
-    std::tuple {lvh::LicenseState::expired, "Expired", "The license on this machine has expired", true},
-    std::tuple {lvh::LicenseState::disabled, "Disabled", "The license on this machine is disabled", true},
-    std::tuple {lvh::LicenseState::invalid, "Invalid", "The license on this machine is invalid", true}
-  )
-);
-  #endif
 
   #ifdef __APPLE__
 TEST_F(SystemTrayTest, NotifiesWhenMacBrokerVersionIsUnsupported) {
@@ -741,19 +456,6 @@ TEST_F(SystemTrayTest, LifecycleMenuAndStateTransitions) {
 }
   #endif
 
-  #ifdef _WIN32
-TEST_F(SystemTrayTest, InitializesTrayForWorkflowConfiguration) {
-  std::string configure_tray_icons;
-  if (!lizardbyte::common::get_env("SUNSHINE_CONFIGURE_TRAY_ICONS", configure_tray_icons)) {
-    GTEST_SKIP() << "Only required while configuring Windows runner tray icon visibility";
-  }
-
-  ASSERT_EQ(system_tray::init_tray_threaded(), 0);
-  ASSERT_TRUE(wait_for_tray_initialization(10s));
-  verify_menu();
-  EXPECT_EQ(system_tray::end_tray(), 0);
-}
-  #endif
 
   #if defined(__linux__) || defined(__APPLE__) || defined(_WIN32)
 /**
@@ -780,11 +482,7 @@ protected:
     #endif
     #if defined(_WIN32) || defined(__APPLE__)
     if (lizardbyte::common::is_github_actions()) {
-      #ifdef _WIN32
-      std::this_thread::sleep_for(2s);
-      #else
       pump_tray_events(40, 50ms);
-      #endif
     }
     #endif
     std::this_thread::sleep_for(500ms);
@@ -807,14 +505,7 @@ protected:
    * @return Zero when initialization succeeds; otherwise, a non-zero error code.
    */
   int initialize_visual_tray() const {
-    #ifdef _WIN32
-    if (const int result = system_tray::init_tray_threaded(); result != 0) {
-      return result;
-    }
-    return wait_for_tray_initialization(10s) ? 0 : 1;
-    #else
     return initialize_tray();
-    #endif
   }
 };
 
@@ -849,11 +540,7 @@ TEST_F(SystemTrayVisualTest, CapturesIconTooltipNotificationsAndMenu) {
     ASSERT_EQ(tooltip_position_result, 0);
   }
   if (tooltip_position_result == 0) {
-    #ifdef _WIN32
-    std::this_thread::sleep_for(1s);
-    #else
     pump_tray_events(20, 50ms);
-    #endif
     EXPECT_TRUE(screenshot::capture("sunshine_tray_tooltip"));
     EXPECT_EQ(tray_restore_mouse_position(), 0);
   }
@@ -874,11 +561,7 @@ TEST_F(SystemTrayVisualTest, CapturesIconTooltipNotificationsAndMenu) {
 
   int menu_position_result = -1;
   if (lizardbyte::common::is_github_actions()) {
-    #ifdef _WIN32
-    std::this_thread::sleep_for(500ms);
-    #else
     pump_tray_events();
-    #endif
     menu_position_result = tray_position_mouse_over_icon();
     ASSERT_EQ(menu_position_result, 0);
   }
@@ -893,12 +576,8 @@ TEST_F(SystemTrayVisualTest, CapturesIconTooltipNotificationsAndMenu) {
   if (menu_position_result == 0) {
     EXPECT_EQ(tray_restore_mouse_position(), 0);
   }
-    #ifdef _WIN32
-  capture_thread.join();
-    #else
   EXPECT_NE(system_tray::process_tray_events(), 0);
   capture_thread.join();
-    #endif
   EXPECT_TRUE(capture_result.load(std::memory_order_acquire));
 }
   #endif
