@@ -106,7 +106,7 @@ was missing:
   Recording, which the capture path asks for itself
 
 `tools/macos-setup/lumax-permissions.command` wraps it as a double-clickable guide for people who
-should not have to remember any of the above: it prefers `/Applications/Sunshine.app` and runs the
+should not have to remember any of the above: it prefers `/Applications/Lumax.app` and runs the
 probe as the app itself, so the answer belongs to the app.
 
 Two properties of macOS permissions read as bugs unless they are documented, so the guide says both:
@@ -115,7 +115,7 @@ Two properties of macOS permissions read as bugs unless they are documented, so 
 - TCC identifies the binary, not the display name, so `brew upgrade`, reinstalling the DMG, or
   re-signing with a different identity silently resets the grants.
 - An older command line install leaves entries of its own (`lumax`) in the same panes; the entry to
-  turn on is `Sunshine`. `tccutil` cannot remove those path-based entries, so delete them in System
+  turn on is `Lumax`. `tccutil` cannot remove those path-based entries, so delete them in System
   Settings if they are in the way.
 
 ## Launch service timer quality
@@ -149,8 +149,8 @@ key.
 ## Release DMG
 
 `scripts/macos_build.sh` builds the `.app` bundle and packages it with CPack into
-`cmake-build-macos-app/cpack_artifacts/Sunshine.dmg` (the archive name is hardcoded there). Four
-things about it are not obvious:
+`cmake-build-macos-app/cpack_artifacts/Lumax.dmg` (the archive name is set by
+`CPACK_PACKAGE_FILE_NAME` in `cmake/packaging/macos.cmake`). Four things about it are not obvious:
 
 - **Signing identity.** Notarization requires a `Developer ID Application` certificate; an `Apple
   Development` or `Apple Distribution` identity will not do. The keychain profile used for the
