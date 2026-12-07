@@ -1,0 +1,30 @@
+---
+name: ZZ-diag
+permissions: {}
+
+# Temporary diagnostic for the startup_failure that release.yml produces. Deleted once the cause is
+# known; it exists to tell two hypotheses apart in one run. The trivial job exercises the
+# workflow-level permissions: {} combined with a job asking for contents: write, and the call job
+# exercises the reusable-workflow reference. If this file also fails to start, neither hypothesis
+# survives and the problem is elsewhere in the file.
+on:
+  workflow_dispatch:
+
+jobs:
+  trivial:
+    name: Trivial job with escalated permissions
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Report
+        run: echo "the file was accepted and this job ran"
+
+  call:
+    name: Call the reusable workflow
+    uses: ./.github/workflows/ci-macos.yml
+    with:
+      publish_release: false
+      release_version: diag
+      release_commit: ${{ github.sha }}
+    secrets: inherit
