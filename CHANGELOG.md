@@ -5,11 +5,10 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project aims to
 adhere to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-Lumax has not published a release yet. Everything below is the state of the `main` branch as
-recorded by `LUMAX_VERSION`, and the section order follows the categories above rather than a
-release timeline.
+Lumax 1.1.6 is the first published release, so the categories below describe this fork rather than
+a long release timeline.
 
-## [1.1.6] - Unreleased
+## [1.1.6] - 2026-12-07
 
 The first version of this fork. It grew out of Lumen, an earlier macOS focused fork of Sunshine;
 the two lines were reconciled by rebuilding rather than merging, so the features listed under

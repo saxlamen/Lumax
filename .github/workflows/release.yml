@@ -34,6 +34,11 @@ jobs:
     permissions:
       contents: write
     steps:
+      # The notes come out of the changelog, which means this job needs the repository and not just
+      # the artifacts.
+      - name: Check out the changelog
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
       - name: Download the stapled DMGs
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
@@ -48,15 +53,32 @@ jobs:
           test -n "$found"
           test "$(printf '%s\n' "$found" | grep -c '\.dmg$')" -eq 2
 
+      # --generate-notes summarises merged pull requests and this repository has none, so it would
+      # publish nothing worth reading while CHANGELOG.md already holds a written account of the
+      # version. Take the notes from there instead.
+      - name: Take the release notes from the changelog
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -eu
+          version="${TAG#v}"
+          awk -v heading="## [$version]" '
+            index($0, heading) == 1 { reading = 1; next }
+            reading && /^## \[/ { exit }
+            reading { print }
+          ' CHANGELOG.md > release-notes.md
+          # An empty section means the tag and the changelog disagree about what is being released.
+          # Stop rather than publish a release with no notes.
+          test -s release-notes.md
+          grep -q '^### ' release-notes.md
+          wc -l < release-notes.md
+
       - name: Create the release and attach both DMGs
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          # --generate-notes summarises merged pull requests; this repository has none, so the
-          # notes come out thin. Replace them with --notes-from-tag or a written note once there is
-          # something worth saying.
           gh release create "$TAG" \
             --title "$TAG" \
-            --generate-notes \
+            --notes-file release-notes.md \
             Lumax-macOS-arm64.dmg Lumax-macOS-x86_64.dmg
