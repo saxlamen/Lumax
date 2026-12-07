@@ -66,7 +66,10 @@ TEST(MacosSmoothScroll, HighSpeedContinuousScrollingClampsAtCeiling) {
     velocity_pos = platf::macos::update_scroll_velocity(velocity_pos, 120, 0.008, i > 0);
     velocity_neg = platf::macos::update_scroll_velocity(velocity_neg, -120, 0.008, i > 0);
   }
-  EXPECT_DOUBLE_EQ(velocity_pos, 2800.0);
-  EXPECT_DOUBLE_EQ(velocity_neg, -2800.0);
+  // The ceiling is a measured value rather than a round one. MAX_VELOCITY in smooth_scroll.mm was
+  // raised from the old 2800 after fast trackpad flicks were measured reaching 14000 pixels per
+  // second, with half of all packets pinned against the previous ceiling.
+  EXPECT_DOUBLE_EQ(velocity_pos, 14000.0);
+  EXPECT_DOUBLE_EQ(velocity_neg, -14000.0);
 }
 #endif

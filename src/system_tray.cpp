@@ -395,7 +395,7 @@ namespace system_tray {
     .menu =
       (struct tray_menu[]) {
         // Tray menu labels currently use the project's English source strings.
-        {.text = "Open Sunshine", .cb = tray_open_ui_cb},
+        {.text = "Open Lumax", .cb = tray_open_ui_cb},
   #ifdef __APPLE__
         {.text = "Permissions", .submenu = permission_menu.data()},
   #endif

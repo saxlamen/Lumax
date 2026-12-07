@@ -44,6 +44,15 @@
 namespace {
   using namespace std::chrono_literals;
 
+  // macOS inserts a Permissions submenu directly after the first tray entry, which shifts every
+  // index below it by one. The rest of the menu structure is the same on both platforms, so the
+  // shift is defined once here rather than re-derived at each use site.
+#ifdef __APPLE__
+  constexpr int kPermissionsShift = 1;
+#else
+  constexpr int kPermissionsShift = 0;
+#endif
+
   #ifndef _WIN32
   /**
    * @brief Process pending Qt tray events without blocking.
@@ -118,59 +127,63 @@ namespace {
   #endif
 
   /**
-   * @brief Verify the persistent menu exposed by Sunshine.
+   * @brief Verify the persistent menu exposed by Lumax.
    */
   void verify_menu() {
     const auto &tray_data = system_tray::tray_data_for_testing();
     ASSERT_NE(tray_data.menu, nullptr);
 
-    EXPECT_STREQ(tray_data.menu[0].text, "Open Sunshine");
+    EXPECT_STREQ(tray_data.menu[0].text, "Open Lumax");
     EXPECT_NE(tray_data.menu[0].cb, nullptr);
-    EXPECT_STREQ(tray_data.menu[1].text, "-");
-    EXPECT_EQ(tray_data.menu[1].cb, nullptr);
+#ifdef __APPLE__
+    EXPECT_STREQ(tray_data.menu[1].text, "Permissions");
+    ASSERT_NE(tray_data.menu[1].submenu, nullptr);
+#endif
+    EXPECT_STREQ(tray_data.menu[1 + kPermissionsShift].text, "-");
+    EXPECT_EQ(tray_data.menu[1 + kPermissionsShift].cb, nullptr);
 
   #if defined(_WIN32) || defined(__APPLE__)
-    EXPECT_STREQ(tray_data.menu[2].text, "Virtual HID Broker");
-    ASSERT_NE(tray_data.menu[2].submenu, nullptr);
-    EXPECT_STREQ(tray_data.menu[2].submenu[0].text, "Status: Checking");
-    EXPECT_EQ(tray_data.menu[2].submenu[0].disabled, 1);
-    EXPECT_STREQ(tray_data.menu[2].submenu[1].text, "-");
-    EXPECT_STREQ(tray_data.menu[2].submenu[2].text, "Get/Manage License");
-    EXPECT_NE(tray_data.menu[2].submenu[2].cb, nullptr);
+    EXPECT_STREQ(tray_data.menu[2 + kPermissionsShift].text, "Virtual HID Broker");
+    ASSERT_NE(tray_data.menu[2 + kPermissionsShift].submenu, nullptr);
+    EXPECT_STREQ(tray_data.menu[2 + kPermissionsShift].submenu[0].text, "Status: Checking");
+    EXPECT_EQ(tray_data.menu[2 + kPermissionsShift].submenu[0].disabled, 1);
+    EXPECT_STREQ(tray_data.menu[2 + kPermissionsShift].submenu[1].text, "-");
+    EXPECT_STREQ(tray_data.menu[2 + kPermissionsShift].submenu[2].text, "Get/Manage License");
+    EXPECT_NE(tray_data.menu[2 + kPermissionsShift].submenu[2].cb, nullptr);
     #ifdef _WIN32
-    EXPECT_STREQ(tray_data.menu[2].submenu[3].text, "Virtual HID Broker Benefits");
-    EXPECT_EQ(tray_data.menu[2].submenu[3].cb, nullptr);
-    verify_virtualhid_benefits_menu(tray_data.menu[2].submenu[3].submenu);
-    EXPECT_STREQ(tray_data.menu[2].submenu[4].text, "Download Virtual HID Broker");
-    EXPECT_NE(tray_data.menu[2].submenu[4].cb, nullptr);
-    EXPECT_EQ(tray_data.menu[2].submenu[5].text, nullptr);
+    EXPECT_STREQ(tray_data.menu[2 + kPermissionsShift].submenu[3].text, "Virtual HID Broker Benefits");
+    EXPECT_EQ(tray_data.menu[2 + kPermissionsShift].submenu[3].cb, nullptr);
+    verify_virtualhid_benefits_menu(tray_data.menu[2 + kPermissionsShift].submenu[3].submenu);
+    EXPECT_STREQ(tray_data.menu[2 + kPermissionsShift].submenu[4].text, "Download Virtual HID Broker");
+    EXPECT_NE(tray_data.menu[2 + kPermissionsShift].submenu[4].cb, nullptr);
+    EXPECT_EQ(tray_data.menu[2 + kPermissionsShift].submenu[5].text, nullptr);
     #else
-    EXPECT_STREQ(tray_data.menu[2].submenu[3].text, "Download Virtual HID Broker");
-    EXPECT_NE(tray_data.menu[2].submenu[3].cb, nullptr);
-    EXPECT_EQ(tray_data.menu[2].submenu[4].text, nullptr);
+    EXPECT_STREQ(tray_data.menu[2 + kPermissionsShift].submenu[3].text, "Download Virtual HID Broker");
+    EXPECT_NE(tray_data.menu[2 + kPermissionsShift].submenu[3].cb, nullptr);
+    EXPECT_EQ(tray_data.menu[2 + kPermissionsShift].submenu[4].text, nullptr);
     #endif
-    EXPECT_STREQ(tray_data.menu[3].text, "-");
-    EXPECT_STREQ(tray_data.menu[4].text, "Donate");
-    ASSERT_NE(tray_data.menu[4].submenu, nullptr);
-    EXPECT_STREQ(tray_data.menu[4].submenu[0].text, "GitHub Sponsors");
-    EXPECT_STREQ(tray_data.menu[4].submenu[1].text, "Patreon");
-    EXPECT_STREQ(tray_data.menu[4].submenu[2].text, "PayPal");
-    EXPECT_EQ(tray_data.menu[4].submenu[3].text, nullptr);
-    EXPECT_STREQ(tray_data.menu[5].text, "-");
+    EXPECT_STREQ(tray_data.menu[3 + kPermissionsShift].text, "-");
+    EXPECT_STREQ(tray_data.menu[4 + kPermissionsShift].text, "Donate");
+    ASSERT_NE(tray_data.menu[4 + kPermissionsShift].submenu, nullptr);
+    EXPECT_STREQ(tray_data.menu[4 + kPermissionsShift].submenu[0].text, "GitHub Sponsors");
+    EXPECT_STREQ(tray_data.menu[4 + kPermissionsShift].submenu[1].text, "Patreon");
+    EXPECT_STREQ(tray_data.menu[4 + kPermissionsShift].submenu[2].text, "PayPal");
+    EXPECT_EQ(tray_data.menu[4 + kPermissionsShift].submenu[3].text, nullptr);
+    EXPECT_STREQ(tray_data.menu[5 + kPermissionsShift].text, "-");
     #ifdef _WIN32
-    EXPECT_STREQ(tray_data.menu[6].text, "Reset Display Device Config");
-    EXPECT_NE(tray_data.menu[6].cb, nullptr);
-    EXPECT_STREQ(tray_data.menu[7].text, "Restart");
-    EXPECT_NE(tray_data.menu[7].cb, nullptr);
-    EXPECT_STREQ(tray_data.menu[8].text, "Quit");
-    EXPECT_NE(tray_data.menu[8].cb, nullptr);
-    EXPECT_EQ(tray_data.menu[9].text, nullptr);
+    EXPECT_STREQ(tray_data.menu[6 + kPermissionsShift].text, "Reset Display Device Config");
+    EXPECT_NE(tray_data.menu[6 + kPermissionsShift].cb, nullptr);
+    EXPECT_STREQ(tray_data.menu[7 + kPermissionsShift].text, "Restart");
+    EXPECT_NE(tray_data.menu[7 + kPermissionsShift].cb, nullptr);
+    EXPECT_STREQ(tray_data.menu[8 + kPermissionsShift].text, "Quit");
+    EXPECT_NE(tray_data.menu[8 + kPermissionsShift].cb, nullptr);
+    EXPECT_EQ(tray_data.menu[9 + kPermissionsShift].text, nullptr);
     #else
-    EXPECT_STREQ(tray_data.menu[6].text, "Restart");
-    EXPECT_NE(tray_data.menu[6].cb, nullptr);
-    EXPECT_STREQ(tray_data.menu[7].text, "Quit");
-    EXPECT_NE(tray_data.menu[7].cb, nullptr);
-    EXPECT_EQ(tray_data.menu[8].text, nullptr);
+    EXPECT_STREQ(tray_data.menu[6 + kPermissionsShift].text, "Restart");
+    EXPECT_NE(tray_data.menu[6 + kPermissionsShift].cb, nullptr);
+    EXPECT_STREQ(tray_data.menu[7 + kPermissionsShift].text, "Quit");
+    EXPECT_NE(tray_data.menu[7 + kPermissionsShift].cb, nullptr);
+    EXPECT_EQ(tray_data.menu[8 + kPermissionsShift].text, nullptr);
     #endif
   #else
     EXPECT_STREQ(tray_data.menu[2].text, "Donate");
@@ -348,7 +361,7 @@ TEST_F(SystemTrayTest, LeftClickUsesNativeMacOSMenu) {
 
   tray_data.cb(nullptr);
 
-  EXPECT_STREQ(tray_data.menu[0].text, "Open Sunshine");
+  EXPECT_STREQ(tray_data.menu[0].text, "Open Lumax");
   EXPECT_FALSE(system_tray::tray_initialized_for_testing());
 }
   #endif
@@ -610,7 +623,7 @@ TEST_F(SystemTrayTest, ShowsLicensedMacBrokerDetailsBeforeInitialization) {
 
   const auto &tray_data = system_tray::tray_data_for_testing();
   ASSERT_EQ(tray_data.iconPathCount, 5);
-  const auto *menu = tray_data.menu[2].submenu;
+  const auto *menu = tray_data.menu[2 + kPermissionsShift].submenu;
   ASSERT_NE(menu, nullptr);
   EXPECT_STREQ(menu[0].text, "Status: Licensed");
   EXPECT_STREQ(menu[1].text, "Plan: Yearly");
@@ -633,7 +646,7 @@ TEST_F(SystemTrayTest, ShowsMacBrokerLicenseAndAvailabilityWithOptionalStartupNo
   system_tray::update_tray_virtualhid_license(license, true);
 
   const auto &tray_data = system_tray::tray_data_for_testing();
-  const auto *menu = tray_data.menu[2].submenu;
+  const auto *menu = tray_data.menu[2 + kPermissionsShift].submenu;
   ASSERT_NE(menu, nullptr);
   EXPECT_STREQ(menu[0].text, "Status: Not Activated");
   EXPECT_STREQ(menu[1].text, "No license is active on this machine");

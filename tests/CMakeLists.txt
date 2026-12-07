@@ -219,6 +219,17 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/packaging/linux/copr/Sunshine.spec")
     list(APPEND TEST_DEFINITIONS SUNSHINE_COPR_SPEC_FIXTURE_AVAILABLE)
 endif()
 
+# This fork is macOS only and carries no Flatpak or Arch packaging, so the manifests listed above
+# are absent here. The copy loop already tolerates that; without these flags the tests that read
+# them fail on a file that was never going to exist. Treat them exactly like the COPR spec above.
+if(EXISTS "${CMAKE_SOURCE_DIR}/packaging/linux/flatpak/modules/boost.json")
+    list(APPEND TEST_DEFINITIONS SUNSHINE_FLATPAK_BOOST_FIXTURE_AVAILABLE)
+endif()
+
+if(EXISTS "${CMAKE_SOURCE_DIR}/packaging/linux/Arch/PKGBUILD")
+    list(APPEND TEST_DEFINITIONS SUNSHINE_ARCH_PKGBUILD_FIXTURE_AVAILABLE)
+endif()
+
 if(APPLE)
     list(APPEND INTEGRATION_TEST_FILES
         ".github/workflows/ci-macos.yml"

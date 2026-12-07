@@ -74,6 +74,11 @@ TEST(BoostVersionConsistencyTest, SystemPackageAllowsCompatibleVersions) {
 }
 
 TEST(BoostVersionConsistencyTest, CpmFallbackMatchesFlatpakSource) {
+#ifndef SUNSHINE_FLATPAK_BOOST_FIXTURE_AVAILABLE
+  // This fork ships no Flatpak, so the manifest this test cross-checks against is not here. Say
+  // why rather than failing on a file that was never going to exist.
+  GTEST_SKIP() << "no packaging/linux/flatpak/modules/boost.json in this fork";
+#else
   const auto package_lock = read_project_file("package-lock.cmake");
   const auto flatpak_module = read_project_file("packaging/linux/flatpak/modules/boost.json");
   const auto fallback_version = extract_value(
@@ -90,12 +95,15 @@ TEST(BoostVersionConsistencyTest, CpmFallbackMatchesFlatpakSource) {
     std::string::npos
   );
   EXPECT_NE(flatpak_module.find(std::format("\"sha256\": \"{}\"", fallback_hash)), std::string::npos);
+#endif
 }
 
 TEST(BoostVersionConsistencyTest, SupportedBuildsInstallStaticSystemPackages) {
   const auto documentation = read_project_file("docs/building.md");
   const auto linux_script = read_project_file("scripts/linux_build.sh");
+#ifdef SUNSHINE_ARCH_PKGBUILD_FIXTURE_AVAILABLE
   const auto arch_package = read_project_file("packaging/linux/Arch/PKGBUILD");
+#endif
 #ifdef SUNSHINE_COPR_SPEC_FIXTURE_AVAILABLE
   const auto dependency = read_project_file("cmake/dependencies/Boost_Sunshine.cmake");
   const auto copr_spec = read_project_file("packaging/linux/copr/Sunshine.spec");
@@ -116,8 +124,10 @@ TEST(BoostVersionConsistencyTest, SupportedBuildsInstallStaticSystemPackages) {
   EXPECT_NE(linux_script.find("\"libicu-dev\""), std::string::npos);
   EXPECT_NE(linux_script.find("\"26.04\" | sort -V"), std::string::npos);
   EXPECT_NE(linux_script.find("version >= 44"), std::string::npos);
+#ifdef SUNSHINE_ARCH_PKGBUILD_FIXTURE_AVAILABLE
   EXPECT_NE(arch_package.find("'boost'"), std::string::npos);
   EXPECT_NE(arch_package.find("'boost-libs'"), std::string::npos);
+#endif
 #ifdef SUNSHINE_COPR_SPEC_FIXTURE_AVAILABLE
   EXPECT_NE(copr_spec.find("%if 0%{fedora} > 43"), std::string::npos);
   EXPECT_NE(
