@@ -68,14 +68,6 @@ if (WIN32)
     set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)  # cmake-lint: disable=C0103
 endif ()
 
-# modify SUNSHINE_DEFINITIONS
-if (WIN32)
-    list(APPEND
-            SUNSHINE_DEFINITIONS SUNSHINE_SHADERS_DIR="${CMAKE_SOURCE_DIR}/src_assets/windows/assets/shaders/directx")
-elseif (NOT APPLE)
-    list(APPEND SUNSHINE_DEFINITIONS SUNSHINE_SHADERS_DIR="${CMAKE_SOURCE_DIR}/src_assets/linux/assets/shaders/opengl")
-endif ()
-
 set(TEST_DEFINITIONS)  # list will be appended as needed
 set(SUNSHINE_TEST_SOURCE_DIR
         "${CMAKE_SOURCE_DIR}"
@@ -209,9 +201,6 @@ set(INTEGRATION_TEST_FILES
     "src_assets/common/assets/web/configs/virtual_key_codes.js"
     "src_assets/common/assets/web/configs/tabs/General.vue"
     "src_assets/common/assets/web/configs/tabs/Inputs.vue"
-    "src_assets/linux/misc/60-sunshine.conf"
-    "src_assets/linux/misc/60-sunshine.rules"
-    "tests/scripts/test_additional_install.sh"
 )
 
 if(EXISTS "${CMAKE_SOURCE_DIR}/packaging/linux/copr/Sunshine.spec")

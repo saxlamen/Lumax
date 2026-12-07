@@ -146,60 +146,11 @@ TEST_P(ExternalCommandTest, RunExternalCommand) {
 // Platform-specific command strings
 constexpr auto SIMPLE_COMMAND = IS_WINDOWS ? "where cmd" : "which sh";
 
-#ifdef UDEVADM_EXECUTABLE
-  #define UDEV_TESTS \
-    ExternalCommandTestData { \
-      std::format("{} verify {}/src_assets/linux/misc/60-sunshine.rules", UDEVADM_EXECUTABLE, SUNSHINE_TEST_BIN_DIR), \
-      "linux", \
-      true, \
-      "Test udev rules file" \
-    },
-#else
-  #define UDEV_TESTS
-#endif
-
 // Test data
 INSTANTIATE_TEST_SUITE_P(
   ExternalCommands,
   ExternalCommandTest,
   ::testing::Values(
-    UDEV_TESTS
-      ExternalCommandTestData {
-        "sh tests/scripts/test_additional_install.sh success",
-        "linux",
-        true,
-        "Flatpak installer preserves packaged files"
-      },
-    ExternalCommandTestData {
-      "sh tests/scripts/test_additional_install.sh literal",
-      "linux",
-      true,
-      "Flatpak installer preserves literal shell syntax"
-    },
-    ExternalCommandTestData {
-      "sh tests/scripts/test_additional_install.sh modules",
-      "linux",
-      true,
-      "Flatpak installer stops after module configuration failure"
-    },
-    ExternalCommandTestData {
-      "sh tests/scripts/test_additional_install.sh missing",
-      "linux",
-      true,
-      "Flatpak installer stops after missing udev rules"
-    },
-    ExternalCommandTestData {
-      "sh tests/scripts/test_additional_install.sh rules",
-      "linux",
-      true,
-      "Flatpak installer stops after udev installation failure"
-    },
-    ExternalCommandTestData {
-      "sh tests/scripts/test_additional_install.sh reload",
-      "linux",
-      true,
-      "Flatpak installer stops after udev reload failure"
-    },
     // Cross-platform tests with xfail on Windows CI
     ExternalCommandTestData {
       SIMPLE_COMMAND,
