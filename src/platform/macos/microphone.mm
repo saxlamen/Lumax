@@ -16,6 +16,7 @@ namespace platf {
    */
   struct av_mic_t: public mic_t {
     AVAudio *av_audio_capture {};  ///< AV audio capture.
+    bool timeout_reported {false};  ///< Whether the no-audio warning has already been logged.
 
     ~av_mic_t() override {
       [av_audio_capture release];
@@ -41,7 +42,13 @@ namespace platf {
           // Using 5 second timeout to prevent indefinite hanging
           dispatch_time_t timeout = dispatch_time(DISPATCH_TIME_NOW, 5LL * NSEC_PER_SEC);
           if (dispatch_semaphore_wait(av_audio_capture->audioSemaphore, timeout) != 0) {
-            BOOST_LOG(warning) << "Audio sample timeout - no audio data received within 5 seconds"sv;
+            // Warn once per stretch of silence rather than once per timeout. The capture loop in
+            // audio.cpp retries immediately after a timeout, so logging every time printed the
+            // same line every five seconds for as long as a stream ran without audio.
+            if (!timeout_reported) {
+              BOOST_LOG(warning) << "Audio sample timeout - no audio data received within 5 seconds"sv;
+              timeout_reported = true;
+            }
 
             // Fill with silence and return to prevent hanging
             std::fill(sample_in.begin(), sample_in.end(), 0.0f);
@@ -49,6 +56,9 @@ namespace platf {
           }
           continue;
         }
+
+        // Audio arrived, so a later silence should warn again.
+        timeout_reported = false;
 
         const uint32_t toCopy = (avail < remaining) ? avail : remaining;
         std::memcpy(dst, tail, toCopy);
