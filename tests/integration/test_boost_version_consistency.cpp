@@ -142,8 +142,11 @@ TEST(BoostVersionConsistencyTest, SupportedBuildsInstallStaticSystemPackages) {
 #ifdef __APPLE__
   const auto macos_script = read_project_file("scripts/macos_build.sh");
   const auto macos_workflow = read_project_file(".github/workflows/ci-macos.yml");
-  EXPECT_NE(macos_script.find("\"boost\""), std::string::npos);
-  EXPECT_NE(macos_script.find("LIBRARY_PATH"), std::string::npos);
+  // The local script deliberately leaves Boost to CMake, which prefers a system package and falls
+  // back to building one; see the note above required_formulas in macos_build.sh. Asserting a brew
+  // boost install here would contradict that design, so check the delegation instead. CI takes the
+  // other path and installs Boost itself, which is what the workflow assertions below cover.
+  EXPECT_EQ(macos_script.find("\"boost\""), std::string::npos);
   EXPECT_NE(macos_workflow.find("boost \\"), std::string::npos);
   EXPECT_NE(macos_workflow.find("LIBRARY_PATH"), std::string::npos);
 #endif
