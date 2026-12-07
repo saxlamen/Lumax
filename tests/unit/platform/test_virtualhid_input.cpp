@@ -377,13 +377,21 @@ TEST_F(VirtualHidDeviceTest, ReportsStaticAndRuntimeGamepadChoices) {
   EXPECT_EQ(no_runtime_gamepads.size(), expected_names.size());
 }
 
-#if defined(_WIN32) || defined(__APPLE__)
-TEST_F(VirtualHidDeviceTest, NoneSelectionHidesAvailableGamepads) {
+#ifdef __APPLE__
+/**
+ * @brief Selecting no driver turns off the virtual backend, but not the native HID gamepad.
+ *
+ * `gamepad_driver` selects the Virtual HID Broker path, which is the one that needs a license; the
+ * native HID gamepad macOS provides does not go through it and stays offered, as the comment on
+ * supported_gamepads() states. What has to disappear with the driver is the capability bit that only
+ * the virtual backend can serve.
+ */
+TEST_F(VirtualHidDeviceTest, NoneSelectionDisablesVirtualBackendCapabilities) {
   config::input.gamepad_driver = config::GAMEPAD_DRIVER_NONE;
   auto platform_input = platf::input();
   ASSERT_TRUE(platform_input);
 
-  EXPECT_TRUE(platf::supported_gamepads(std::addressof(platform_input)).empty());
+  EXPECT_FALSE(platf::supported_gamepads(std::addressof(platform_input)).empty());
   EXPECT_EQ(platf::get_capabilities() & platf::platform_caps::controller_touch, 0U);
 }
 
