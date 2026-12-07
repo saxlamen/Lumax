@@ -364,7 +364,7 @@ namespace platf {
       homedir = getpwuid(geteuid())->pw_dir;
     }
 
-    return fs::path {homedir} / ".config/sunshine"sv;
+    return fs::path {homedir} / ".config/lumax"sv;
   }
 
   /**
@@ -692,7 +692,7 @@ namespace platf {
       return;
     }
 
-    const std::string stamp_path = std::string {home} + "/.config/sunshine/autostart.stamp";
+    const std::string stamp_path = std::string {home} + "/.config/lumax/autostart.stamp";
     const auto file = std::filesystem::path {executable_path};
     std::error_code ec;
     const auto stamp = path + ":" + std::to_string(static_cast<long long>(std::filesystem::last_write_time(file, ec).time_since_epoch().count()));

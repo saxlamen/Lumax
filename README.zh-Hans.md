@@ -172,5 +172,5 @@ ScreenCaptureKit 重写，并新增 HDR、虚拟显示器、原生 HID 手柄、
 
 ## ❓ 支持
 
-开一个 [issue](https://github.com/saxlamen/Lumax/issues)，附上 `~/.config/sunshine/sunshine.log`
+开一个 [issue](https://github.com/saxlamen/Lumax/issues)，附上 `~/.config/lumax/sunshine.log`
 的内容，以及你本来期待发生什么事。

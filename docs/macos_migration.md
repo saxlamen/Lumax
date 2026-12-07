@@ -6,7 +6,7 @@
 # Migrating Lumax on macOS
 
 Use macOS 14.2 or newer. Keep a copy of your existing binary and
-`~/.config/sunshine` before replacing an installation. Pairing state, credentials,
+`~/.config/lumax` before replacing an installation. Pairing state, credentials,
 `apps.json`, and `sunshine.conf` remain in that configuration directory.
 Stop the existing Lumax process or its login service before starting another build.
 

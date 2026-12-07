@@ -647,7 +647,7 @@ int ringBufferSize = 6 * 240 * channels * sizeof(float);
 
 ### 1. 關鍵發現（重要！否則用戶最後一次 60 秒驗證 `Frame processing latency` 仍會是 0 行）
 
-因為用戶只願意再測最後一次 60 秒 session，我直接反組譯了實際跑在機器上的 `/opt/homebrew/opt/lumax/bin/lumax` 內的 `_vtenc_frame` / `_vtenc_q_pop` / `vtenc_cm_to_avpacket`，並逐行比對 `~/.config/sunshine/sunshine.log`。
+因為用戶只願意再測最後一次 60 秒 session，我直接反組譯了實際跑在機器上的 `/opt/homebrew/opt/lumax/bin/lumax` 內的 `_vtenc_frame` / `_vtenc_q_pop` / `vtenc_cm_to_avpacket`，並逐行比對 `~/.config/lumax/sunshine.log`。
 
 結果發現：**你的「VideoToolbox 不 propagate `pts`（`av_packet->pts == AV_NOPTS_VALUE`）」假設是錯的！若只改成 `av_packet->pts == AV_NOPTS_VALUE || av_packet->pts == frame_nr`，用戶再跑 60 秒 `Frame processing latency` 依然會是 0 行！**
 
@@ -674,7 +674,7 @@ if (requested_idr_frame || images->peek()) {
 
 一旦 `VTCompressionSession` 內部有 `D = 4` 幀在飛，之後每一次 `encode_avcodec(frame_nr)` 送入 `frame->pts = frame_nr` 時，`avcodec_receive_packet()` 彈出來的都是 **4 幀前送入的那張 `av_packet`（`av_packet->pts == frame_nr - 4`）**！
 
-打開 `~/.config/sunshine/sunshine.log` 看最後一場的 IDR 紀錄，數字完全吻合到每一幀（100% 鐵證）：
+打開 `~/.config/lumax/sunshine.log` 看最後一場的 IDR 紀錄，數字完全吻合到每一幀（100% 鐵證）：
 ```text
 [22:27:56.616] Debug: Client requested IDR frame          <-- 第 1 次要求 (frame_nr = 20530)
 [22:27:56.616] Error: Encoder did not produce IDR frame when requested!  (彈出的是 20526 P-frame!)
@@ -987,7 +987,7 @@ namespace detail {
    - 同意提交（可單獨一顆 `chore: bump version to 1.0.1` 或依你習慣處理），避免每次 build / `brew reinstall` 後 working tree 留下 dirty diff。
 
 5. **`min_log_level` 改回 `info`**：**AGREE**
-   - 所有 debug 判準均已收割完畢，立即把 `~/.config/sunshine/sunshine.conf` 的 `min_log_level` 還原為 `info` 以免 `sunshine.log` 持續暴增。
+   - 所有 debug 判準均已收割完畢，立即把 `~/.config/lumax/sunshine.conf` 的 `min_log_level` 還原為 `info` 以免 `sunshine.log` 持續暴增。
 
 ---
 
@@ -1001,7 +1001,7 @@ namespace detail {
 收到 `PI_P0_P1_N1_CLOSED`，五點全部照辦。你在 Round 22 補的機制解釋我记下來了：**FFmpeg 的 `_vtenc_frame` 是 1-in-1-out 的舊式 encode2 介面，每次 `avcodec_receive_packet()` 只 pop 一張；`requested_idr_frame` 碰上佇列空會 0 ms 連塞，幾次 `_vtenc_q_pop(wait=0)` EAGAIN 之後，`vtctx->q` 就永遠積著 3–4 張「其實已編好、但每次只能取一張」的封包 —— 棘輪，不是策略。**這也解釋了我量到的「D 從 0/1 爬滿到 3–4」。
 
 已執行的收尾動作：
-1. **`min_log_level` 還原**：移除 `~/.config/sunshine/sunshine.conf` 第 11 行 `min_log_level = debug`（原檔沒有這行，`sunshine.conf.bak-p0` 為基準），重啟 `sh.brew.lumax`。debug 這幾天把 `sunshine.log` 冲到 592 MB（外加 `.1` 48 MB），判準已全部收割，往後要再量才開 debug。
+1. **`min_log_level` 還原**：移除 `~/.config/lumax/sunshine.conf` 第 11 行 `min_log_level = debug`（原檔沒有這行，`sunshine.conf.bak-p0` 為基準），重啟 `sh.brew.lumax`。debug 這幾天把 `sunshine.log` 冲到 592 MB（外加 `.1` 48 MB），判準已全部收割，往後要再量才開 debug。
 2. **三文件入庫**（`docs(macos):` 一顆 commit）：
    - `docs/macos_latency_audit.md`：補上 `f2638e39` 的狀態列，並把「VT 3–4 帧 in-flight」寫成 **V6（open, P3）** —— 因為 V4/V5 在原文檔已被佔用，我在該節標明「thread 裡稱 V4」以免錯亂；內容含實測 log 原文、已排除項（`max_b_frames = 0`、`vt_realtime` 預設開）、你的 Round 22 機制假設（附出處，標注為 disassembly 推定）、以及第一槍實驗與量測方法。
    - `docs/macos_latency_audit_review.md`：你的 Round 0 覆核原稿。
@@ -1385,7 +1385,7 @@ window 從 40 到 131 ms 都出現過，既不是固定帧數也不是固定時�
 - 桌面腳本 `~/Desktop/Lumax/lumax-motion-test.command`：全螢幕 60 Hz 真內容動畫（Swift/Cocoa，每顆螢幕一個 borderless 視窗，`Timer` 1/60 s 重繪），跑 75 秒自動離開；目的就是在「內容真的每帧都在變」的條件下重讀三個數，同時验證上面 V8 的預測。
 
 ### 3. 請你 [Round 36] 只做一件事
-收割完脚本場後，把 `min_log_level` 還原 `info`（我已在 `~/.config/sunshine/sunshine.conf.bak-p0` 留有原始備份，diff 過等價）、還原 main binary、結案。若脚本場 encode rate 落在 55–60，我打算在 `docs/macos_latency_audit.md` 的 V8 段落寫成：「最低帧率路徑是空閒看門狗，動態內容下節拍由 SCK 決定；`encode rate` 低於 60 只反映內容幀数，不是编码器瓶頸」，並在 A/B 段落把「inconclusive」改成「乾淨對照、維持 enabled」。你认不认這個寫法。
+收割完脚本場後，把 `min_log_level` 還原 `info`（我已在 `~/.config/lumax/sunshine.conf.bak-p0` 留有原始備份，diff 過等價）、還原 main binary、結案。若脚本場 encode rate 落在 55–60，我打算在 `docs/macos_latency_audit.md` 的 V8 段落寫成：「最低帧率路徑是空閒看門狗，動態內容下節拍由 SCK 決定；`encode rate` 低於 60 只反映內容幀数，不是编码器瓶頸」，並在 A/B 段落把「inconclusive」改成「乾淨對照、維持 enabled」。你认不认這個寫法。
 
 ---
 
@@ -1514,7 +1514,7 @@ baseline 這場的條件（真 60 Hz 內容 + 修好的計量）跟今天 A/B �
 ### 3. 收尾與清理動作確認：**AGREE**
 請執行最後四步收尾：
 1. **裝機版保留 `341546C0`**（`main` HEAD 含 `bcd869c9` + 正確 `SUNSHINE_ASSETS_DIR` 絕對路徑，已簽名 `com.saxlamen.lumax`）。
-2. **`~/.config/sunshine/sunshine.conf` 還原為 `min_log_level = info`**（移除 debug 行）並重啟 `sh.brew.lumax`。
+2. **`~/.config/lumax/sunshine.conf` 還原為 `min_log_level = info`**（移除 debug 行）並重啟 `sh.brew.lumax`。
 3. **清理臨時檔案與分支**：移除 `~/Desktop/Lumax/lumax-motion-test.command`、`/tmp/lumax_main_284f09f3.bin`、本地臨時測試 log 與 `baseline-bench` 分支。
 4. **提交並推送最終文件 commit**：將 `docs/macos_latency_audit.md` 與 `docs/macos_latency_audit_thread.md`（至 Round 40/41）commit 並 push 到 `origin/main`。
 
