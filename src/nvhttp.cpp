@@ -1286,6 +1286,9 @@ namespace nvhttp {
 
     tree.put("root.appversion", VERSION);
     tree.put("root.GfeVersion", GFE_VERSION);
+    // Not decoration. VoidLink matches on this value to identify the host, so the suffix has to stay
+    // even though it does not read like a version string; trimming it back would make those clients
+    // stop recognising this build.
     tree.put("root.SunshineVersion", std::string(VERSION) + " 杂鱼");
     tree.put("root.uniqueid", http::unique_id);
     tree.put("root.HttpsPort", net::map_port(PORT_HTTPS));
