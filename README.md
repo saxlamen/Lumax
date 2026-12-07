@@ -39,11 +39,12 @@ upstream release than the one this branch started from, and when the two were re
 was restructured rather than merged: Linux and Windows were dropped, the macOS capture path was
 rewritten around a session loop, and the features worth keeping were carried across one at a time.
 
-The split is visible in the tree, so the table below is not a claim but something you can check.
-`hdr_capture.h`, `smooth_scroll`, `vd_helper`, `virtual_display`, `permissions`, `misc`, the HID
-gamepad files and the Core Audio tap audio all exist on both lines. The Qt tray, the ScreenCaptureKit
-audio path, `nv12_zero_device` and `capture_guard` exist only on the Lumen side, and `tray_macos.mm`,
-`sc_capture_loop`, `vt_encoder` and `clipboard_macos` exist only here.
+Lumen lives at [github.com/lumaaaaaa/Lumen](https://github.com/lumaaaaaa/Lumen), and the split below
+was read off its tree rather than assumed. `vd_helper`, `virtual_display`, `hid_gamepad`, `misc`,
+`av_audio` and `sc_capture` exist on both lines. The ScreenCaptureKit audio path (`sc_audio`),
+`nv12_zero_device` and `get_display_origin` exist only on the Lumen side, while `smooth_scroll`,
+`hdr_capture`, `permissions`, `tray_macos.mm`, `sc_capture_loop`, `vt_encoder`, `clipboard_macos`
+and `gamepad_bridge` exist only here.
 
 One consequence is worth knowing about: Lumen captured system audio through ScreenCaptureKit, which
 works from macOS 12.3, while Lumax uses Core Audio taps, which need macOS 14 or newer. Since Lumax
@@ -55,18 +56,18 @@ targets 15.0 anyway this costs nothing today, but it is why the requirement is s
 
 | Area | What it does |
 |---|---|
-| HDR | Captures HDR through ScreenCaptureKit and synthesises HDR10 mastering metadata, on by default. `capture_dynamic_range_macos` chooses `sdr`, `hdr_local` or `hdr_canonical`, and four tunables override the derived peak, black, MaxCLL and MaxFALL. [docs/macos_hdr.md](docs/macos_hdr.md) records the measurements behind the thresholds. |
-| System audio | Captures all system output through Core Audio taps, alongside microphone capture. |
 | Virtual displays | Creates an on-demand virtual display matching what the client asked for, in a separate `vd_helper` process so a display failure cannot take the host with it. |
-| Gamepads | Presents a native macOS HID gamepad, with keyboard and mouse injection as a fallback. |
-| Smooth scrolling | Pixel-based smooth scrolling with inertia, plus scroll diagnostics for measuring it. |
-| Permission handling | A first-run guide that opens the pane for whichever macOS permission is still missing, start at login, and the state of every permission in the tray menu. |
-| Input details | Drop-one-oldest audio queue policy, a cursor toggle that applies to a running session, and persistence of that choice. |
+| Gamepads | Presents a native macOS HID gamepad, with keyboard and mouse injection as a fallback. Lumax carries this considerably further than the version it arrived with. |
 
 ### Added in Lumax
 
 | Area | What it does |
 |---|---|
+| HDR | Captures HDR through ScreenCaptureKit and synthesises HDR10 mastering metadata, on by default. `capture_dynamic_range_macos` chooses `sdr`, `hdr_local` or `hdr_canonical`, and four tunables override the derived peak, black, MaxCLL and MaxFALL. [docs/macos_hdr.md](docs/macos_hdr.md) records the measurements behind the thresholds. |
+| System audio | Captures all system output through Core Audio taps, alongside microphone capture. |
+| Smooth scrolling | Pixel-based smooth scrolling with inertia, plus scroll diagnostics for measuring it. |
+| Permission handling | A first-run guide that opens the pane for whichever macOS permission is still missing, start at login, and the state of every permission in the tray menu. |
+| Input details | Drop-one-oldest audio queue policy, a cursor toggle that applies to a running session, and persistence of that choice. |
 | Menu bar app | A native AppKit tray replacing the Qt one, so the app has no Qt runtime to carry. |
 | Capture path | Rewritten around an explicit session loop (`sc_capture_loop`) with a per-session display name override, which is what makes HDR and virtual display behaviour predictable across sessions. |
 | Encoding | A dedicated VideoToolbox encoder module, including dynamic bitrate. |

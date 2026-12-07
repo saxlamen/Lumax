@@ -18,20 +18,23 @@ Added are split by where they came from.
 
 Carried over from Lumen:
 
+- On-demand virtual displays created in a separate `vd_helper` process, so a display failure cannot
+  take the host down.
+- Native HID gamepad presentation with keyboard and mouse injection as a fallback. Lumax carries
+  this considerably further than the version it arrived with.
+
+Written for Lumax:
+
 - HDR capture through ScreenCaptureKit with synthesised HDR10 mastering metadata, on by default.
   `capture_dynamic_range_macos` selects `sdr`, `hdr_local` or `hdr_canonical`, and four tunables
   override the derived peak, black, MaxCLL and MaxFALL.
 - Pixel-based smooth scrolling with inertia, plus scroll diagnostics at `disabled`, `enabled` and
   `trace` verbosity.
-- On-demand virtual displays created in a separate `vd_helper` process, so a display failure cannot
-  take the host down.
 - A first-run permission guide that opens the pane for whichever macOS permission is missing, start
   at login through `SMAppService`, and the state of every permission in the tray menu.
-- Native HID gamepad presentation with keyboard and mouse injection as a fallback.
+- System audio captured through Core Audio taps, alongside microphone capture. Lumen reached the
+  same result through ScreenCaptureKit instead.
 - Drop-one-oldest audio queue policy, and persistence of the cursor choice.
-
-New in this fork:
-
 - A native AppKit menu bar application replacing the Qt tray, so the app carries no Qt runtime.
 - A capture path rewritten around an explicit session loop (`sc_capture_loop`) with a per-session
   display name override.
