@@ -200,8 +200,11 @@ TEST_F(ConfigPersistenceTest, AcceptsAllGamepadProfilesAcrossRepeatedConfigurati
   ASSERT_EQ(file_handler::write_file(apps_file.string().c_str(), "{}"), 0);
   config::stream.file_apps = apps_file.string();
 
-  constexpr std::array profiles {"generic"sv, "x360"sv, "xone"sv, "xseries"sv, "ds4"sv, "ds5"sv, "switch"sv};
-  for (const auto profile : profiles) {
+  // The accepted list is platform specific. macOS offers its native HID gamepad as "auto" and
+  // "x360" only, because that path does not go through the virtual HID broker and so needs no
+  // profile per controller model, while other platforms expose the full set. Iterate what this
+  // platform actually accepts rather than a list that describes only one of them.
+  for (const auto &profile : config::get_supported_gamepad_options()) {
     config::input.gamepad = "auto";
     config::apply_config_for_test(std::string {"gamepad = "} + std::string {profile} + "\n");
     EXPECT_EQ(config::input.gamepad, profile);

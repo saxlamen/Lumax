@@ -442,6 +442,13 @@ namespace config {
 #endif
 
   /**
+   * @brief Get supported gamepad options.
+   *
+   * @return Platform-supported gamepad backend names accepted by configuration.
+   */
+  const std::vector<std::string_view> &get_supported_gamepad_options();
+
+  /**
    * @brief Parse serialized text into the corresponding runtime representation.
    *
    * @param argc Number of command-line arguments.

@@ -1569,11 +1569,6 @@ namespace config {
     return ret;
   }
 
-  /**
-   * @brief Get supported gamepad options.
-   *
-   * @return Platform-supported gamepad backend names accepted by configuration.
-   */
   const std::vector<std::string_view> &get_supported_gamepad_options() {
     static const auto gamepads = platf::supported_gamepads(nullptr);
     static const auto options = []() {
