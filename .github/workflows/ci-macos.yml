@@ -77,10 +77,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # BUILD_DOCS pulls in third-party/dockle and expects a Doxyfile. This branch has neither
+          # the Doxyfile nor the publishing configuration it fed, and a release DMG does not carry
+          # API documentation, so leaving it on could only fail the build.
           - os: "macos-15"
             name: "macOS-arm64"
             arch: "arm64"
-            build_docs: "ON"
+            build_docs: "OFF"
           - os: "macos-15-intel"
             name: "macOS-x86_64"
             arch: "x86_64"
