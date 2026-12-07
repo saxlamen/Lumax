@@ -94,7 +94,8 @@ serving the stream. It's unclear how that helped precisely, so it's a last resor
 ### No gamepad detected
 Confirm **Enable Gamepad Input** is on under **Configuration > Input**. Install
 [Virtual HID Broker](https://github.com/LizardByte/libvirtualhid/releases/latest) separately from Lumax,
-using the macOS installer in its universal DMG. Confirm that `/Applications/VirtualHIDBroker.app` is allowed in
+using the macOS installer in its universal DMG. Lumax requires libvirtualhid
+version `2026.914.1218.10` or newer when the broker is in use. Confirm that `/Applications/VirtualHIDBroker.app` is allowed in
 **System Settings > Privacy & Security > Device Control and Data Access**, and activate a machine license under
 **Troubleshooting > Virtual HID Broker License** in Lumax. The menu bar **Virtual HID Broker** submenu also
 shows license status and links for license management and downloads. If the broker or license is unavailable, the
