@@ -106,7 +106,7 @@ open -a Lumax
 > Running more than one instance is not advised.
 
 ### Specify config file
-The configuration file lives at `~/.config/lumax/sunshine.conf`. Specifying one is optional: the
+The configuration file lives at `~/.config/lumax/lumax.conf`. Specifying one is optional: the
 file is created on first run if it is not there, and the default location is used otherwise.
 
 ### Configuration

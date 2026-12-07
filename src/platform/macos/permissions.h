@@ -44,7 +44,7 @@ namespace platf {
      * open System Settings at all. This opens the pane for the first permission that is
      * missing - one pane, because System Settings reuses a single window - and only for
      * the .app bundle, so a service run does not open a GUI on every boot. A stamp file
-     * beside `sunshine.conf` keeps it to once per install: macOS prompts only the first
+     * beside `lumax.conf` keeps it to once per install: macOS prompts only the first
      * time anyway, and a pane that returns every launch is a nag rather than guidance.
      * The stamp is the executable, so a rebuild, which resets the permissions, earns a
      * fresh guide.

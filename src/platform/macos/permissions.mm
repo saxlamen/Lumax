@@ -171,7 +171,7 @@ namespace platf {
       /**
        * @brief Where the "the guide already ran" stamp is kept.
        *
-       * Next to `sunshine.conf`, because that is the directory the user's permissions and
+       * Next to `lumax.conf`, because that is the directory the user's permissions and
        * settings already live in, and removing it is a way out for anyone who wants the
        * first-run behaviour back.
        *

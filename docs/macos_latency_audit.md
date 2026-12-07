@@ -29,7 +29,7 @@ C 段是明確不該動的地方；D 段是要先補的量測；E 段是還沒�
 | Encoder is asked to prioritise speed | `src/video.cpp:1393` (`"prio_speed", 1`). Note the runtime warning `PrioritizeEncodingSpeedOverQuality property is not supported on this device` — the property is unavailable on this GPU, so this option is inert on this host |
 | HEVC/AV1 pinned to 1 reference frame | `src/video.cpp:1394` (see [C2](#c2-h264-must-not-get-max_ref_frames1) for why H.264 deliberately omits it) |
 | Capture frame interval is derived from the client-requested fps, not a hard-coded value | `src/platform/macos/display.mm:445` passes `config.framerate`; `src/platform/macos/sc_capture.m:238` `config.minimumFrameInterval = CMTimeMake(1, captureFrameRate)` |
-| Cursor compositing off in the observed session (`show_cursor = false`) | user config, echoed at session start in `~/.config/lumax/sunshine.log` |
+| Cursor compositing off in the observed session (`show_cursor = false`) | user config, echoed at session start in `~/.config/lumax/lumax.log` |
 | No audio pacing: no `sleep`/timer in the audio capture or encode path — fully demand-driven | `src/audio.cpp`, `src/platform/macos/microphone.mm`, `src/platform/macos/av_audio.mm` (no pacing sleeps found) |
 | Audio capture thread is raised to the highest QoS class | `src/audio.cpp:234` → `src/platform/macos/misc.mm:242-263` |
 | System audio uses a CoreAudio **process tap**, no third-party loopback driver needed | `src/platform/macos/av_audio.mm:629` (`initStereoGlobalTapButExcludeProcesses:`), `:660` (`AudioHardwareCreateProcessTap`), `:687-690` (aggregate device with `kAudioSubTapDriftCompensationKey: @YES`) |
@@ -212,13 +212,13 @@ Listed separately so reviewers can challenge them; none of the B-section suggest
 
 ## Appendix 1 — why this audit starts now
 
-`ae2cd04b` fixed a crash in `sc_display_t::capture()` caused by two threads mutating the capture image pool. Evidence from the crashed session log (`~/.config/lumax/sunshine.log.3`, 13:49→16:07):
+`ae2cd04b` fixed a crash in `sc_display_t::capture()` caused by two threads mutating the capture image pool. Evidence from the crashed session log (`~/.config/lumax/lumax.log.3`, 13:49→16:07):
 
 | Log window | Binary | Duration | Sessions | `Encoder did not produce IDR frame when requested!` |
 |---|---|---|---|---|
-| `sunshine.log.3` | before `ae2cd04b` | 2 h 19 m | 1 | 251 |
-| `sunshine.log.2` | before `ae2cd04b` | 57 m | 2 | 21 |
-| `sunshine.log` (current) | after `ae2cd04b` | 9 m | 1 (23 s of streaming) | 1 (0.4 s after `CLIENT CONNECTED`) |
+| `lumax.log.3` | before `ae2cd04b` | 2 h 19 m | 1 | 251 |
+| `lumax.log.2` | before `ae2cd04b` | 57 m | 2 | 21 |
+| `lumax.log` (current) | after `ae2cd04b` | 9 m | 1 (23 s of streaming) | 1 (0.4 s after `CLIENT CONNECTED`) |
 
 The IDR message is emitted at `src/video.cpp:1867-1869` when a submitted frame carried `AV_FRAME_FLAG_KEY` but the returned packet lacked `AV_PKT_FLAG_KEY`. Part of the improvement is attributed to `dummy_img()` now allocating in the capture backend's configured pixel format instead of hard-coded `32BGRA` (`src/platform/macos/display.mm` `dummy_img`, `src/platform/macos/av_img_t.h:fill_img_geometry`).
 

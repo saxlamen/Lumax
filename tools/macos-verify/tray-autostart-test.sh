@@ -46,4 +46,4 @@ osascript -e "tell application \"System Events\" to tell (first process whose un
 sleep 4
 echo "   登入項目筆數: $(items)"
 echo "   子菜單: $(sub "$P")"
-cd ~/.config/lumax && grep -a "start at login" sunshine.log 2>/dev/null | tail -3 | cut -c1-112 | sed 's/^/   日誌: /'
+cd ~/.config/lumax && grep -a "start at login" lumax.log 2>/dev/null | tail -3 | cut -c1-112 | sed 's/^/   日誌: /'

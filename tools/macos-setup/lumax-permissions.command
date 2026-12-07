@@ -80,7 +80,7 @@ elif [ -x "$BREW" ]; then
   TARGET="brew"
   bold "要检查的安装：$BREW"
   dim "注意：从终端机跑，权限会归给终端机（不是 LaunchAgent 里的服务）。"
-  dim "服务自己缺什么会在 ~/.config/lumax/sunshine.log 里写出来。"
+  dim "服务自己缺什么会在 ~/.config/lumax/lumax.log 里写出来。"
 else
   bold "找不到 Lumax 安装。"
   dim "先装 DMG（拖进「应用程序」）。"

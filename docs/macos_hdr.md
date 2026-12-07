@@ -487,7 +487,7 @@ never mentions the option captures byte for byte what it captured before. It liv
 group of the configuration (`config::video.vt.capture_dynamic_range_macos`) because that is the tab the
 web UI and `docs/configuration.md` group it under; the config consistency test requires the option to
 appear in `src/config.cpp`, `config.html`, `docs/configuration.md` and `en.json`, and it appears in all
-four. There is no widget in the VideoToolbox tab, as with `vt_drain`, so it is edited in sunshine.conf.
+four. There is no widget in the VideoToolbox tab, as with `vt_drain`, so it is edited in lumax.conf.
 
 ### 11.2 The gates
 
@@ -530,7 +530,7 @@ path would be a lie.
 `sc_display_t::get_hdr_metadata()` writes the BT.2020 primaries and D65 white point from the
 specification, because section 10.2 found no mastering-display attachment to read, and the luminances
 from `macos_hdr::mastering_defaults()`. Every number is resolved most specific first: the environment,
-then sunshine.conf, then derived from the captured screen.
+then lumax.conf, then derived from the captured screen.
 
 | Field | Environment | Configuration | Unset means | Written as |
 |---|---|---|---|---|
@@ -566,7 +566,7 @@ chromaticity scaling. The resolution tests pin the three sources in order, the d
 including a screen that cannot do HDR and a headroom that is not a number, the clamp of a content light
 level above the declared peak, and that a configured or environment 0 still suppresses the side data.
 `tests/unit/test_config.cpp` gained `MacosHdrCaptureConfigTest`, which reads the capture switch through
-the real parser from sunshine.conf text, `MacosHdrMetadataConfig`, which reads the four luminances the
+the real parser from lumax.conf text, `MacosHdrMetadataConfig`, which reads the four luminances the
 same way and pins that a value outside the accepted range is refused, and one test that pins the
 "unknown value keeps the current value" behaviour. The ScreenCaptureKit, AppKit and sysctl calls in
 `display.mm` and `sc_capture.mm` are not covered automatically, exactly as with the rest of the capture
@@ -604,7 +604,7 @@ the picture *darker*.
 
 ### 12.1 What was varied
 
-`capture_dynamic_range_macos = hdr_canonical` in sunshine.conf throughout, `LUMAX_HDR_MAX_LUMINANCE`
+`capture_dynamic_range_macos = hdr_canonical` in lumax.conf throughout, `LUMAX_HDR_MAX_LUMINANCE`
 changed by relaunching the app with `open -n --env LUMAX_HDR_MAX_LUMINANCE=<n> /Applications/Sunshine.app`,
 VoidLink streaming fullscreen. The client is a 13-inch iPad Pro with the M4 tandem OLED panel: 2752x2048,
 ProMotion 10-120 Hz, and per Apple's specifications around 1000 cd/m² of full-screen brightness with a
@@ -693,7 +693,7 @@ content at 940 codes while the clip in section 10.6 peaks at 2.45x white.
    is not automatically right for the next client, while an over-declared peak is wrong for everyone.
    That asymmetry is the argument for a derived, never-over-declared default, and for the environment
    variable keeping precedence over the configuration option while the ladder of section 12.6 is still
-   missing: measuring a client should not require editing sunshine.conf and restarting the host.
+   missing: measuring a client should not require editing lumax.conf and restarting the host.
 
 ### 12.5 Session quality observed while HDR was on
 
