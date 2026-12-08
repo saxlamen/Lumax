@@ -3,7 +3,6 @@
   "version": "0.0.0",
   "description": "Prebuilt web UI assets for the Sunshine game-stream host",
   "license": "GPL-3.0-only",
-  "funding": "https://app.lizardbyte.dev",
   "homepage": "https://sunshine.lizardbyte.dev",
   "repository": {
     "type": "git",
