@@ -163,7 +163,8 @@ describe('virtual input troubleshooting', () => {
     expect(screenRow.get('.status-icon').attributes('role')).toBeUndefined()
     expect(screenRow.get('.status-icon').attributes('tabindex')).toBeUndefined()
     const audioRow = card.findAll('.permission-table-shell tbody tr').find(row => row.text().includes('permission_system_audio'))
-    expect(audioRow.get('.status-icon').classes()).toContain('status-icon-primary')
+    // on_use is not a queryable verdict, so the row renders neutrally, not like a pending grant.
+    expect(audioRow.get('.status-icon').classes()).toContain('status-icon-neutral')
     expect(audioRow.get('.status-icon').attributes('title')).toBe('troubleshooting.permissions_status_on_use')
     await screenRow.get('button').trigger('click')
     await flushPromises()
