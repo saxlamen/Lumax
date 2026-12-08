@@ -17,10 +17,14 @@ a long release timeline.
   `sunshine_state.json` to `lumax_state.json`. `apps.json`, `credentials`, `autostart.stamp` and
   `permission-guide.stamp` keep their names.
 
-  Nothing migrates automatically, and an existing `~/.config/sunshine/` is simply not read. To keep
-  existing settings, move the directory and rename those three files; otherwise remove it and the
-  next launch starts from defaults. The tools under `tools/` that read the log by absolute path were
-  updated with the move.
+  An installation upgraded from 1.1.6 migrates itself on the next launch: the old directory is
+  copied across, with `lumax` substituted for a leading `sunshine` in each file name, and left
+  where it was so that reverting still finds the settings it reads. The copy happens only when
+  `~/.config/lumax/` does not exist yet, which is the state an upgrade is in, so a user who has
+  already configured the new directory is never overwritten and a file they deleted on purpose is
+  never resurrected. Remove `~/.config/sunshine/` yourself once you are satisfied with the result.
+
+  The tools under `tools/` that read the log by absolute path were updated with the move.
 
 ## [1.1.6] - 2026-12-07
 

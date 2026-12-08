@@ -254,6 +254,14 @@ int main(int argc, char *argv[]) {
 
   mail::man = std::make_shared<safe::mail_raw_t>();
 
+  int migrated_entries {0};
+#ifdef __APPLE__
+  // Configuration written by releases before the rename has to be in place before the config
+  // file is read, and before path_f() creates the directory it is read from. Logging is not
+  // initialized until after that, so the count is kept and reported once it is.
+  migrated_entries = platf::migrate_legacy_config(platf::legacy_appdata(), platf::appdata());
+#endif
+
   // parse config file
   if (config::parse(argc, argv)) {
     return 0;
@@ -272,6 +280,11 @@ int main(int argc, char *argv[]) {
   BOOST_LOG(info) << MACOS_APP_NAME << " version: " << LUMAX_VERSION << " (upstream " << PROJECT_VERSION << ") commit: " << PROJECT_VERSION_COMMIT;
 
 #ifdef __APPLE__
+  if (migrated_entries > 0) {
+    BOOST_LOG(info) << "Migrated " << migrated_entries << " configuration entries from "
+                    << platf::legacy_appdata().string() << " to " << platf::appdata().string();
+  }
+
   platf::macos::ask_missing_permissions();
   platf::macos::guide_missing_permissions_on_first_run();
 
