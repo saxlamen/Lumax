@@ -782,6 +782,8 @@
     "virtualhid_license_state_licensed": "Licensed",
     "virtualhid_license_state_unavailable": "Unavailable",
     "virtualhid_license_state_unlicensed": "Unlicensed",
+    "virtualhid_optional_toggle": "Virtual HID Broker (optional)",
+    "virtualhid_unavailable_warning": "Virtual gamepads are unavailable: the native path cannot create devices and no licensed Virtual HID Broker is active.",
     "virtualhid_native_path": "Native gamepad path",
     "virtualhid_native_available": "Available - Lumax creates gamepads through a native virtual HID device that needs only the app's entitlement.",
     "virtualhid_native_unavailable": "Unavailable - gamepads require the Virtual HID Broker and a machine license.",
