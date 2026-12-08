@@ -5,30 +5,12 @@ All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project aims to
 adhere to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-Lumax 1.1.6 is the first published release, so the categories below describe this fork rather than
+Lumax 1.0.0 is the first published release, so the categories below describe this fork rather than
 a long release timeline.
 
 ## [Unreleased]
 
-## [1.1.7] - 2026-12-08
-
-### Changed
-
-- **Breaking:** configuration moved from `~/.config/sunshine/` to `~/.config/lumax/`, and three
-  files inside it were renamed: `sunshine.conf` to `lumax.conf`, `sunshine.log` to `lumax.log`, and
-  `sunshine_state.json` to `lumax_state.json`. `apps.json`, `credentials`, `autostart.stamp` and
-  `permission-guide.stamp` keep their names.
-
-  An installation upgraded from 1.1.6 migrates itself on the next launch: the old directory is
-  copied across, with `lumax` substituted for a leading `sunshine` in each file name, and left
-  where it was so that reverting still finds the settings it reads. The copy happens only when
-  `~/.config/lumax/` does not exist yet, which is the state an upgrade is in, so a user who has
-  already configured the new directory is never overwritten and a file they deleted on purpose is
-  never resurrected. Remove `~/.config/sunshine/` yourself once you are satisfied with the result.
-
-  The tools under `tools/` that read the log by absolute path were updated with the move.
-
-## [1.1.6] - 2026-12-07
+## [1.0.0] - 2026-12-08
 
 The first version of this fork. It grew out of [Lumen](https://github.com/lumaaaaaa/Lumen), an
 earlier macOS focused fork of Sunshine; the two lines were reconciled by rebuilding rather than
@@ -74,6 +56,20 @@ Written for Lumax:
 
 ### Changed
 
+- **Breaking:** configuration moved from `~/.config/sunshine/` to `~/.config/lumax/`, and three
+  files inside it were renamed: `sunshine.conf` to `lumax.conf`, `sunshine.log` to `lumax.log`, and
+  `sunshine_state.json` to `lumax_state.json`. `apps.json`, `credentials`, `autostart.stamp` and
+  `permission-guide.stamp` keep their names.
+
+  An installation upgraded from an earlier Sunshine-based release migrates itself on the next
+  launch: the old directory is copied across, with `lumax` substituted for a leading `sunshine` in
+  each file name, and left where it was so that reverting still finds the settings it reads. The
+  copy happens only when `~/.config/lumax/` does not exist yet, which is the state an upgrade is
+  in, so a user who has already configured the new directory is never overwritten and a file they
+  deleted on purpose is never resurrected. Remove `~/.config/sunshine/` yourself once you are
+  satisfied with the result.
+
+  The tools under `tools/` that read the log by absolute path were updated with the move.
 - Renamed throughout from Lumen to Lumax: the version file, the generated version header, the
   environment variables, the Homebrew service labels and every user-facing string.
 - Pinned `CMAKE_OSX_DEPLOYMENT_TARGET` to 15.0 so a local build matches what CI declares instead of
@@ -117,5 +113,4 @@ Written for Lumax:
   correctly from the source.
 - `docs/configuration.md` documents every option, including the eleven that were missing.
 
-[1.1.7]: https://github.com/saxlamen/Lumax/releases
-[1.1.6]: https://github.com/saxlamen/Lumax/releases
+[1.0.0]: https://github.com/saxlamen/Lumax/releases
