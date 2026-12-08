@@ -410,6 +410,40 @@ namespace {
   }
 
   /**
+   * @brief Locate the mounted disk image root containing `.Lumax/Lumax.app`.
+   *
+   * Falls back to scanning `/Volumes` when Gatekeeper runs the installer from an
+   * App Translocation path, where `bundlePath` no longer sits next to `.Lumax`.
+   *
+   * @param bundle_path Path to the running `Install Lumax.app` bundle.
+   * @return Volume root path containing `.Lumax/Lumax.app`, or the bundle's parent directory.
+   */
+  NSString *resolve_mount_root(NSString *const bundle_path) {
+    NSFileManager *const fm = [NSFileManager defaultManager];
+    NSString *const direct_root = [bundle_path stringByDeletingLastPathComponent];
+    NSString *const direct_payload = [[direct_root stringByAppendingPathComponent:kPayloadSubdir]
+      stringByAppendingPathComponent:kAppBundleName];
+    if ([fm fileExistsAtPath:direct_payload]) {
+      return direct_root;
+    }
+
+    NSArray<NSString *> *const volumes = [fm contentsOfDirectoryAtPath:@"/Volumes" error:nil];
+    for (NSString *entry in volumes) {
+      NSString *const candidate_root = [@"/Volumes" stringByAppendingPathComponent:entry];
+      NSString *const candidate_payload = [[candidate_root stringByAppendingPathComponent:kPayloadSubdir]
+        stringByAppendingPathComponent:kAppBundleName];
+      if (![fm fileExistsAtPath:candidate_payload]) {
+        continue;
+      }
+      NSBundle *const payload_bundle = [NSBundle bundleWithPath:candidate_payload];
+      if ([payload_bundle.bundleIdentifier isEqualToString:kAppBundleId]) {
+        return candidate_root;
+      }
+    }
+    return direct_root;
+  }
+
+  /**
    * @brief Launch a detached background task to eject the DMG volume after this process exits.
    *
    * @param mount_path Path to the mounted DMG volume under /Volumes.
@@ -456,7 +490,7 @@ int main(int argc, const char *argv[]) {
     [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
 
     NSString *const bundle_path = [[NSBundle mainBundle] bundlePath];
-    NSString *const mount_root = [bundle_path stringByDeletingLastPathComponent];
+    NSString *const mount_root = resolve_mount_root(bundle_path);
     NSString *const source_path = [[mount_root stringByAppendingPathComponent:kPayloadSubdir]
       stringByAppendingPathComponent:kAppBundleName];
     NSString *const target_path = [kApplicationsDir stringByAppendingPathComponent:kAppBundleName];
