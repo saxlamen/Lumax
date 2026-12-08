@@ -2,7 +2,7 @@
   <nav class="navbar navbar-sunshine">
     <div class="container-fluid">
       <span class="navbar-brand" title="Sunshine">
-        <img src="/images/logo-lumax-45.png" height="45" alt="Lumax">
+        <img src="/images/logo-lumax.svg" height="45" alt="Lumax">
       </span>
       <ThemeToggle/>
     </div>
