@@ -42,7 +42,7 @@
                         :title="$t('troubleshooting.permissions_status_' + permission.status)">
                     <check-circle v-if="permission.status === 'granted'" :size="20" aria-hidden="true"></check-circle>
                     <x-circle v-else-if="permission.status === 'denied'" :size="20" aria-hidden="true"></x-circle>
-                    <clock-3 v-else-if="permission.status === 'on_use'" :size="20" aria-hidden="true"></clock-3>
+                    <info v-else-if="permission.status === 'on_use'" :size="20" aria-hidden="true"></info>
                     <alert-circle v-else-if="permission.status === 'not_determined'" :size="20" aria-hidden="true"></alert-circle>
                     <alert-triangle v-else :size="20" aria-hidden="true"></alert-triangle>
                     <span class="visually-hidden">{{ $t('troubleshooting.permissions_status_' + permission.status) }}</span>
@@ -530,11 +530,11 @@
       ChevronUp,
       ChevronsDown,
       ChevronsUp,
-      Clock3,
       Copy,
       Download,
       ExternalLink,
       Gamepad2,
+      Info,
       KeyRound,
       MousePointer2,
       RefreshCw,
@@ -559,11 +559,11 @@
         ChevronUp,
         ChevronsDown,
         ChevronsUp,
-        Clock3,
         Copy,
         Download,
         ExternalLink,
         Gamepad2,
+        Info,
         KeyRound,
         MousePointer2,
         RefreshCw,
@@ -1302,7 +1302,9 @@
         permissionStatusClass(status) {
           if (status === 'granted') return 'status-icon-success';
           if (status === 'denied') return 'status-icon-danger';
-          if (status === 'on_use') return 'status-icon-primary';
+          // on_use is not a verdict macOS can query ahead of time (Local Network only
+          // answers on first use), so render it neutrally rather than like a pending grant.
+          if (status === 'on_use') return 'status-icon-neutral';
           if (status === 'not_determined') return 'status-icon-neutral';
           return 'status-icon-warning';
         },
