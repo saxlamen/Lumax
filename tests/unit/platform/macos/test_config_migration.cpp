@@ -84,6 +84,22 @@
   }  // namespace
 
   /**
+   * @brief The legacy directory sits beside the current one and differs only in its name.
+   *
+   * Both come from the same home directory lookup, so a machine whose home is unusual moves as one
+   * piece. Asserting the relationship rather than a literal path keeps the test true wherever it
+   * runs, while still pinning the one thing that matters: that the old name is sunshine.
+   */
+  TEST(LegacyAppdataTest, SitsBesideTheCurrentDirectory) {
+    const auto current = platf::appdata();
+    const auto legacy = platf::legacy_appdata();
+
+    EXPECT_EQ(legacy.parent_path(), current.parent_path());
+    EXPECT_EQ(current.filename(), "lumax");
+    EXPECT_EQ(legacy.filename(), "sunshine");
+  }
+
+  /**
    * @brief Renamed files arrive under their new names and the rest keep theirs.
    */
   TEST_F(ConfigMigrationTest, RenamesTheSunshineFilesAndKeepsTheOthers) {
