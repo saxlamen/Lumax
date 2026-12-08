@@ -11,6 +11,23 @@ else()
     # .app build
     set(APPLE_CODESIGN_IDENTITY "" CACHE STRING "Codesign identity, e.g. 'Developer ID Application: Name (TEAMID)'")
 
+    # Generate the virtual HID entitlements from the signing identity's team so that a
+    # fresh clone signs correctly under whatever team the build machine holds, instead of
+    # under the team the file was first written for. The team is the parenthesised suffix
+    # of the identity, e.g. "Developer ID Application: Name (TEAMID)". Without an identity
+    # - or one without a team suffix - the file is not generated and the embed block below
+    # skips the HID entitlements, the same behaviour as a missing profile.
+    set(LUMAX_TEAM_ID "")
+    if(APPLE_CODESIGN_IDENTITY MATCHES "\\(([A-Z0-9]+)\\)$")
+        set(LUMAX_TEAM_ID "${CMAKE_MATCH_1}")
+    endif()
+    if(LUMAX_TEAM_ID)
+        configure_file(
+            "${SUNSHINE_SOURCE_ASSETS_DIR}/macos/entitlements.hid.plist.in"
+            "${CMAKE_BINARY_DIR}/entitlements.hid.plist"
+            @ONLY)
+    endif()
+
     # Build an .app
     set(CMAKE_MACOSX_BUNDLE YES)
 
@@ -143,7 +160,7 @@ else()
           if(NOT _profile_src)
               set(_profile_src \"${SUNSHINE_SOURCE_ASSETS_DIR}/macos/Lumax.provisionprofile\")
           endif()
-          set(_hid_entitlements \"${SUNSHINE_SOURCE_ASSETS_DIR}/macos/entitlements.hid.plist\")
+          set(_hid_entitlements \"${CMAKE_BINARY_DIR}/entitlements.hid.plist\")
           if(EXISTS \"\${_profile_src}\" AND EXISTS \"\${_hid_entitlements}\")
               file(READ \"\${_profile_src}\" _profile_bytes HEX)
               # 50726f766973696f6e656444657669636573 == ProvisionedDevices (present in Development profiles, absent in Developer ID)
