@@ -1,14 +1,16 @@
 #!/bin/bash
-# Lumax macOS 授权引导（四项 TCC 授权 + 引导开启）
+# Lumax macOS permission guide (two TCC permissions, plus the walkthrough)
 #
-# 为什么要这个工具：macOS 把权限给「提出要求的那个程序」，不是给你想配置的那个安装。
-# 所以外面写的脚本读到的都是它自己（或 Terminal）的权限，只有 Lumax 自己跑出来的
-# 结果才算数。分工是：
-#   app（lumax --permissions）：查询 + 向系统要求 + 决定顺序，一次一项
-#   这个脚本：你看到的一切（中文说明、现在该开哪个面板、进度、结束后的动作）
-# 两者靠 report 档案沟通：引导进程会在里面写 active=<key> 表示「现在这项」。
+# Why this tool exists: macOS grants a permission to the program that asks for it, not to
+# the install you meant to configure. A script run from outside therefore reports its own
+# permissions, or Terminal's, and only what Lumax itself reports counts. Division of work:
+#   app (lumax --permissions): query, ask the system, decide the order, one item at a time
+#   this script: everything you see -- explanations, which pane to open now, progress, and
+#                what to do at the end
+# The two communicate through a report file: the guide process writes active=<key> to record
+# which item is current.
 #
-# 用法：双击，或在终端机里执行本文件。
+# Usage: double-click, or run this file from a terminal.
 
 set -u
 
@@ -17,8 +19,9 @@ BREW="/opt/homebrew/opt/lumax/bin/lumax"
 REPORT="$(mktemp /tmp/lumax-permissions.XXXXXX)"
 trap 'rm -f "$REPORT" "$REPORT.tmp"' EXIT
 
-# key 的顺序与内容要和 src/platform/macos/permissions.mm 里的 key 一致
-# 這份碼只用 CGEventPost（要輔助功能），不需要輸入監視器：不要随便加回來
+# Order and contents must match the keys in src/platform/macos/permissions.mm.
+# This build injects with CGEventPost only (needs Accessibility); Input Monitoring is not
+# required. Do not add it back.
 KEYS=(screen_capture accessibility)
 NAMES=(
   "屏幕录制      截取桌面画面（视频流）"
@@ -29,7 +32,7 @@ ACTIONS=(
   "在列表里把 Lumax 的开关打开（若 macOS 要求先退出 Lumax，同意，之后再开一次）"
 )
 
-# 每一项最多等 5 分钟（完全磁盘访问要拖档案）
+# Five minutes per item is the ceiling.
 WAIT_PER_ITEM="${LUMAX_PERMS_WAIT:-300}"   # 测试时可以缩短
 
 green() { printf '\033[32m%s\033[0m\n' "$1"; }
@@ -37,7 +40,7 @@ red() { printf '\033[31m%s\033[0m\n' "$1"; }
 dim() { printf '\033[2m%s\033[0m\n' "$1"; }
 bold() { printf '\033[1m%s\033[0m\n' "$1"; }
 
-# 找 key 在数组里的索引，找不到回 -1
+# Index of a key in the array, or -1.
 index_of() {
   local i
   for i in "${!KEYS[@]}"; do
@@ -46,11 +49,13 @@ index_of() {
   echo "-1"
 }
 
-# ── 工作階段检查 ───────────────────────────────────────────────────────────
-# 授权窗、系统设置面板、Finder 里选中的 app 都只在「已登录的桌面」（Aqua）里存在。
-# 从 SSH（Background 工作階段）跑，这些会全被丢进一个没人看的会话：引导进程照常
-# 轮询、状态档照常更新，但屏幕上什么都不会出现，看起来就像工具没跑。
-# 测试脚本逻辑时可以用 LUMAX_PERMS_ALLOW_ANY_SESSION=1 跳过（屏幕上不会有东西）。
+# ── Session check ─────────────────────────────────────────────────────────
+# Authorization dialogs, System Settings panes, and a Finder selection only exist in a
+# logged-in desktop (Aqua). Run over SSH (a Background session) and all of it lands in a
+# session nobody sees: the guide process still polls and still updates its report file, but
+# nothing appears on screen, so it looks like the tool never ran.
+# Set LUMAX_PERMS_ALLOW_ANY_SESSION=1 to skip this when testing the script's logic (nothing
+# will appear on screen).
 SESSION="$(launchctl managername 2>/dev/null || echo unknown)"
 if [ "$SESSION" != "Aqua" ] && [ "${LUMAX_PERMS_ALLOW_ANY_SESSION:-0}" != "1" ]; then
   bold "现在的位置不是登录桌面（工作階段：${SESSION}）"
@@ -59,9 +64,10 @@ if [ "$SESSION" != "Aqua" ] && [ "${LUMAX_PERMS_ALLOW_ANY_SESSION:-0}" != "1" ];
   exit 1
 fi
 
-# ── 收掉残留的引导实例 ─────────────────────────────────────────────────────
-# 上一次跑到一半没结束的引导实例会把 TCC 要求握在那里没人答复，超时后 macOS 把它
-# 结算成「已拒绝」；之后不但不会再弹窗，连面板清单里都不会列出 Lumax。
+# ── Clear leftover guide instances ────────────────────────────────────────
+# An instance left running from an earlier attempt holds the TCC request with nobody to
+# answer it, and macOS settles the timeout as "denied". From then on it will not prompt
+# again, and the pane will stop listing Lumax at all.
 stale="$(pgrep -f -- '-[-]permissions --report' | tr '\n' ' ')"
 if [ -n "$stale" ]; then
   dim "发现上次没结束的引导实例（pid: ${stale}），先收掉——不然它们会把授权要求握在手里。"
@@ -70,7 +76,7 @@ if [ -n "$stale" ]; then
 fi
 echo
 
-# ── 挑出要检查的安装 ────────────────────────────────────────────────────────
+# ── Pick the installation to check ────────────────────────────────────────
 TARGET=""
 if [ -d "$APP" ]; then
   TARGET="app"
@@ -88,18 +94,20 @@ else
 fi
 echo
 
-# 跑一次检查/引导，状态写进 $REPORT（active=<key> 与 key=granted / key=missing）
+# Run one check/guide pass and record the state in $REPORT (active=<key>, and
+# <key>=granted or <key>=missing).
 probe() {
   : > "$REPORT"
   if [ "$TARGET" = "app" ]; then
-    # app 没有终端机可印东西，所以要它把状态写进档案；-n 表示另开一个实例，
-    # 它打印完/引导完就退出，不会占着 app 身份（-na 会立刻返回）
+    # The app has no terminal to print to, so it has to write its state to a file. -n opens a
+    # separate instance, which exits once it has printed or finished guiding rather than
+    # taking over the app's identity (-na returns immediately).
     open -na "$APP" --args --permissions --report "$REPORT" "$@"
   else
     "$BREW" --permissions --report "$REPORT" "$@" >/dev/null 2>&1 &
   fi
 
-  # 等档案出现（app 启动要一点时间）
+  # Wait for the file to appear; the app takes a moment to start.
   local _
   for _ in $(seq 1 60); do
     [ -s "$REPORT" ] && return 0
@@ -108,7 +116,7 @@ probe() {
   return 1
 }
 
-# 把 $REPORT 读成一张中文表格；$1=1 时不印「缺 N 项」
+# Render $REPORT as a table; pass quiet to omit the "N missing" line.
 show() {
   local i missing=0
   for i in "${!KEYS[@]}"; do
@@ -126,7 +134,7 @@ show() {
   MISSING=$missing
 }
 
-# ── 第 1 步：只看状态 ──────────────────────────────────────────────────────
+# ── Step 1: status only ───────────────────────────────────────────────────
 bold "第 1 步：看现在的状态"
 if ! probe; then
   bold "❌ 检查没跑起来。"
@@ -154,17 +162,17 @@ else
 fi
 echo
 
-# ── 第 3 步：跟着引导走 ────────────────────────────────────────────────────
+# ── Step 3: follow the guide ──────────────────────────────────────────────
 bold "第 3 步：现在照画面做（系统设置会一项一项开给你）"
 probe --grant --wait "$WAIT_PER_ITEM" || true
 
 active=""
 frozen=0
 previous="$(cat "$REPORT" 2>/dev/null)"
-while pgrep -f "[-]-permissions --report" >/dev/null 2>&1; do   # 字元类别避开 pgrep 找到自己
+while pgrep -f "[-]-permissions --report" >/dev/null 2>&1; do   # bracket class keeps pgrep from matching itself
   current="$(cat "$REPORT" 2>/dev/null)"
 
-  # 现在轮到哪一项 → 提示该开哪个面板
+  # Whichever item is current now, so we can name the pane to open.
   new_active="$(printf '%s\n' "$current" | sed -n 's/^active=//p')"
   if [ "$new_active" != "$active" ]; then
     idx="$(index_of "$new_active")"
@@ -176,7 +184,7 @@ while pgrep -f "[-]-permissions --report" >/dev/null 2>&1; do   # 字元类别�
     active="$new_active"
   fi
 
-  # 翻绿的瞬间
+  # The moment an item turns green.
   for i in "${!KEYS[@]}"; do
     k="${KEYS[$i]}"
     was="$(printf '%s\n' "$previous" | sed -n "s/^$k=//p")"
@@ -184,8 +192,9 @@ while pgrep -f "[-]-permissions --report" >/dev/null 2>&1; do   # 字元类别�
     [ "$was" = "missing" ] && [ "$now" = "granted" ] && green "  ✅ ${NAMES[$i]} 好了"
   done
 
-  # report 長時間一動不動＝引導可能卡在系統呼叫裡（或那一項被記成「已拒絕」，
-  # 面板不會再提示）。給提示，不要讓人對著静止的螢幕猜。
+  # A report file that stops changing means the guide is probably stuck in a system call, or
+  # the item was settled as "denied" and the pane will not prompt again. Say so rather than
+  # leaving anyone guessing at a frozen screen.
   if [ "$current" = "$previous" ]; then
     frozen=$((frozen + 1))
     if [ "$frozen" -eq 45 ]; then
@@ -204,7 +213,8 @@ while pgrep -f "[-]-permissions --report" >/dev/null 2>&1; do   # 字元类别�
 done
 echo
 
-# 引导进程结束后再查一次，当作结论（它可能中途被 macOS 要求退出）
+# Check once more after the guide process exits, and treat that as the verdict: macOS may
+# have asked it to quit partway through.
 probe
 show
 echo

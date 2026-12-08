@@ -25,7 +25,7 @@ import sys
 
 SPARK = "▁▂▃▄▅▆▇█"
 
-# Lumax 的常數（src/platform/macos/smooth_scroll.mm），拿來對照指紋用
+# Lumax constants (src/platform/macos/smooth_scroll.mm), used to match the fingerprint
 LUMAX = {
     "RELEASE_THRESHOLD_MS": 25.0,   # 手停 -> 開始模擬慣性 的等待
     "FRAME_DURATION_MS": 8.0,       # 慣性迴圈 sleep
@@ -36,7 +36,7 @@ LUMAX = {
 }
 
 
-# ---------------------------------------------------------------- 基本工具
+# ---------------------------------------------------------------- Basic utilities
 
 def pct(values, q):
     if not values:
@@ -65,7 +65,7 @@ def sparkline(series, width=36):
     return "".join(SPARK[min(7, int(abs(v) / peak * 7.999))] for v in sampled)
 
 
-# ---------------------------------------------------------------- 讀 CSV
+# ---------------------------------------------------------------- Reading CSV
 
 class Run:
     def __init__(self, path, bin_ms=None):
@@ -129,7 +129,8 @@ class Run:
             self.level_rows, self.level, self.level_note = [], -1, "沒有事件"
             self.other_levels = "無"
             return
-        # 同一個事件會同時出現在 HID 與 session 兩層；選收到最多事件的那層當主資料。
+        # The same event appears at both the HID and session layers; take the layer that
+        # received the most events as the primary source.
         self.level = max(levels, key=lambda k: len(levels[k]))
         self.level_rows = sorted(levels[self.level], key=lambda r: r["t_ms"])
         others = {k: len(v) for k, v in levels.items() if k != self.level}
@@ -195,7 +196,7 @@ class Run:
         self._time_col_name, self.time_note = col, note
         return col
 
-    # ------------------------------------------------------------ 手勢切分
+    # ------------------------------------------------------------ Gesture splitting
 
     def _segment(self):
         if not self.level_rows:
@@ -206,7 +207,8 @@ class Run:
         for row in self.level_rows:
             if prev is not None:
                 gap = (row[col] or 0) - (prev[col] or 0)
-                # 只用空檔切手勢：phase ended 之後的 momentum 尾巴要算同一個手勢。
+                # Split on gaps only: the momentum tail after phase ended belongs to the same
+                # gesture.
                 if gap > 120:
                     if current:
                         gestures.append((col, current))
@@ -220,7 +222,8 @@ class Run:
     def _gesture(self, col, rows):
         g = {"n": len(rows), "t0": rows[0][col], "t1": rows[-1][col]}
         g["dur_ms"] = g["t1"] - g["t0"]
-        # CSV 裡的 point_y/point_x 是「這個事件自己帶的位移」（不是累計位置）。
+        # point_y/point_x in the CSV are the displacement this event carries, not a running
+        # total position.
         intervals, deltas = [], []
         g["dist_px"] = sum(abs(self.px_val(r)) for r in rows)
         for a, b in zip(rows, rows[1:]):
@@ -228,12 +231,14 @@ class Run:
             deltas.append(self.px_val(b) or 0)
         g["intervals"], g["deltas"] = intervals, deltas
 
-        # 逐事件速度：兩個事件差 0.08 ms 這種暴增會讓速度出現幾萬 px/s 的假峰值。
+        # Per-event speed: two events 0.08 ms apart would produce fake peaks of tens of
+        # thousands of px/s.
         raw_v = [d / (dt / 1000.0) for d, dt in zip(deltas, intervals)]
         g["v_raw_max"] = max((abs(v) for v in raw_v), default=0.0)
         g["burst_pct"] = 100.0 * sum(1 for i in intervals if i < 4.0) / max(1, len(intervals))
 
-        # 以顯示器帧切窗計速 = app 實際看到的畫面速度（也是人眼看到的）。
+        # Speed over display-frame windows = what the app actually showed, and therefore
+        # what the eye actually saw.
         series = self._frame_velocity(rows, col)
         g["velocities"] = [v for _, v in series]  # 保留欄位名稱給 sparkline 用
         g["frames"] = series
@@ -256,7 +261,7 @@ class Run:
             tail_intervals.append(b - a)
         g["tail_n"] = len(tail)
         g["tail_dur_ms"] = (tail[-1][0] - tail[0][0]) if len(tail) >= 2 else 0.0
-        # 收尾速度：最後 100 ms 的平均速度（單个帧会被 1 px 的解析度卡住）
+        # Settling speed: mean over the last 100 ms (a single frame is quantised to 1 px)
         t_end = rows[-1][col] or 0
         last100 = [r for r in rows if (r[col] or 0) >= t_end - 100]
         g["tail_end_v"] = sum(abs(self.px_val(r)) for r in last100) / 0.1
@@ -265,7 +270,7 @@ class Run:
         g["friction"], g["friction_r2"] = _fit_decay([v for _, v in tail], tail_intervals)
 
         g["gap_max"] = max(intervals) if intervals else 0.0
-        # 峰後的空檔：Lumax 的 RELEASE_THRESHOLD 會在這裡留指紋
+        # Gap after the peak: Lumax's RELEASE_THRESHOLD leaves its fingerprint here
         t_peak = series[g["i_peak"]][0] if series else g["t0"]
         after = [(b[col] or 0) - (a[col] or 0) for a, b in zip(rows, rows[1:]) if (a[col] or 0) >= t_peak]
         g["gap_max_tail"] = max(after) if after else 0.0
@@ -277,7 +282,8 @@ class Run:
         g["momentum_frac"] = sum(1 for r in rows if int(r.get("momentum") or 0) in (1, 2, 3)) / max(1, len(rows))
         g["cv"] = (st.pstdev(intervals) / st.mean(intervals)) if len(intervals) > 1 and st.mean(intervals) > 0 else 0.0
         g["median_interval"] = pct(intervals, 0.5)
-        # 手指階段 vs 尾韻階段的節奏分開看：注入型軟體這兩段常常是不一樣的頻率。
+        # Finger phase against tail phase, separately: injected-input software often runs the
+        # two at different frequencies.
         half = max(2, len(rows) // 2)
         first_half, second_half = intervals[:max(0, half - 1)], intervals[half - 1:]
         g["hand_median"] = pct(first_half, 0.5) if len(first_half) >= 2 else g["median_interval"]
@@ -298,7 +304,7 @@ class Run:
             acc[index] += self.px_val(row) or 0.0
         return [(t0 + (i + 0.5) * width, acc[i] / (width / 1000.0)) for i in range(count)]
 
-    # ------------------------------------------------------------ run 層級統計
+    # ------------------------------------------------------------ Per-run statistics
 
     def _summarize(self):
         s = {"n_events": len(self.level_rows), "n_gestures": len(self.gestures)}
@@ -368,7 +374,7 @@ class Run:
         s["score_parts"] = (cadence, steady, tail)
         return s
 
-    # ------------------------------------------------------------ 自動註解
+    # ------------------------------------------------------------ Automatic annotations
 
     def flag_issues(self):
         s, notes = self.stats, []
@@ -482,7 +488,7 @@ def _histogram(intervals):
     return out
 
 
-# ---------------------------------------------------------------- 輸出
+# ---------------------------------------------------------------- Output
 
 METRICS = [
     ("事件數", "n_events", "{:.0f}"),

@@ -1,9 +1,9 @@
 #!/bin/bash
-# 把 var/scroll-data 裡的所有記錄放在一起比（或只比指定的幾個）。
+# Compare every recording under var/scroll-data together, or only the ones you name.
 #
-#   雙擊 / 直接執行   → 比全部記錄
-#   ./lumax-scroll-compare.command lumax_*.csv native_*.csv   → 只比這幾個
-#   ./lumax-scroll-compare.command --gestures                → 連每個手勢的明細一起列
+#   double-click / run directly    → compare all recordings
+#   ./lumax-scroll-compare.command lumax_*.csv native_*.csv   → compare only those
+#   ./lumax-scroll-compare.command --gestures                → also list each gesture in detail
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 DIR="${LUMAX_SCROLL_DATA:-$SCRIPT_DIR/../../var/scroll-data}"

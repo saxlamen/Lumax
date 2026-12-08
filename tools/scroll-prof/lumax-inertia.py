@@ -42,15 +42,16 @@ def load_events(path):
         try:
             point = float(r["point_y"])
             fixed = float(r["fixed_y"])
-            # 用事件自己的時間戳：tap 會成批投递，recv_ms 會偽造成 <4ms 的「同瞬間簇」。
+            # Use the event's own timestamp: the tap delivers in batches, so recv_ms would
+            # fabricate clusters of events that look simultaneous within 4ms.
             try:
                 t = float(r["t_ms"])
             except (ValueError, TypeError, KeyError):
                 t = float(r["recv_ms"])
         except (ValueError, TypeError, KeyError):
             continue
-        # fixed-point 欄位是 line 單位（1 line = 10px），point 欄位只有整數像素，
-        # 所以取兩者較大者才是這個事件真正的像素位移。
+        # The fixed-point field is in lines (1 line = 10px) and the point field is whole
+        # pixels, so the larger of the two is this event's real pixel displacement.
         pixels = point if abs(point) >= abs(fixed) * 10 else fixed * 10
         events.append({"t": t, "px": pixels})
     return events
@@ -123,7 +124,8 @@ def analyze(events, census, start_ms):
             "length": tail[-1]["t"] - tail[0]["t"],
         })
 
-    # 只算「還在動的時候突然停住」：兩側都在位移、且空窗前本來是連續的。手勢之間本該有的停顿不算。
+    # Only count a stop that happens while still moving: displacement on both sides, and a
+    # run that was continuous before the gap. The pause that belongs between gestures is not one.
     stalls = []
     for i in range(1, len(events)):
         gap = events[i]["t"] - events[i - 1]["t"]
@@ -143,7 +145,8 @@ def analyze(events, census, start_ms):
             for clock, client_max, injected_max in census:
                 if abs(clock - when) > 3000:
                     continue
-                # client 停包會把注入端一起撐開；只有注入端較大才算 Lumax 的問題。
+                # A client that stops sending packets stretches the injected side along with it;
+                # only a larger injected gap counts as a Lumax problem.
                 if 0.7 * gap <= client_max <= 1.4 * gap:
                     match = (client_max, injected_max)
                     break
@@ -184,8 +187,9 @@ def main():
         print(f"{'同瞬間簇（<4ms）':<22}{f'{cluster}/{total}  {pct:.1f}%':<26}{note}")
         dist = st.median(t["distance"] for t in tails)
         length = st.median(t["length"] for t in tails)
-        # 只給參考：連續甩動會被併成一段，而且絕對值會被原生來源的單位差放大；
-        # 要認真比較距離請用 lumax-scroll-compare.py，它會先校正 fixed 欄的單位。
+        # Reference only: consecutive flings merge into one stretch, and the absolute value is
+        # inflated by the unit difference of the native source. To compare distances properly use
+        # lumax-scroll-compare.py, which corrects the fixed field units first.
         print(f"{'滑行段（參考）':<21}{f'median {dist:.0f}px / {length/1000:.2f}s':<26}{len(tails)} 段，單位未校正")
     else:
         print(f"{'尾巴':<22}{'找不到 >100px 的尾巴':<26}{WARN + ' 請做 6 次快速甩動'}")
