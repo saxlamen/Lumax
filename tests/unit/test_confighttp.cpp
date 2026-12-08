@@ -1175,6 +1175,20 @@ TEST_F(ConfigHttpTest, GetPageNoRedirectWhenUsernameEmpty) {
   config::sunshine.username = saved;
 }
 
+// Test: confightmp::getPage() sends Cache-Control: no-store so a reinstall can
+// never keep serving a stale cached index.html next to fresh hashed chunks.
+TEST_F(ConfigHttpTest, GetPageSendsNoStoreCacheControl) {
+  SimpleWeb::CaseInsensitiveMultimap headers;
+  headers.emplace("Authorization", create_auth_header("testuser", "testpass"));
+
+  const auto response = client->request("GET", "/page-cache-control-test", "", headers);
+  ASSERT_EQ(response->status_code, "200 OK");
+
+  const auto cache_control = response->header.find("Cache-Control");
+  ASSERT_NE(cache_control, response->header.end());
+  ASSERT_EQ(cache_control->second, "no-store");
+}
+
 // Test: browser routes fall back to the SPA entry document
 TEST_F(ConfigHttpTest, BrowserRouteFallsBackToSpaEntry) {
   SimpleWeb::CaseInsensitiveMultimap headers;

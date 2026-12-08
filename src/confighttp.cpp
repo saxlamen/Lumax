@@ -941,6 +941,10 @@ namespace confighttp {
     const std::string content = file_handler::read_file(WEB_DIR "index.html");
     SimpleWeb::CaseInsensitiveMultimap headers;
     headers.emplace("Content-Type", "text/html; charset=utf-8");
+    // The hashed chunks change on every build but index.html keeps its name, so a
+    // cached copy would keep pointing a reinstall at the previous generation of
+    // chunks. Never let the browser cache the entry document.
+    headers.emplace("Cache-Control", "no-store");
 
     // prevent click jacking
     headers.emplace("X-Frame-Options", "DENY");
