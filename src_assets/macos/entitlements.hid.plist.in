@@ -7,8 +7,8 @@
   <key>com.apple.developer.hid.virtual.device</key>
   <true/>
   <key>com.apple.application-identifier</key>
-  <string>3PNN7QU2V7.cc.saxcave.lumax</string>
+  <string>@LUMAX_TEAM_ID@.@PROJECT_FQDN@</string>
   <key>com.apple.developer.team-identifier</key>
-  <string>3PNN7QU2V7</string>
+  <string>@LUMAX_TEAM_ID@</string>
 </dict>
 </plist>
