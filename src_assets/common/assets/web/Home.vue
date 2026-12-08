@@ -56,7 +56,11 @@
     <!-- Version -->
     <div class="card my-4">
       <div class="card-body" v-if="version">
-        <h2>Version {{version.version}}</h2>
+        <h2>Version {{lumaxVersion || version.version}}</h2>
+
+        <p v-if="lumaxVersion" class="text-muted my-2">
+          {{ $t('index.rebased_from_sunshine') }} {{version.version}}
+        </p>
 
         <div v-if="loading" class="my-3">
           {{ $t('index.loading_latest') }}
@@ -172,6 +176,7 @@
     data() {
       return {
         version: null,
+        lumaxVersion: null,
         githubVersion: null,
         notifyPreReleases: false,
         preReleaseVersion: null,
@@ -194,6 +199,7 @@
         this.controllerEnabled = config.controller !== "disabled";
         this.gamepadDriver = config.gamepad_driver || '';
         this.version = new SunshineVersion(null, config.version);
+        this.lumaxVersion = config.lumax_version || null;
         try {
           const response = await fetch('./api/permissions');
           this.permissions = (await response.json()).permissions || [];

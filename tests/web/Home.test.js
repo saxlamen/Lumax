@@ -10,10 +10,10 @@ vi.mock('../../src_assets/common/assets/web/ResourceCard.vue', () => ({
 
 import Home from '../../src_assets/common/assets/web/Home.vue'
 
-async function mountHome(platform, { developmentVersion = true, licensed = true, serviceAvailable = true, gamepadDriver = 'virtualhid', permissions = [] } = {}) {
+async function mountHome(platform, { developmentVersion = true, licensed = true, serviceAvailable = true, gamepadDriver = 'virtualhid', permissions = [], lumaxVersion = '1.1.6' } = {}) {
   vi.stubGlobal('fetch', vi.fn(async url => {
     if (url === './api/config') {
-      return { json: async () => ({ platform, controller: 'enabled', gamepad_driver: gamepadDriver, version: '2026.927.1200' }) }
+      return { json: async () => ({ platform, controller: 'enabled', gamepad_driver: gamepadDriver, version: '2026.927.1200', lumax_version: lumaxVersion }) }
     }
     if (url === './api/virtual-input/status') {
       return {
@@ -111,6 +111,24 @@ describe('development broker home notice', () => {
     const wrapper = await mountHome('macos', { gamepadDriver: 'none' })
 
     expect(wrapper.find('.alert.my-4').exists()).toBe(false)
+    wrapper.unmount()
+  })
+})
+
+describe('version card rebase provenance', () => {
+  it('heads with the Lumax version and names the Sunshine build it was rebased from', async () => {
+    const wrapper = await mountHome('macos')
+
+    expect(wrapper.find('h2').text()).toContain('1.1.6')
+    expect(wrapper.find('p.text-muted').text()).toContain('2026.927.1200')
+    wrapper.unmount()
+  })
+
+  it('falls back to the rebase version when the backend omits lumax_version', async () => {
+    const wrapper = await mountHome('macos', { lumaxVersion: null })
+
+    expect(wrapper.find('h2').text()).toContain('2026.927.1200')
+    expect(wrapper.find('p.text-muted').exists()).toBe(false)
     wrapper.unmount()
   })
 })
