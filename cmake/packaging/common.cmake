@@ -47,16 +47,9 @@ install(DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/assets/web"
         ${_sunshine_common_asset_component})
 
 # platform specific packaging
-if(WIN32)
-    include(${CMAKE_MODULE_PATH}/packaging/windows.cmake)
-elseif(UNIX)
+if(APPLE)
     include(${CMAKE_MODULE_PATH}/packaging/unix.cmake)
-
-    if(APPLE)
-        include(${CMAKE_MODULE_PATH}/packaging/macos.cmake)
-    else()
-        include(${CMAKE_MODULE_PATH}/packaging/linux.cmake)
-    endif()
+    include(${CMAKE_MODULE_PATH}/packaging/macos.cmake)
 endif()
 
 include(CPack)
