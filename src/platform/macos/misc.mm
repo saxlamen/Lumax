@@ -215,6 +215,40 @@ namespace platf {
     return !has_custom_sink && !previously_requested;
   }
 
+  namespace {
+    // Outcome of the one-shot system audio tap probe: -1 not probed yet, 0 failed, 1 ok.
+    auto system_audio_probe_result = std::atomic<int> {-1};
+  }
+
+  /**
+   * @brief Report whether the Core Audio system tap can be created.
+   *
+   * macOS exposes no preflight query for the system tap, so the only honest check is to
+   * try creating one; creating it never prompts by itself, which makes it safe to run
+   * from the permissions endpoint. The probe runs once per process and its outcome is
+   * cached, so polling the endpoint does not create a tap per request.
+   *
+   * @return "granted" when the tap starts, "denied" when it fails, or "on_use" when it
+   * has not been probed, which also covers configurations with a custom audio sink that
+   * do not need the tap at all.
+   */
+  std::string system_audio_status() {
+    if (config::audio.sink.empty() &&
+        system_audio_probe_result.load() == -1 &&
+        system_audio_probe_result.exchange(0) == -1) {
+      system_audio_probe_result = request_system_audio_permission() ? 1 : 0;
+    }
+
+    switch (system_audio_probe_result.load()) {
+      case 1:
+        return "granted";
+      case 0:
+        return "denied";
+      default:
+        return "on_use";
+    }
+  }
+
   std::vector<permission_status_t> get_permission_statuses() {
     const auto microphone_authorization = [AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio];
     std::string microphone_status = "unknown";
@@ -245,7 +279,7 @@ namespace platf {
       {"screen_recording", screen_granted ? "granted" : "denied", true, true, true},
       {"input", input_granted ? "granted" : "denied", config::input.keyboard || config::input.mouse, true, true},
       {"microphone", microphone_status, !config::audio.sink.empty(), true, true},
-      {"system_audio", "on_use", config::audio.sink.empty(), false, true},
+      {"system_audio", system_audio_status(), config::audio.sink.empty(), false, true},
     };
     if (supports_local_network_privacy(static_cast<int>([[NSProcessInfo processInfo] operatingSystemVersion].majorVersion))) {
       statuses.push_back({"local_network", "on_use", true, false, true});
@@ -327,7 +361,7 @@ namespace platf {
       return;
     }
     [defaults setBool:YES forKey:system_audio_requested_key];
-    if (!request_system_audio_permission()) {
+    if (system_audio_status() == "denied") {
       BOOST_LOG(warning) << "System audio recording permission or tap setup is unavailable"sv;
     }
   }
