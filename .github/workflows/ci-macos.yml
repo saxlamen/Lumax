@@ -321,10 +321,6 @@ jobs:
         if: inputs.publish_release
         run: |
           set -eu
-          if [[ -z "${APPLE_NOTARYTOOL_PASSWORD}" ]]; then
-            echo "APPLE_NOTARYTOOL_PASSWORD is empty; skipping app notarization and stapling."
-            exit 0
-          fi
           STAGING="build/cpack_artifacts/_CPack_Packages/Darwin/DragNDrop/Lumax"
           ORIG_DMG="build/cpack_artifacts/Lumax.dmg"
           RW_DMG="build/cpack_artifacts/Lumax-rw.dmg"
