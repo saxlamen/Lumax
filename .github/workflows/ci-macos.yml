@@ -181,6 +181,12 @@ jobs:
       - name: Package DMG
         env:
           APPLE_CODESIGN_IDENTITY: ${{ secrets.APPLE_CODESIGN_IDENTITY }}
+          # Embed the Developer ID provisioning profile so the release bundle carries the
+          # same embedded profile and virtual HID entitlements as a local
+          # lumax-dmg.command build. cmake/packaging/macos.cmake only applies a profile
+          # when its kind agrees with the signing identity, so a mismatched identity still
+          # produces a plain bundle instead of a signature mismatch.
+          APPLE_PROVISION_PROFILE: ${{ github.workspace }}/src_assets/macos/profiles/Lumax-DeveloperID.provisionprofile
           MATRIX_NAME: ${{ matrix.name }}
           SHOULD_SIGN: ${{ inputs.publish_release }}
         run: |
