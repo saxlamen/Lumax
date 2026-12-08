@@ -207,8 +207,8 @@ namespace confighttp {
     std::chrono::steady_clock::time_point expiration;  ///< Monotonic deadline after which the token is rejected.
   };
 
-  std::map<std::string, csrf_token_t, std::less<>> csrf_tokens;  ///< CSRF tokens by client identifier. NOSONAR(cpp:S5421) - intentionally mutable global
-  std::mutex csrf_tokens_mutex;  ///< Mutex protecting CSRF token storage. NOSONAR(cpp:S5421) - intentionally mutable global
+  std::map<std::string, csrf_token_t, std::less<>> csrf_tokens;  ///< CSRF tokens by client identifier.
+  std::mutex csrf_tokens_mutex;  ///< Mutex protecting CSRF token storage.
 
   // CSRF token configuration
   /**
@@ -226,7 +226,7 @@ namespace confighttp {
 #ifdef __APPLE__
   constexpr std::string_view libvirtualhid_macos_minimum_version = LIBVIRTUALHID_MACOS_MINIMUM_VERSION;  ///< Minimum supported macOS broker bundle version.
 #endif
-  constexpr auto VIGEMBUS_MINIMUM_VERSION = "1.17.0.0"sv;  ///< Minimum supported ViGEmBus fallback driver version.  // NOSONAR(cpp:S1313): not an IP address
+  constexpr auto VIGEMBUS_MINIMUM_VERSION = "1.17.0.0"sv;  ///< Minimum supported ViGEmBus fallback driver version.
 
   /**
    * @brief Parse one dotted driver-version component.

@@ -4033,7 +4033,7 @@ namespace video {
 /**
  * @brief No-op lock callback used when FFmpeg requires a D3D11VA lock function.
  */
-void do_nothing(void *) {  // NOSONAR(cpp:S5008): FFmpeg's D3D11VA lock callbacks require a void pointer for user data.
+void do_nothing(void *) {  // FFmpeg's D3D11VA lock callbacks require a void pointer for user data.
 }
 
 namespace video {

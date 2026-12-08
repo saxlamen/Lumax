@@ -42,7 +42,7 @@ namespace {
       if (HasFatalFailure() || IsSkipped()) {
         return;
       }
-      auto directory_template = (std::filesystem::temp_directory_path() / "sunshine-portal-token-XXXXXX").string();  // NOSONAR(cpp:S5443): mkdtemp creates a private unique directory.
+      auto directory_template = (std::filesystem::temp_directory_path() / "sunshine-portal-token-XXXXXX").string();
       const auto *directory = mkdtemp(directory_template.data());
       ASSERT_NE(directory, nullptr);
       token_directory_ = directory;

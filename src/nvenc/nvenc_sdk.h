@@ -16,7 +16,7 @@
    * @brief NVENC SDK version used while generating documentation.
    */
   // Doxygen must select the same preprocessor interface used by versioned build targets.
-  #define NVENC_SDK_VERSION 1301  // NOSONAR(cpp:S5028)
+  #define NVENC_SDK_VERSION 1301
 #endif
 
 #ifndef NVENC_NAMESPACE
@@ -36,7 +36,7 @@
 #endif
 
 // The version-specific namespace is populated by the SDK headers included below.
-namespace NVENC_NAMESPACE {  // NOSONAR(cpp:S3261)
+namespace NVENC_NAMESPACE {
 #ifndef DOXYGEN
   #include <ffnvcodec/dynlink_cuda.h>
   #include <ffnvcodec/nvEncodeAPI.h>

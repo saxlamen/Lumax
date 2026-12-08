@@ -220,7 +220,7 @@ TEST(ProcessTest, UnavailableLocaleDoesNotAbortCommandLookup) {
 }
 
 TEST(ProcessTest, ResolvesRelativeCommandsFromTheChildPath) {
-  const auto bin_dir = fs::temp_directory_path() / "sunshine_find_working_directory_test";  // NOSONAR(cpp:S5443): safe for tests
+  const auto bin_dir = fs::temp_directory_path() / "sunshine_find_working_directory_test";
   fs::create_directories(bin_dir);
   const auto cleanup = util::fail_guard([&bin_dir]() {
     std::error_code ec;
@@ -254,12 +254,12 @@ TEST(ProcessTest, PrepareCommand) {
 #endif
 }
 
-class ProcessPNGTest: public BaseTest {  // NOSONAR(cpp:S3656): protected members are intentional for test fixture subclassing
+class ProcessPNGTest: public BaseTest {  // protected members are intentional for test fixture subclassing
 protected:
   void SetUp() override {
     BaseTest::SetUp();
     // Create test directory
-    test_dir = fs::temp_directory_path() / "sunshine_process_png_test";  // NOSONAR(cpp:S5443): safe for tests
+    test_dir = fs::temp_directory_path() / "sunshine_process_png_test";
     fs::create_directories(test_dir);
   }
 
@@ -516,11 +516,11 @@ TEST_F(ProcessPNGTest, ValidateAppImagePath_OldSteamDefault) {
 /**
  * @brief Test fixture for proc_t::update_apps_and_env and proc::refresh.
  */
-class ProcessRefreshTest: public BaseTest {  // NOSONAR(cpp:S3656): protected members are intentional for test fixture subclassing
+class ProcessRefreshTest: public BaseTest {  // protected members are intentional for test fixture subclassing
 protected:
   void SetUp() override {
     BaseTest::SetUp();
-    test_dir = fs::temp_directory_path() / "sunshine_process_refresh_test";  // NOSONAR(cpp:S5443): safe for tests
+    test_dir = fs::temp_directory_path() / "sunshine_process_refresh_test";
     fs::create_directories(test_dir);
   }
 
@@ -564,7 +564,7 @@ protected:
 /**
  * @brief Test fixture for testing updates to process apps and environment.
  */
-class ProcessUpdateTest: public ProcessRefreshTest {  // NOSONAR(cpp:S3656): protected members are intentional for test fixture subclassing
+class ProcessUpdateTest: public ProcessRefreshTest {  // protected members are intentional for test fixture subclassing
 protected:
   proc::proc_t saved_global_proc;
 

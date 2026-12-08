@@ -122,7 +122,7 @@ namespace {
       original_gamepad_driver_ = config::input.gamepad_driver;
       original_gamepad_ = config::input.gamepad;
       original_apps_file_ = config::stream.file_apps;
-      config_file_ = std::filesystem::temp_directory_path() / "sunshine_test_config_persistence.conf";  // NOSONAR(cpp:S5443): safe for tests
+      config_file_ = std::filesystem::temp_directory_path() / "sunshine_test_config_persistence.conf";
       std::filesystem::remove(config_file_);
       config::sunshine.config_file = config_file_.string();
       config::input.gamepad_driver.clear();
