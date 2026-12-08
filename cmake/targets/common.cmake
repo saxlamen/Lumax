@@ -11,16 +11,9 @@ foreach(dep ${SUNSHINE_TARGET_DEPENDENCIES})
 endforeach()
 
 # platform specific target definitions
-if(WIN32)
-    include(${CMAKE_MODULE_PATH}/targets/windows.cmake)
-elseif(UNIX)
+if(APPLE)
     include(${CMAKE_MODULE_PATH}/targets/unix.cmake)
-
-    if(APPLE)
-        include(${CMAKE_MODULE_PATH}/targets/macos.cmake)
-    else()
-        include(${CMAKE_MODULE_PATH}/targets/linux.cmake)
-    endif()
+    include(${CMAKE_MODULE_PATH}/targets/macos.cmake)
 endif()
 
 target_link_libraries(sunshine ${SUNSHINE_EXTERNAL_LIBRARIES} ${EXTRA_LIBS})
