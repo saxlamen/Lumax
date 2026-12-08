@@ -117,32 +117,24 @@ namespace {
     EXPECT_NE(tray_data.menu[2 + kPermissionsShift].submenu[3].cb, nullptr);
     EXPECT_EQ(tray_data.menu[2 + kPermissionsShift].submenu[4].text, nullptr);
     EXPECT_STREQ(tray_data.menu[3 + kPermissionsShift].text, "-");
-    EXPECT_STREQ(tray_data.menu[4 + kPermissionsShift].text, "Donate");
-    ASSERT_NE(tray_data.menu[4 + kPermissionsShift].submenu, nullptr);
-    EXPECT_STREQ(tray_data.menu[4 + kPermissionsShift].submenu[0].text, "GitHub Sponsors");
-    EXPECT_STREQ(tray_data.menu[4 + kPermissionsShift].submenu[1].text, "Patreon");
-    EXPECT_STREQ(tray_data.menu[4 + kPermissionsShift].submenu[2].text, "PayPal");
-    EXPECT_EQ(tray_data.menu[4 + kPermissionsShift].submenu[3].text, nullptr);
-    EXPECT_STREQ(tray_data.menu[5 + kPermissionsShift].text, "-");
-    EXPECT_STREQ(tray_data.menu[6 + kPermissionsShift].text, "Restart");
-    EXPECT_NE(tray_data.menu[6 + kPermissionsShift].cb, nullptr);
-    EXPECT_STREQ(tray_data.menu[7 + kPermissionsShift].text, "Quit");
-    EXPECT_NE(tray_data.menu[7 + kPermissionsShift].cb, nullptr);
-    EXPECT_EQ(tray_data.menu[8 + kPermissionsShift].text, nullptr);
+    EXPECT_STREQ(tray_data.menu[4 + kPermissionsShift].text, "Restart");
+    EXPECT_NE(tray_data.menu[4 + kPermissionsShift].cb, nullptr);
+    EXPECT_STREQ(tray_data.menu[5 + kPermissionsShift].text, "Quit");
+    EXPECT_NE(tray_data.menu[5 + kPermissionsShift].cb, nullptr);
+    EXPECT_EQ(tray_data.menu[6 + kPermissionsShift].text, nullptr);
   #else
-    EXPECT_STREQ(tray_data.menu[2].text, "Donate");
-    ASSERT_NE(tray_data.menu[2].submenu, nullptr);
-    EXPECT_STREQ(tray_data.menu[2].submenu[0].text, "GitHub Sponsors");
-    EXPECT_STREQ(tray_data.menu[2].submenu[1].text, "Patreon");
-    EXPECT_STREQ(tray_data.menu[2].submenu[2].text, "PayPal");
-    EXPECT_EQ(tray_data.menu[2].submenu[3].text, nullptr);
-    EXPECT_STREQ(tray_data.menu[3].text, "-");
-    EXPECT_STREQ(tray_data.menu[4].text, "Restart");
-    EXPECT_NE(tray_data.menu[4].cb, nullptr);
-    EXPECT_STREQ(tray_data.menu[5].text, "Quit");
-    EXPECT_NE(tray_data.menu[5].cb, nullptr);
-    EXPECT_EQ(tray_data.menu[6].text, nullptr);
+    EXPECT_STREQ(tray_data.menu[1].text, "-");
+    EXPECT_STREQ(tray_data.menu[2].text, "Restart");
+    EXPECT_NE(tray_data.menu[2].cb, nullptr);
+    EXPECT_STREQ(tray_data.menu[3].text, "Quit");
+    EXPECT_NE(tray_data.menu[3].cb, nullptr);
+    EXPECT_EQ(tray_data.menu[4].text, nullptr);
   #endif
+
+  // The upstream LizardByte donate menu was removed on purpose; keep it gone.
+  for (const auto *item = tray_data.menu; item->text != nullptr; ++item) {
+    EXPECT_STRNE(item->text, "Donate");
+  }
   }
 
   /**
