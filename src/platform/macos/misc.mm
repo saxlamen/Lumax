@@ -367,6 +367,58 @@ namespace platf {
     return fs::path {homedir} / ".config/lumax"sv;
   }
 
+  fs::path legacy_appdata() {
+    return appdata().parent_path() / "sunshine";
+  }
+
+  int migrate_legacy_config(const fs::path &legacy_dir, const fs::path &current_dir) {
+    std::error_code ec;
+
+    if (!fs::is_directory(legacy_dir, ec) || ec) {
+      return 0;
+    }
+
+    // A directory that already exists means this build has run here. Copying into it would
+    // resurrect configuration the user deleted on purpose, so the migration is one-shot.
+    if (fs::exists(current_dir, ec) || ec) {
+      return 0;
+    }
+
+    if (!fs::create_directories(current_dir, ec) && ec) {
+      return 0;
+    }
+
+    const std::string legacy_prefix {"sunshine"};
+    int copied {0};
+
+    for (const auto &entry : fs::directory_iterator(legacy_dir, ec)) {
+      if (ec) {
+        break;
+      }
+
+      const auto name = entry.path().filename().string();
+      auto target = current_dir / name;
+
+      // Only the files that carried the old product name change. apps.json, credentials and the
+      // two stamps keep theirs, so a user who looks for them finds what the changelog says.
+      if (name.rfind(legacy_prefix, 0) == 0) {
+        target = current_dir / ("lumax" + name.substr(legacy_prefix.length()));
+      }
+
+      if (fs::is_directory(entry.path(), ec)) {
+        fs::copy(entry.path(), target, fs::copy_options::recursive, ec);
+      } else {
+        fs::copy_file(entry.path(), target, ec);
+      }
+
+      if (!ec) {
+        ++copied;
+      }
+    }
+
+    return copied;
+  }
+
   /**
    * @brief XDG Portal token path (unused on MacOS).
    *

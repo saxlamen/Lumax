@@ -5,6 +5,7 @@
 #pragma once
 
 // standard includes
+#include <filesystem>
 #include <vector>
 
 // local includes
@@ -137,6 +138,39 @@ namespace platf {
    * user may dismiss the dialog or grant it later.
    */
   void request_screen_capture_access();
+
+  /**
+   * @brief Configuration directory used by releases before the rename to Lumax.
+   *
+   * @return The directory the previous release wrote to, derived from appdata() so that both
+   *         follow the same home directory lookup.
+   */
+  std::filesystem::path legacy_appdata();
+
+  /**
+   * @brief Copy configuration written before the rename into the current directory.
+   *
+   * Lumax 1.1.6 was the only release to use ~/.config/sunshine, and nothing moves those files on
+   * its own, so an installation upgraded from it would start from defaults and silently ignore
+   * the settings the user already had.
+   *
+   * A file whose name begins with "sunshine" is copied under the same name with "lumax" in its
+   * place; everything else keeps its name, so apps.json, credentials and the two stamps are found
+   * where the changelog says they are.
+   *
+   * The copy happens only when the current directory does not exist yet, which is the state an
+   * upgrade is in and the state this runs before. That makes it one-shot on purpose: running it
+   * again once the user has configuration in the new directory would resurrect files they deleted
+   * on purpose.
+   *
+   * Nothing is removed. The old directory is left where it was, so reverting to the previous
+   * release still finds the settings it reads.
+   *
+   * @param legacy_dir Directory written by the previous release.
+   * @param current_dir Directory this build reads and writes.
+   * @return The number of entries copied.
+   */
+  int migrate_legacy_config(const std::filesystem::path &legacy_dir, const std::filesystem::path &current_dir);
 }  // namespace platf
 
 namespace dyn {
