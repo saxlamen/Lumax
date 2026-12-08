@@ -368,7 +368,7 @@ TEST(UtilityBufferTests, MoveConstructionTransfersAllocationAndEmptiesSource) {
   EXPECT_EQ(destination.size(), 2U);
   EXPECT_EQ(destination.begin(), allocation);
   EXPECT_EQ(destination[1], 9);
-  EXPECT_EQ(source.size(), 0U);  // NOSONAR(cpp:S5272): buffer_t specifies a zero logical count after move construction.
+  EXPECT_EQ(source.size(), 0U);  // buffer_t specifies a zero logical count after move construction.
   EXPECT_EQ(source.begin(), source.end());
 }
 
@@ -383,7 +383,7 @@ TEST(UtilityBufferTests, MoveAssignmentExchangesBothAllocationsAndLogicalSizes) 
   EXPECT_EQ(destination.size(), 2U);
   EXPECT_EQ(destination.begin(), source_allocation);
   EXPECT_EQ(destination[1], 9);
-  EXPECT_EQ(source.size(), 3U);  // NOSONAR(cpp:S5272): buffer_t move assignment exchanges both allocations and logical counts.
+  EXPECT_EQ(source.size(), 3U);  // buffer_t move assignment exchanges both allocations and logical counts.
   EXPECT_EQ(source.begin(), destination_allocation);
   EXPECT_EQ(source[2], 7);
 }

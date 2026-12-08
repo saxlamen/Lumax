@@ -298,7 +298,7 @@ TEST_F(SystemTrayTest, LeftClickUsesNativeMacOSMenu) {
   #ifdef __APPLE__
 TEST_F(SystemTrayTest, NotifiesWhenMacBrokerVersionIsUnsupported) {
   const auto supported_versions = std::format(">= {}", LIBVIRTUALHID_MACOS_MINIMUM_VERSION);
-  system_tray::update_tray_virtualhid_driver(true, "2026.829.2338", false, supported_versions);  // NOSONAR(cpp:S1313): not an IP address
+  system_tray::update_tray_virtualhid_driver(true, "2026.829.2338", false, supported_versions);
 
   const auto &tray_data = system_tray::tray_data_for_testing();
   const auto expected_notification = std::format(
@@ -314,14 +314,14 @@ TEST_F(SystemTrayTest, NotifiesWhenMacBrokerVersionIsUnsupported) {
 TEST_F(SystemTrayTest, MacBrokerVersionNotificationRespectsDisabledGamepads) {
   const auto supported_versions = std::format(">= {}", LIBVIRTUALHID_MACOS_MINIMUM_VERSION);
   config::input.gamepad_driver = config::GAMEPAD_DRIVER_NONE;
-  system_tray::update_tray_virtualhid_driver(true, "2026.829.2338", false, supported_versions);  // NOSONAR(cpp:S1313): not an IP address
+  system_tray::update_tray_virtualhid_driver(true, "2026.829.2338", false, supported_versions);
 
   const auto &tray_data = system_tray::tray_data_for_testing();
   EXPECT_EQ(tray_data.notification_title, nullptr);
   EXPECT_EQ(tray_data.notification_text, nullptr);
 
   config::input.gamepad_driver.clear();
-  system_tray::update_tray_virtualhid_driver(true, "2026.829.2338", false, supported_versions);  // NOSONAR(cpp:S1313): not an IP address
+  system_tray::update_tray_virtualhid_driver(true, "2026.829.2338", false, supported_versions);
   EXPECT_STREQ(tray_data.notification_title, "Update Virtual HID Broker");
 }
 

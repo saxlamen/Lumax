@@ -44,7 +44,7 @@ namespace {
    * @param encoder Receives the fake driver's opaque session identity.
    * @return Configured session-open status.
    */
-  NVENCSTATUS NVENCAPI open_session(NV_ENC_OPEN_ENCODE_SESSION_EX_PARAMS *params, void **encoder) {  // NOSONAR(cpp:S5008): NVENC's session-open callback requires a void double pointer for its opaque encoder handle.
+  NVENCSTATUS NVENCAPI open_session(NV_ENC_OPEN_ENCODE_SESSION_EX_PARAMS *params, void **encoder) {  // NVENC's session-open callback requires a void double pointer for its opaque encoder handle.
     driver.opened_device = std::bit_cast<std::uintptr_t>(params->device);
     ++driver.opens;
     *encoder = &driver;
@@ -57,7 +57,7 @@ namespace {
    * @param count Receives the number of supported codec GUIDs.
    * @return An error that forces the base encoder to release the session.
    */
-  NVENCSTATUS NVENCAPI fail_guid_count(void *encoder, std::uint32_t *count) {  // NOSONAR(cpp:S5008): NVENC's GUID-count callback requires a void pointer for its opaque encoder handle.
+  NVENCSTATUS NVENCAPI fail_guid_count(void *encoder, std::uint32_t *count) {  // NVENC's GUID-count callback requires a void pointer for its opaque encoder handle.
     EXPECT_EQ(encoder, &driver);
     *count = 0;
     return NV_ENC_ERR_GENERIC;
@@ -68,7 +68,7 @@ namespace {
    * @param encoder Opaque session identity being destroyed.
    * @return Success after recording the destruction.
    */
-  NVENCSTATUS NVENCAPI destroy_session(void *encoder) {  // NOSONAR(cpp:S5008): NVENC's session-destroy callback requires a void pointer for its opaque encoder handle.
+  NVENCSTATUS NVENCAPI destroy_session(void *encoder) {  // NVENC's session-destroy callback requires a void pointer for its opaque encoder handle.
     EXPECT_EQ(encoder, &driver);
     ++driver.destructions;
     return NV_ENC_SUCCESS;

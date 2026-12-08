@@ -98,7 +98,7 @@ X4wnh1bwdiidqpcgyuKossLOPxbS786WmsesaAWPnpoY6M8aija+ALwNNuWWmyMg
  *
  * This fixture creates a real server to test the actual confighttp functions.
  */
-class ConfigHttpTest: public BaseTest {  // NOSONAR(cpp:S3656): protected members are intentional for test fixture subclassing
+class ConfigHttpTest: public BaseTest {  // protected members are intentional for test fixture subclassing
 protected:
   std::unique_ptr<SimpleWeb::Server<SimpleWeb::HTTPS>> server;
   std::unique_ptr<SimpleWeb::Client<SimpleWeb::HTTPS>> client;
@@ -155,7 +155,7 @@ protected:
     };
 
     // Create test web directory in temp
-    test_web_dir = std::filesystem::temp_directory_path() / "sunshine_test_confighttp";  // NOSONAR(cpp:S5443): safe for tests
+    test_web_dir = std::filesystem::temp_directory_path() / "sunshine_test_confighttp";
     std::filesystem::create_directories(test_web_dir / "web");
     confighttp::set_portal_token_path_provider_for_testing([this]() {
       return test_web_dir / "portal_token";
@@ -1228,14 +1228,14 @@ TEST_F(ConfigHttpTest, GetLocaleReturnsJson) {
  *   ├── file_beta.txt
  *   └── test_exec[.exe]   (executable file)
  */
-class BrowseDirectoryTest: public ConfigHttpTest {  // NOSONAR(cpp:S3656): protected members are intentional for test fixture subclassing
+class BrowseDirectoryTest: public ConfigHttpTest {  // protected members are intentional for test fixture subclassing
 protected:
   std::filesystem::path browse_test_dir;
 
   void SetUp() override {
     ConfigHttpTest::SetUp();
 
-    browse_test_dir = std::filesystem::temp_directory_path() / "sunshine_browse_test";  // NOSONAR(cpp:S5443): safe for tests
+    browse_test_dir = std::filesystem::temp_directory_path() / "sunshine_browse_test";
 
     // Remove any leftover directory from a previous interrupted run
     if (std::filesystem::exists(browse_test_dir)) {
@@ -1699,15 +1699,15 @@ TEST(ConfigHttpDriverStatusTest, IsDriverVersionDevelopment_RecognizesZeroMajorA
 
 // Test: numeric development versions always bypass the production minimum
 TEST(ConfigHttpDriverStatusTest, IsDriverVersionSupported_DevelopmentVersionBypassesMinimum) {
-  ASSERT_TRUE(confighttp::is_driver_version_supported("0.0.0", "2026.823.352.3"));  // NOSONAR(cpp:S1313): not IP addresses
-  ASSERT_TRUE(confighttp::is_driver_version_supported("0.0.0.42", "2026.823.352.3"));  // NOSONAR(cpp:S1313): not IP addresses
-  ASSERT_TRUE(confighttp::is_driver_version_supported("0.0.1.0", "2026.823.352.3"));  // NOSONAR(cpp:S1313): not IP addresses
-  ASSERT_FALSE(confighttp::is_driver_version_supported("0.0", "2026.823.352.3"));  // NOSONAR(cpp:S1313): not IP addresses
+  ASSERT_TRUE(confighttp::is_driver_version_supported("0.0.0", "2026.823.352.3"));
+  ASSERT_TRUE(confighttp::is_driver_version_supported("0.0.0.42", "2026.823.352.3"));
+  ASSERT_TRUE(confighttp::is_driver_version_supported("0.0.1.0", "2026.823.352.3"));
+  ASSERT_FALSE(confighttp::is_driver_version_supported("0.0", "2026.823.352.3"));
 }
 
 // Test: driver status JSON includes compatibility and supported version metadata
 TEST(ConfigHttpDriverStatusTest, BuildDriverStatus_IncludesExpectedFields) {
-  const auto status = confighttp::build_driver_status(true, "1.17.0.0", "1.17.0.0");  // NOSONAR(cpp:S1313): not an IP address
+  const auto status = confighttp::build_driver_status(true, "1.17.0.0", "1.17.0.0");
 
   ASSERT_TRUE(status["installed"].get<bool>());
   ASSERT_EQ(status["version"].get<std::string>(), "1.17.0.0");
@@ -1729,7 +1729,7 @@ TEST(ConfigHttpDriverStatusTest, BuildDriverStatus_NotInstalledIsNotCompatible) 
 
 // Test: detected drivers remain installed when their version is too old
 TEST(ConfigHttpDriverStatusTest, BuildDriverStatus_OlderDetectedDriverIsInstalledButIncompatible) {
-  const auto status = confighttp::build_driver_status(true, "2026.820.1844.57", "2026.823.352.3");  // NOSONAR(cpp:S1313): not IP addresses
+  const auto status = confighttp::build_driver_status(true, "2026.820.1844.57", "2026.823.352.3");
 
   ASSERT_TRUE(status["installed"].get<bool>());
   ASSERT_FALSE(status["development_version"].get<bool>());
@@ -1738,10 +1738,10 @@ TEST(ConfigHttpDriverStatusTest, BuildDriverStatus_OlderDetectedDriverIsInstalle
 
 // Test: development status remains compatible while retaining the production floor metadata
 TEST(ConfigHttpDriverStatusTest, BuildDriverStatus_DevelopmentVersionIsCompatible) {
-  const auto status = confighttp::build_driver_status(true, "0.0.0.42", "2026.823.352.3");  // NOSONAR(cpp:S1313): not IP addresses
+  const auto status = confighttp::build_driver_status(true, "0.0.0.42", "2026.823.352.3");
 
-  ASSERT_EQ(status["minimum_version"].get<std::string>(), "2026.823.352.3");  // NOSONAR(cpp:S1313): not an IP address
-  ASSERT_EQ(status["supported_versions"].get<std::string>(), ">= 2026.823.352.3");  // NOSONAR(cpp:S1313): not an IP address
+  ASSERT_EQ(status["minimum_version"].get<std::string>(), "2026.823.352.3");
+  ASSERT_EQ(status["supported_versions"].get<std::string>(), ">= 2026.823.352.3");
   ASSERT_TRUE(status["development_version"].get<bool>());
   ASSERT_TRUE(status["version_compatible"].get<bool>());
 }

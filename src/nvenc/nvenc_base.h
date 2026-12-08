@@ -38,7 +38,7 @@ namespace NVENC_NAMESPACE {
    *        Derived classes perform platform-specific operations.
    */
   // Virtual inheritance is required because platform implementations also inherit their SDK-neutral interface.
-  class nvenc_base: public virtual ::nvenc::nvenc_encoder {  // NOSONAR(cpp:S1011)
+  class nvenc_base: public virtual ::nvenc::nvenc_encoder {
   public:
     /**
      * @param device_type Underlying device type used by derived class.
