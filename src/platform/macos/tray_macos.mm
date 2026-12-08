@@ -18,7 +18,7 @@
 // lib includes
 #include <tray.h>
 
-@interface LumaxTrayDelegate: NSObject <UNUserNotificationCenterDelegate>
+@interface LumaxTrayDelegate: NSObject <NSApplicationDelegate, UNUserNotificationCenterDelegate>
 - (void)menuItemClicked:(NSMenuItem *)sender;
 @end
 
@@ -267,6 +267,7 @@ extern "C" {
         if (!g_delegate) {
           g_delegate = [[LumaxTrayDelegate alloc] init];
         }
+        [NSApp setDelegate:g_delegate];
         if (!g_status_item) {
           g_status_item = [[NSStatusBar systemStatusBar] statusItemWithLength:NSVariableStatusItemLength];
         }

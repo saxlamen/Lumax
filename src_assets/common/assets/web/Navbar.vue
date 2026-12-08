@@ -2,7 +2,7 @@
   <div>
     <nav class="navbar navbar-expand-lg navbar-sunshine">
       <div class="container-fluid">
-        <RouterLink class="navbar-brand" to="/" title="Sunshine">
+        <RouterLink class="navbar-brand" to="/" title="Lumax">
           <img src="/images/logo-lumax.svg" height="45" alt="Lumax">
         </RouterLink>
         <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarSupportedContent"

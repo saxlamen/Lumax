@@ -9,7 +9,7 @@
    * @def TRAY_ICON
    * @brief Path to the default system tray icon.
    */
-  #define TRAY_ICON WEB_DIR "images/logo-lumax.svg"
+  #define TRAY_ICON WEB_DIR "images/lumax-tray.svg"
   /**
    * @def TRAY_ICON_PLAYING
    * @brief Path to the system tray icon used while streaming.

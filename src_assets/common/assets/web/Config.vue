@@ -291,6 +291,7 @@
           delete this.config.platform;
           delete this.config.status;
           delete this.config.version;
+          delete this.config.lumax_version;
 
           // Parse the special options before population if available
           const specialOptions = ["dd_mode_remapping", "global_prep_cmd"]

@@ -33,8 +33,10 @@
 
   if ([self.session canAddInput:screenInput]) {
     [self.session addInput:screenInput];
+    [screenInput release];
   } else {
     [screenInput release];
+    [self release];
     return nil;
   }
 
@@ -48,6 +50,7 @@
   [self.captureCallbacks release];
   [self.captureSignals release];
   [self.session stopRunning];
+  [self.session release];
   [super dealloc];
 }
 
@@ -70,6 +73,7 @@
     dispatch_queue_attr_t qos = dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INITIATED, DISPATCH_QUEUE_PRIORITY_HIGH);
     dispatch_queue_t recordingQueue = dispatch_queue_create("videoCaptureQueue", qos);
     [videoOutput setSampleBufferDelegate:self queue:recordingQueue];
+    dispatch_release(recordingQueue);
 
     [self.session stopRunning];
 

@@ -36,9 +36,13 @@ through an HTTPS web UI, so the network-facing surface is the part worth the mos
 
 ## Supported versions
 
-Lumax has not published a release, so there is no supported version line yet. The `main` branch is
-what is under development and fixes land there first. Once releases exist, the current release and
-the one before it will be listed here.
+The `main` branch is under active development and receives fixes first. Security fixes are
+supported for the latest release line:
+
+| Version | Supported |
+| ------- | --------- |
+| `1.0.x` | Yes       |
+| `< 1.0` | No        |
 
 ## Response
 

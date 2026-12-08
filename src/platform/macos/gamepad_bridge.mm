@@ -109,10 +109,7 @@ namespace platf {
    */
   int alloc_gamepad(input_t &input, const gamepad_id_t &id, const gamepad_arrival_t &metadata, feedback_queue_t feedback_queue) {
     auto &context = virtualhid::get_input_context(input);
-    if (!context.runtime) {
-      return -1;
-    }
-    if (context.runtime->capabilities().supports_gamepad && lvh::get_license_status().license.licensed()) {
+    if (context.runtime && context.runtime->capabilities().supports_gamepad && lvh::get_license_status().license.licensed()) {
       return virtualhid::alloc_gamepad(context, id, metadata, std::move(feedback_queue));
     }
     return macos::allocate_gamepad_slot(context.macos_gamepads, id.globalIndex, macos::create_native_gamepad);

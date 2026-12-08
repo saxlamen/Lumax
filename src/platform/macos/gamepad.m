@@ -94,6 +94,9 @@
  */
 - (void)pressKey:(int)keyCode {
   CGEventRef keyDown = CGEventCreateKeyboardEvent(self.eventSource, keyCode, true);
+  if (!keyDown) {
+    return;
+  }
   CGEventPost(kCGHIDEventTap, keyDown);
   CFRelease(keyDown);
 }
@@ -104,6 +107,9 @@
  */
 - (void)releaseKey:(int)keyCode {
   CGEventRef keyUp = CGEventCreateKeyboardEvent(self.eventSource, keyCode, false);
+  if (!keyUp) {
+    return;
+  }
   CGEventPost(kCGHIDEventTap, keyUp);
   CFRelease(keyUp);
 }
@@ -139,6 +145,9 @@
     CGPointZero,
     kCGMouseButtonLeft
   );
+  if (!moveEvent) {
+    return;
+  }
 
   // Set relative movement
   CGEventSetIntegerValueField(moveEvent, kCGMouseEventDeltaX, (int) (deltaX * self.mouseSensitivity));
@@ -166,6 +175,9 @@
 
   // Get current mouse position
   CGEventRef posEvent = CGEventCreate(self.eventSource);
+  if (!posEvent) {
+    return;
+  }
   CGPoint mousePos = CGEventGetLocation(posEvent);
   CFRelease(posEvent);
 
@@ -175,6 +187,9 @@
     mousePos,
     button
   );
+  if (!clickEvent) {
+    return;
+  }
 
   CGEventPost(kCGHIDEventTap, clickEvent);
   CFRelease(clickEvent);
