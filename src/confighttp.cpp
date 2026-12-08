@@ -53,6 +53,7 @@
 #include "httpcommon.h"
 #include "input.h"
 #include "logging.h"
+#include "lumax_version.h"
 #include "network.h"
 #include "nvhttp.h"
 #include "platform/common.h"
@@ -1577,7 +1578,11 @@ namespace confighttp {
     nlohmann::json output_tree;
     output_tree["status"] = true;
     output_tree["platform"] = SUNSHINE_PLATFORM;
+    // Two versions, deliberately: PROJECT_VERSION is the upstream Sunshine tag this fork was
+    // rebased onto, and LUMAX_VERSION is this fork's own release. Reporting both lets the UI
+    // show which release is installed and how far behind upstream that base is.
     output_tree["version"] = PROJECT_VERSION;
+    output_tree["lumax_version"] = LUMAX_VERSION;
 
     auto vars = config::parse_config(file_handler::read_file(config::sunshine.config_file.c_str()));
 

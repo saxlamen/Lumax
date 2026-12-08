@@ -219,6 +219,22 @@ if [ -n "$SIGN" ] && [ "$STEP" = "dmg" ]; then
   fi
 fi
 
+# PROJECT_VERSION comes from `git describe` at configure time and is baked into Info.plist, so
+# a tag added after the last configure would otherwise be packaged as the previous version.
+# The --match, both --exclude patterns and the v-strip have to stay identical to
+# cmake/prep/build_version.cmake, or this compares against a version CMake would never pick and
+# forces a full rebuild on every run.
+if [ "$STEP" = "dmg" ] && [ -f "$BUILD_DIR/CMakeCache.txt" ]; then
+  CACHED_VERSION="$(sed -n 's/^SUNSHINE_REBASE_VERSION:INTERNAL=//p' "$BUILD_DIR/CMakeCache.txt" | head -1)"
+  CURRENT_VERSION="$(git -C "$REPO" describe --tags --abbrev=0 --match 'v*' \
+    --exclude 'v[0-9].[0-9]*' --exclude 'v[0-9][0-9].[0-9]*' 2>/dev/null)"
+  CURRENT_VERSION="${CURRENT_VERSION#v}"
+  if [ -n "$CURRENT_VERSION" ] && [ "$CACHED_VERSION" != "$CURRENT_VERSION" ]; then
+    STEP="all"
+    echo "ℹ️  版本與上次 configure 不同（${CACHED_VERSION:-未記錄} → ${CURRENT_VERSION}）→ 改跑 cmake + build + dmg"
+  fi
+fi
+
 VERSION="$(tr -d '[:space:]' < "$REPO/LUMAX_VERSION" 2>/dev/null || echo unknown)"
 if [ -n "$SIGN" ]; then
   if [ -n "$NOTARIZE" ]; then SIGN_TEXT="是（送公證）"; else SIGN_TEXT="是（只簽名，不送公證）"; fi

@@ -31,9 +31,16 @@ else()
     if(GIT_EXECUTABLE)
         MESSAGE("${CMAKE_SOURCE_DIR}")
         get_filename_component(SRC_DIR "${CMAKE_SOURCE_DIR}" DIRECTORY)
-        # Gather latest upstream release tag reachable from HEAD (the rebased base version)
+        # Gather latest upstream release tag reachable from HEAD (the rebased base version).
+        #
+        # Lumax tags its own releases on top of the rebased history, so a Lumax tag is always
+        # newer than any upstream tag and would win a bare `--match "v*"`. That collapsed this
+        # variable onto the Lumax version and lost the rebase base it exists to record. Upstream
+        # versions open with a four digit year while Lumax releases use one or two digit majors,
+        # so excluding those majors leaves the upstream tags as the only candidates.
         execute_process(
                 COMMAND ${GIT_EXECUTABLE} describe --tags --abbrev=0 --match "v*"
+                        --exclude "v[0-9].[0-9]*" --exclude "v[0-9][0-9].[0-9]*"
                 WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
                 OUTPUT_VARIABLE GIT_DESCRIBE_TAG
                 RESULT_VARIABLE GIT_TAG_ERROR_CODE
