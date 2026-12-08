@@ -156,11 +156,41 @@ function run_step_dmg() {
   cpack -G DragNDrop --config "${build_dir}/CPackConfig.cmake" --verbose
 
   if [[ -n "${sign_app}" && -n "${notarize}" ]]; then
-    time xcrun notarytool submit "${build_dir}/cpack_artifacts/Lumax.dmg" \
+    local staging="${build_dir}/cpack_artifacts/_CPack_Packages/Darwin/DragNDrop/Lumax"
+    local orig_dmg="${build_dir}/cpack_artifacts/Lumax.dmg"
+    local rw_dmg="${build_dir}/cpack_artifacts/Lumax-rw.dmg"
+    local mount_dir="${build_dir}/cpack_artifacts/dmg-mount"
+
+    # Notarize and staple both bundled apps before updating the DMG so Gatekeeper
+    # does not apply App Translocation to Install Lumax.app on another Mac.
+    for app in "Install Lumax.app" ".Lumax/Lumax.app"; do
+      echo "Notarizing ${app}..."
+      time xcrun notarytool submit "${staging}/${app}" \
+        --keychain-profile "notarytool-password" \
+        --wait \
+        --timeout 15m
+      xcrun stapler staple -v "${staging}/${app}"
+    done
+
+    rm -rf "${rw_dmg}" "${mount_dir}"
+    hdiutil convert "${orig_dmg}" -format UDRW -o "${rw_dmg}"
+    mkdir -p "${mount_dir}"
+    hdiutil attach "${rw_dmg}" -mountpoint "${mount_dir}" -nobrowse -noautoopen
+    for app in "Install Lumax.app" ".Lumax/Lumax.app"; do
+      rm -rf "${mount_dir}/${app}"
+      ditto "${staging}/${app}" "${mount_dir}/${app}"
+    done
+    hdiutil detach "${mount_dir}" || hdiutil detach -force "${mount_dir}"
+    rmdir "${mount_dir}"
+    rm -f "${orig_dmg}"
+    hdiutil convert "${rw_dmg}" -format UDZO -imagekey zlib-level=9 -o "${orig_dmg}"
+    rm -f "${rw_dmg}"
+
+    time xcrun notarytool submit "${orig_dmg}" \
       --keychain-profile "notarytool-password" \
       --wait \
       --timeout 15m
-    xcrun stapler staple -v "${build_dir}/cpack_artifacts/Lumax.dmg"
+    xcrun stapler staple -v "${orig_dmg}"
   fi
   return 0
 }
