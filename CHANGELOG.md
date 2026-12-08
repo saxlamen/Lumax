@@ -10,6 +10,8 @@ a long release timeline.
 
 ## [Unreleased]
 
+## [1.1.7] - 2026-12-08
+
 ### Changed
 
 - **Breaking:** configuration moved from `~/.config/sunshine/` to `~/.config/lumax/`, and three
@@ -115,4 +117,5 @@ Written for Lumax:
   correctly from the source.
 - `docs/configuration.md` documents every option, including the eleven that were missing.
 
+[1.1.7]: https://github.com/saxlamen/Lumax/releases
 [1.1.6]: https://github.com/saxlamen/Lumax/releases
