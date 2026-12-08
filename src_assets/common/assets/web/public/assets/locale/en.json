@@ -740,7 +740,7 @@
     "virtual_gamepad_drivers_desc": "Installed versions are compared with each project's latest stable GitHub release. Prereleases are ignored.",
     "virtual_gamepad_licensed_all_desc": "Virtual HID Broker is installed, licensed, and ready. Lumax will prefer it for full virtual input support and keep ViGEmBus available as a limited fallback.",
     "virtual_gamepad_licensed_desc": "Virtual HID Broker is installed, licensed, and ready for full virtual input support.",
-    "virtual_gamepad_macos_desc": "Virtual HID Broker creates Xbox, PlayStation, Nintendo Switch Pro, and Generic gamepads on macOS. Install the separate broker and activate its machine license to use controller input.",
+    "virtual_gamepad_macos_desc": "On macOS, Lumax creates virtual gamepads through a native HID device that needs only the app's entitlement; the separate Virtual HID Broker is optional. The broker adds the full upstream feature set, such as rumble and feedback.",
     "virtual_gamepad_none_desc": "Virtual gamepad emulation is disabled in Input configuration.",
     "virtual_gamepad_unset_desc": "Choose which Windows virtual gamepad drivers Lumax may use. Virtual HID Broker is an optional paid upgrade. ViGEmBus has limited features and has reached end of life.",
     "virtual_gamepad_vigembus_desc": "Lumax is using ViGEmBus for limited Xbox 360 and DualShock 4 emulation and SendInput for keyboard and mouse. ViGEmBus has reached end of life. Consider upgrading to Virtual HID Broker for broader, actively supported virtual input.",
@@ -782,7 +782,7 @@
     "virtualhid_license_state_licensed": "Licensed",
     "virtualhid_license_state_unavailable": "Unavailable",
     "virtualhid_license_state_unlicensed": "Unlicensed",
-    "virtualhid_macos_license_desc": "An active machine license is required for virtual gamepads on macOS. The broker must be installed, running, and allowed under System Settings > Privacy & Security > Device Control and Data Access. Lumax sends license actions to the local broker and does not save your key."
+    "virtualhid_macos_license_desc": "On macOS the broker license is optional: without it Lumax still creates gamepads through the native path, though they get no rumble or feedback. With it, the broker must be installed, running, and allowed under System Settings > Privacy & Security > Device Control and Data Access. Lumax sends license actions to the local broker and does not save your key."
   },
   "featured": {
     "category_filter": "Category filter",
