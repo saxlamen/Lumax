@@ -177,6 +177,7 @@
       return {
         version: null,
         lumaxVersion: null,
+        installedVersion: null,
         githubVersion: null,
         notifyPreReleases: false,
         preReleaseVersion: null,
@@ -200,6 +201,10 @@
         this.gamepadDriver = config.gamepad_driver || '';
         this.version = new SunshineVersion(null, config.version);
         this.lumaxVersion = config.lumax_version || null;
+        // Update checks compare this fork's own releases with the installed Lumax version.
+        // Upstream Sunshine releases follow a different scheme and their notes talk about
+        // platforms this fork does not ship, so they must not drive the banners.
+        this.installedVersion = new SunshineVersion(null, config.lumax_version || config.version);
         try {
           const response = await fetch('./api/permissions');
           this.permissions = (await response.json()).permissions || [];
@@ -207,10 +212,14 @@
           console.error('Failed to fetch permission status:', e);
         }
         console.log("Version: ", this.version.version)
-        this.githubVersion = new SunshineVersion(await fetch("https://api.github.com/repos/SunshineStream/Sunshine/releases/latest").then((r) => r.json()), null);
+        const lumaxReleases = "https://api.github.com/repos/saxlamen/Lumax/releases";
+        this.githubVersion = new SunshineVersion(await fetch(lumaxReleases + "/latest").then((r) => r.json()), null);
         console.log("GitHub Version: ", this.githubVersion.version)
-        this.preReleaseVersion = new SunshineVersion((await fetch("https://api.github.com/repos/SunshineStream/Sunshine/releases").then((r) => r.json())).find(release => release.prerelease), null);
-        console.log("Pre-Release Version: ", this.preReleaseVersion.version)
+        const preRelease = (await fetch(lumaxReleases).then((r) => r.json())).find(release => release.prerelease);
+        // A repository without a prerelease entry must not throw: SunshineVersion rejects
+        // empty input, and an uncaught throw here would skip the rest of created().
+        this.preReleaseVersion = preRelease ? new SunshineVersion(preRelease, null) : null;
+        console.log("Pre-Release Version: ", this.preReleaseVersion ? this.preReleaseVersion.version : null)
 
         // Read the broker version on both platforms to identify development builds.
         if (this.platform === 'windows' || this.platform === 'macos') {
@@ -298,22 +307,22 @@
         );
       },
       installedVersionNotStable() {
-        if (!this.githubVersion || !this.version) {
+        if (!this.githubVersion || !this.installedVersion) {
           return false;
         }
-        return this.version.isGreater(this.githubVersion);
+        return this.installedVersion.isGreater(this.githubVersion);
       },
       stableBuildAvailable() {
-        if (!this.githubVersion || !this.version) {
+        if (!this.githubVersion || !this.installedVersion) {
           return false;
         }
-        return this.githubVersion.isGreater(this.version);
+        return this.githubVersion.isGreater(this.installedVersion);
       },
       preReleaseBuildAvailable() {
-        if (!this.preReleaseVersion || !this.githubVersion || !this.version) {
+        if (!this.preReleaseVersion || !this.githubVersion || !this.installedVersion) {
           return false;
         }
-        return this.preReleaseVersion.isGreater(this.version) && this.preReleaseVersion.isGreater(this.githubVersion);
+        return this.preReleaseVersion.isGreater(this.installedVersion) && this.preReleaseVersion.isGreater(this.githubVersion);
       },
       buildVersionIsDirty() {
         return this.version.version?.split(".").length === 5 &&
