@@ -160,6 +160,26 @@
                 </tr>
               </thead>
               <tbody>
+                <tr v-if="platform === 'macos' && gamepadDriver !== 'none' && virtualhid">
+                  <th scope="row">{{ $t('troubleshooting.virtualhid_native_path') }}</th>
+                  <td colspan="3">{{ $t(virtualhid.native_gamepad_available
+                    ? 'troubleshooting.virtualhid_native_available'
+                    : 'troubleshooting.virtualhid_native_unavailable') }}</td>
+                  <td>
+                    <span class="status-icon"
+                          :class="virtualhid.native_gamepad_available ? 'status-icon-success' : 'status-icon-danger'"
+                          :title="$t(virtualhid.native_gamepad_available
+                            ? 'troubleshooting.virtualhid_native_available'
+                            : 'troubleshooting.virtualhid_native_unavailable')">
+                      <check-circle v-if="virtualhid.native_gamepad_available" :size="20" aria-hidden="true"></check-circle>
+                      <x-circle v-else :size="20" aria-hidden="true"></x-circle>
+                      <span class="visually-hidden">{{ $t(virtualhid.native_gamepad_available
+                        ? 'troubleshooting.virtualhid_native_available'
+                        : 'troubleshooting.virtualhid_native_unavailable') }}</span>
+                    </span>
+                  </td>
+                  <td class="driver-download-column"></td>
+                </tr>
                 <tr v-if="showVirtualhid">
                   <th scope="row">{{ $t('troubleshooting.virtualhid_driver') }}</th>
                   <td>{{ driverVersion(virtualhid) }}</td>
@@ -1095,6 +1115,7 @@
                 version_compatible: virtualhid.version_compatible || false,
                 minimum_version: virtualhid.minimum_version || '',
                 supported_versions: virtualhid.supported_versions || '',
+                native_gamepad_available: virtualhid.native_gamepad_available === true,
               };
               this.vigembus = {
                 installed: vigembus.installed || false,

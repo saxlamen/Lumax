@@ -556,7 +556,7 @@
     "virtualhid_license_invalid_fallback_desc": "The installed Virtual HID Broker does not have a valid paid license. Lumax will fall back to ViGEmBus for Xbox 360 and DualShock 4 gamepads and to SendInput for keyboard and mouse. ViGEmBus has limited features and has reached end of life.",
     "virtualhid_broker_unavailable_title": "Virtual HID Broker Is Unavailable",
     "virtualhid_macos_broker_desc": "Install and start Virtual HID Broker to use gamepads on macOS.",
-    "virtualhid_macos_license_desc": "A machine license is required before Lumax can create virtual gamepads on macOS.",
+    "virtualhid_macos_license_desc": "On macOS the broker license is optional: without it Lumax still creates gamepads through the native path, though they get no rumble or feedback.",
     "virtualhid_macos_license_title": "Activate Virtual HID Broker",
     "virtualhid_optional_desc": "Virtual HID Broker is an optional paid upgrade that adds a Raw Input keyboard and mouse, more virtual gamepad types, and modern controller features. Gamepad input is currently disabled.",
     "virtualhid_optional_title": "Optional Virtual HID Broker Upgrade",
@@ -782,6 +782,9 @@
     "virtualhid_license_state_licensed": "Licensed",
     "virtualhid_license_state_unavailable": "Unavailable",
     "virtualhid_license_state_unlicensed": "Unlicensed",
+    "virtualhid_native_path": "Native gamepad path",
+    "virtualhid_native_available": "Available - Lumax creates gamepads through a native virtual HID device that needs only the app's entitlement.",
+    "virtualhid_native_unavailable": "Unavailable - gamepads require the Virtual HID Broker and a machine license.",
     "virtualhid_macos_license_desc": "On macOS the broker license is optional: without it Lumax still creates gamepads through the native path, though they get no rumble or feedback. With it, the broker must be installed, running, and allowed under System Settings > Privacy & Security > Device Control and Data Access. Lumax sends license actions to the local broker and does not save your key."
   },
   "featured": {

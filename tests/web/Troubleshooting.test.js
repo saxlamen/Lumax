@@ -17,9 +17,10 @@ import en from '../../src_assets/common/assets/web/public/assets/locale/en.json'
  * @param {object} licenseStatus License status overrides.
  * @param {Array} permissions Platform permissions.
  * @param {object|null} i18n Optional Vue I18n plugin.
+ * @param {object} virtualhidExtra Extra fields merged into the virtual-input status mock.
  * @return {Promise<object>} Mounted troubleshooting wrapper.
  */
-async function mountTroubleshooting(platform, gamepadDriver, licenseStatus = {}, permissions = [], i18n = null) {
+async function mountTroubleshooting(platform, gamepadDriver, licenseStatus = {}, permissions = [], i18n = null, virtualhidExtra = {}) {
   vi.stubGlobal('fetch', vi.fn(async (url) => {
     if (url === '/api/config') {
       return { json: async () => ({ platform, gamepad_driver: gamepadDriver }) }
@@ -32,6 +33,7 @@ async function mountTroubleshooting(platform, gamepadDriver, licenseStatus = {},
             version: '2026.914.1218',
             version_compatible: true,
             supported_versions: '>= 2026.914.1218',
+            ...virtualhidExtra,
           },
           vigembus: { installed: false },
         }),
@@ -235,7 +237,8 @@ describe('virtual input troubleshooting', () => {
     const wrapper = await mountTroubleshooting('macos', 'all')
 
     expect(wrapper.find('.virtual-gamepad-section').exists()).toBe(true)
-    expect(wrapper.findAll('.driver-table-shell tbody tr')).toHaveLength(1)
+    // macOS shows the native gamepad path row on top of the broker row.
+    expect(wrapper.findAll('.driver-table-shell tbody tr')).toHaveLength(2)
     expect(wrapper.find('.driver-table-shell').text()).toContain('2026.914.1218')
     const status = wrapper.get('.driver-status-icon')
     expect(status.classes()).toContain('status-icon-success')
@@ -293,6 +296,24 @@ describe('virtual input troubleshooting', () => {
       'troubleshooting.permissions_status_not_determined',
     ])
     expect(wrapper.findAll('.permission-table-shell tbody button')).toHaveLength(2)
+    wrapper.unmount()
+  })
+
+  it('reports the native gamepad path as available on macOS', async () => {
+    const wrapper = await mountTroubleshooting('macos', 'virtualhid', {}, [], null, { native_gamepad_available: true })
+
+    const row = wrapper.findAll('.driver-table-shell tbody tr').find(tr => tr.text().includes('troubleshooting.virtualhid_native_path'))
+    expect(row.text()).toContain('troubleshooting.virtualhid_native_available')
+    expect(row.find('.status-icon').classes()).toContain('status-icon-success')
+    wrapper.unmount()
+  })
+
+  it('reports the native gamepad path as unavailable on macOS', async () => {
+    const wrapper = await mountTroubleshooting('macos', 'virtualhid', {}, [], null, { native_gamepad_available: false })
+
+    const row = wrapper.findAll('.driver-table-shell tbody tr').find(tr => tr.text().includes('troubleshooting.virtualhid_native_path'))
+    expect(row.text()).toContain('troubleshooting.virtualhid_native_unavailable')
+    expect(row.find('.status-icon').classes()).toContain('status-icon-danger')
     wrapper.unmount()
   })
 })
