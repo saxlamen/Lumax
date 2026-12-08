@@ -10,7 +10,7 @@ vi.mock('../../src_assets/common/assets/web/ResourceCard.vue', () => ({
 
 import Home from '../../src_assets/common/assets/web/Home.vue'
 
-async function mountHome(platform, { developmentVersion = true, licensed = true, serviceAvailable = true, gamepadDriver = 'virtualhid', permissions = [], lumaxVersion = '1.0.0', latestRelease = 'v1.0.0' } = {}) {
+async function mountHome(platform, { developmentVersion = true, licensed = true, serviceAvailable = true, gamepadDriver = 'virtualhid', permissions = [], lumaxVersion = '1.0.0', latestRelease = 'v1.0.0', nativeGamepadAvailable = false } = {}) {
   vi.stubGlobal('fetch', vi.fn(async url => {
     if (url === './api/config') {
       return { json: async () => ({ platform, controller: 'enabled', gamepad_driver: gamepadDriver, version: '2026.927.1200', lumax_version: lumaxVersion }) }
@@ -18,7 +18,7 @@ async function mountHome(platform, { developmentVersion = true, licensed = true,
     if (url === './api/virtual-input/status') {
       return {
         json: async () => ({
-          virtualhid: { installed: true, development_version: developmentVersion, version_compatible: true },
+          virtualhid: { installed: true, development_version: developmentVersion, version_compatible: true, native_gamepad_available: nativeGamepadAvailable },
           vigembus: { installed: false, version_compatible: false },
         }),
       }
@@ -111,6 +111,21 @@ describe('development broker home notice', () => {
     const wrapper = await mountHome('macos', { gamepadDriver: 'none' })
 
     expect(wrapper.find('.alert.my-4').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('suppresses the macOS broker warning when the native gamepad path works', async () => {
+    const wrapper = await mountHome('macos', { licensed: false, nativeGamepadAvailable: true })
+
+    expect(wrapper.text()).not.toContain('index.virtualhid_macos_license_title')
+    expect(wrapper.find('.alert-warning').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('keeps the macOS broker warning when the native gamepad path is unavailable', async () => {
+    const wrapper = await mountHome('macos', { licensed: false })
+
+    expect(wrapper.text()).toContain('index.virtualhid_macos_license_title')
     wrapper.unmount()
   })
 })

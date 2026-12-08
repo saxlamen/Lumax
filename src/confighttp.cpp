@@ -2221,6 +2221,9 @@ namespace confighttp {
 
     output_tree["backend_name"] = backend_name;
     output_tree["requires_installed_driver"] = requires_installed_driver;
+#ifdef __APPLE__
+    output_tree["native_gamepad_available"] = platf::native_gamepad_available();
+#endif
     if (!runtime_error_message.empty()) {
       output_tree["error"] = runtime_error_message;
     }

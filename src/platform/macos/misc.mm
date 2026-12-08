@@ -41,6 +41,7 @@
 #include <boost/asio/ip/host_name.hpp>
 
 // local includes
+#include "hid_gamepad.h"
 #include "misc.h"
 #include "src/compat/boost_process.h"
 #include "src/config.h"
@@ -372,6 +373,23 @@ namespace platf {
    */
   bool is_screen_capture_allowed() {
     return screen_capture_allowed;
+  }
+
+  namespace {
+    // Outcome of the one-shot native virtual HID probe: -1 not probed, 0 unavailable, 1 available.
+    auto native_gamepad_probe_result = std::atomic<int> {-1};
+  }
+
+  /**
+   * @brief Whether this process can create a native virtual HID gamepad.
+   *
+   * @return True when a native virtual gamepad can be created.
+   */
+  bool native_gamepad_available() {
+    if (native_gamepad_probe_result.load() == -1 && native_gamepad_probe_result.exchange(0) == -1) {
+      native_gamepad_probe_result = [HIDGamepad isAvailable] ? 1 : 0;
+    }
+    return native_gamepad_probe_result.load() == 1;
   }
 
   std::unique_ptr<deinit_t> init() {
