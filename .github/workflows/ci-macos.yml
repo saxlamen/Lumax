@@ -100,6 +100,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           submodules: recursive
+          # build_version.cmake derives the upstream rebase base with `git describe`, which
+          # needs the upstream tags. The default shallow checkout only fetches the checked
+          # out commit, so a tagged release build would not see them.
+          fetch-depth: 0
 
       - name: Install dependencies
         timeout-minutes: 5
@@ -181,6 +185,10 @@ jobs:
           SHOULD_SIGN: ${{ inputs.publish_release }}
         run: |
           # build DMG and sign everything (see cmake/packaging/macos.cmake)
+          # The DragNDrop staging directory survives between runs on a local machine,
+          # so start from an empty artifacts directory. Keep in sync with
+          # run_step_dmg in scripts/macos_build.sh.
+          rm -rf build/cpack_artifacts
           # cpack can rarely fail with "hdiutil: create failed - Resource busy"
           # so let's allow 1 retry
           if ! cpack -G DragNDrop --config build/CPackConfig.cmake; then
@@ -192,6 +200,65 @@ jobs:
           fi
 
           mkdir -p artifacts
+          cp "build/cpack_artifacts/Lumax.dmg" "artifacts/Lumax-${MATRIX_NAME}.dmg"
+
+      - name: Notarize and staple the bundled apps
+        # A quarantined disk image gets App Translocation applied to the installer when the
+        # user double-clicks it, and a translocated installer cannot find the payload next
+        # to itself, so it aborts with "Cannot find Lumax.app". Stapled notarization tickets
+        # on each app let Gatekeeper verify offline and keep translocation away. The apps
+        # only exist signed inside the DragNDrop staging directory, so this runs after
+        # packaging and before the DMG is rebuilt around them.
+        if: inputs.publish_release
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_NOTARYTOOL_PASSWORD: ${{ secrets.APPLE_NOTARYTOOL_PASSWORD }}
+        run: |
+          set -eu
+          STAGING="build/cpack_artifacts/_CPack_Packages/Darwin/DragNDrop/Lumax"
+          for app in "Install Lumax.app" ".Lumax/Lumax.app"; do
+            echo "Submitting ${app} for notarization..."
+            submission_id=$(xcrun notarytool submit "${STAGING}/${app}" \
+              --apple-id "${APPLE_ID}" \
+              --team-id "${APPLE_TEAM_ID}" \
+              --password "${APPLE_NOTARYTOOL_PASSWORD}" \
+              --output-format json \
+              | jq -r '.id')
+            while true; do
+              status=$(xcrun notarytool info "${submission_id}" \
+                --apple-id "${APPLE_ID}" \
+                --team-id "${APPLE_TEAM_ID}" \
+                --password "${APPLE_NOTARYTOOL_PASSWORD}" \
+                --output-format json \
+                | jq -r '.status')
+              echo "Current status: ${status}"
+              if [[ "${status}" == "Accepted" ]]; then
+                break
+              elif [[ "${status}" == "Invalid" || "${status}" == "Rejected" ]]; then
+                xcrun notarytool log "${submission_id}" \
+                  --apple-id "${APPLE_ID}" \
+                  --team-id "${APPLE_TEAM_ID}" \
+                  --password "${APPLE_NOTARYTOOL_PASSWORD}"
+                exit 1
+              fi
+              echo "Status is '${status}', waiting 30 seconds before retrying..."
+              sleep 30
+            done
+            xcrun stapler staple -v "${STAGING}/${app}"
+          done
+
+      - name: Rebuild the DMG around the stapled apps
+        # cpack wrote its own DMG from the same staging directory while the apps inside
+        # still had no tickets. Now that they do, rebuild the image from the staging
+        # directory so the DMG that gets submitted carries the stapled apps.
+        if: inputs.publish_release
+        run: |
+          set -eu
+          STAGING="build/cpack_artifacts/_CPack_Packages/Darwin/DragNDrop/Lumax"
+          rm -rf "${STAGING}/.fseventsd"
+          rm -f build/cpack_artifacts/Lumax.dmg "artifacts/Lumax-${MATRIX_NAME}.dmg"
+          hdiutil create -srcfolder "${STAGING}" -volname Lumax -fs HFS+ -format UDZO build/cpack_artifacts/Lumax.dmg
           cp "build/cpack_artifacts/Lumax.dmg" "artifacts/Lumax-${MATRIX_NAME}.dmg"
 
       - name: Submit for notarization

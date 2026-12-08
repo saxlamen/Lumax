@@ -16,36 +16,66 @@ if(DEFINED ENV{TAG})
     set(GITHUB_TAG $ENV{TAG})
 endif()
 
+# The Lumax release version names the bundles (Info.plist, cpack). It is read here so both
+# build paths below can use it; the generated lumax_version.h at the bottom of this file uses
+# the same value.
+set(LUMAX_VERSION_FILE "${CMAKE_SOURCE_DIR}/LUMAX_VERSION")
+if(EXISTS "${LUMAX_VERSION_FILE}")
+    file(STRINGS "${LUMAX_VERSION_FILE}" LUMAX_VERSION_STR LIMIT_COUNT 1)
+    string(STRIP "${LUMAX_VERSION_STR}" LUMAX_VERSION_STR)
+else()
+    set(LUMAX_VERSION_STR "1.0.0")
+endif()
+
+find_package(Git)
+
+# Gather latest upstream release tag reachable from HEAD (the rebased base version).
+#
+# Lumax tags its own releases on top of the rebased history, so a Lumax tag is always
+# newer than any upstream tag and would win a bare `--match "v*"`. That collapsed this
+# variable onto the Lumax version and lost the rebase base it exists to record. Upstream
+# versions open with a four digit year while Lumax releases use one or two digit majors,
+# so excluding those majors leaves the upstream tags as the only candidates.
+set(GIT_REBASE_TAG "")
+if(GIT_EXECUTABLE)
+    execute_process(
+            COMMAND ${GIT_EXECUTABLE} describe --tags --abbrev=0 --match "v*"
+                    --exclude "v[0-9].[0-9]*" --exclude "v[0-9][0-9].[0-9]*"
+            WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+            OUTPUT_VARIABLE GIT_REBASE_TAG
+            RESULT_VARIABLE GIT_REBASE_TAG_ERROR_CODE
+            OUTPUT_STRIP_TRAILING_WHITESPACE
+    )
+    if(GIT_REBASE_TAG_ERROR_CODE)
+        set(GIT_REBASE_TAG "")
+    else()
+        string(REGEX REPLACE "^v" "" GIT_REBASE_TAG "${GIT_REBASE_TAG}")
+    endif()
+endif()
+
 # Check if env vars are defined before attempting to access them, variables will be defined even if blank
 if((DEFINED ENV{BRANCH}) AND (NOT "$ENV{BUILD_VERSION}" STREQUAL ""))  # cmake-lint: disable=W0106
-    # If BRANCH is defined and BUILD_VERSION is not empty, then we are building from CI
-    # If BRANCH is master we are building a push/release build
+    # If BRANCH is defined and BUILD_VERSION is not empty, then we are building from CI.
+    # BUILD_VERSION is the Lumax tag this release is cut from; it names the bundles, but
+    # PROJECT_VERSION is the upstream rebase base the UI reports, so a tagged release must
+    # not collapse the two onto the Lumax tag - doing so made "Rebased from Sunshine" print
+    # the Lumax version. Fall back to the tag only when git cannot see an upstream tag,
+    # which happens on a shallow checkout.
     MESSAGE("Got from CI '$ENV{BRANCH}' branch and version '$ENV{BUILD_VERSION}'")
-    set(PROJECT_VERSION $ENV{BUILD_VERSION})
-    string(REGEX REPLACE "^v" "" PROJECT_VERSION ${PROJECT_VERSION})  # remove the v prefix if it exists
-    set(CMAKE_PROJECT_VERSION ${PROJECT_VERSION})  # cpack will use this to set the binary versions
+    set(CMAKE_PROJECT_VERSION $ENV{BUILD_VERSION})
+    string(REGEX REPLACE "^v" "" CMAKE_PROJECT_VERSION ${CMAKE_PROJECT_VERSION})  # remove the v prefix if it exists
+    set(PROJECT_VERSION "${GIT_REBASE_TAG}")
+    if(PROJECT_VERSION STREQUAL "")
+        set(PROJECT_VERSION "${CMAKE_PROJECT_VERSION}")
+    endif()
+    set(SUNSHINE_REBASE_VERSION "${GIT_REBASE_TAG}" CACHE INTERNAL "Rebased upstream Sunshine version" FORCE)
+    MESSAGE("Rebased Sunshine Tag Version: ${PROJECT_VERSION}")
 else()
     # Generate Sunshine Version based of the git tag
     # https://github.com/nocnokneo/cmake-git-versioning-example/blob/master/LICENSE
-    find_package(Git)
     if(GIT_EXECUTABLE)
         MESSAGE("${CMAKE_SOURCE_DIR}")
         get_filename_component(SRC_DIR "${CMAKE_SOURCE_DIR}" DIRECTORY)
-        # Gather latest upstream release tag reachable from HEAD (the rebased base version).
-        #
-        # Lumax tags its own releases on top of the rebased history, so a Lumax tag is always
-        # newer than any upstream tag and would win a bare `--match "v*"`. That collapsed this
-        # variable onto the Lumax version and lost the rebase base it exists to record. Upstream
-        # versions open with a four digit year while Lumax releases use one or two digit majors,
-        # so excluding those majors leaves the upstream tags as the only candidates.
-        execute_process(
-                COMMAND ${GIT_EXECUTABLE} describe --tags --abbrev=0 --match "v*"
-                        --exclude "v[0-9].[0-9]*" --exclude "v[0-9][0-9].[0-9]*"
-                WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
-                OUTPUT_VARIABLE GIT_DESCRIBE_TAG
-                RESULT_VARIABLE GIT_TAG_ERROR_CODE
-                OUTPUT_STRIP_TRAILING_WHITESPACE
-        )
         #Get current Branch
         execute_process(
                 COMMAND ${GIT_EXECUTABLE} rev-parse --abbrev-ref HEAD
@@ -69,16 +99,17 @@ else()
                 RESULT_VARIABLE GIT_IS_DIRTY
                 OUTPUT_STRIP_TRAILING_WHITESPACE
         )
-        if(NOT GIT_TAG_ERROR_CODE AND NOT GIT_DESCRIBE_TAG STREQUAL "")
-            string(REGEX REPLACE "^v" "" PROJECT_VERSION "${GIT_DESCRIBE_TAG}")
-            set(CMAKE_PROJECT_VERSION "${PROJECT_VERSION}")
-            set(SUNSHINE_REBASE_VERSION "${PROJECT_VERSION}" CACHE INTERNAL "Rebased upstream Sunshine version" FORCE)
+        if(NOT GIT_REBASE_TAG_ERROR_CODE AND NOT GIT_REBASE_TAG STREQUAL "")
+            string(REGEX REPLACE "^v" "" PROJECT_VERSION "${GIT_REBASE_TAG}")
+            set(SUNSHINE_REBASE_VERSION "${GIT_REBASE_TAG}" CACHE INTERNAL "Rebased upstream Sunshine version" FORCE)
             MESSAGE("Rebased Sunshine Tag Version: ${PROJECT_VERSION}")
         endif()
+        # The bundles are named after the Lumax release, not after the upstream base.
+        set(CMAKE_PROJECT_VERSION "${LUMAX_VERSION_STR}")
         if(NOT GIT_DESCRIBE_ERROR_CODE)
             MESSAGE("Sunshine Branch: ${GIT_DESCRIBE_BRANCH}")
             set(GITHUB_COMMIT "${GIT_DESCRIBE_VERSION}")
-            if(GIT_TAG_ERROR_CODE OR GIT_DESCRIBE_TAG STREQUAL "")
+            if(GIT_REBASE_TAG_ERROR_CODE OR GIT_REBASE_TAG STREQUAL "")
                 if(NOT GIT_DESCRIBE_BRANCH STREQUAL "master")
                     set(PROJECT_VERSION ${PROJECT_VERSION}-${GIT_DESCRIBE_VERSION})
                     MESSAGE("Sunshine Version: ${GIT_DESCRIBE_VERSION}")
@@ -176,15 +207,8 @@ list(APPEND SUNSHINE_DEFINITIONS PROJECT_VERSION_MINOR="${PROJECT_VERSION_MINOR}
 list(APPEND SUNSHINE_DEFINITIONS PROJECT_VERSION_PATCH="${PROJECT_VERSION_PATCH}")
 list(APPEND SUNSHINE_DEFINITIONS PROJECT_VERSION_COMMIT="${GITHUB_COMMIT}")
 
-# Generate lumax_version.h from LUMAX_VERSION file so bumping Lumax version
-# only recompiles files that include lumax_version.h.
-set(LUMAX_VERSION_FILE "${CMAKE_SOURCE_DIR}/LUMAX_VERSION")
-if(EXISTS "${LUMAX_VERSION_FILE}")
-    file(STRINGS "${LUMAX_VERSION_FILE}" LUMAX_VERSION_STR LIMIT_COUNT 1)
-    string(STRIP "${LUMAX_VERSION_STR}" LUMAX_VERSION_STR)
-else()
-    set(LUMAX_VERSION_STR "1.0.0")
-endif()
+# Generate lumax_version.h so bumping Lumax version only recompiles files that include
+# lumax_version.h. LUMAX_VERSION_STR was read at the top of this file.
 file(WRITE "${CMAKE_BINARY_DIR}/lumax_version.h.tmp"
 "/**\n * @file lumax_version.h\n * @brief Generated Lumax version header.\n */\n#pragma once\n#define LUMAX_VERSION \"${LUMAX_VERSION_STR}\"\n")
 execute_process(
