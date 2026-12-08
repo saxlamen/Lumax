@@ -1,14 +1,15 @@
 #!/bin/bash
-# 慣性簡易檢測：20 秒、一個動作、收完自動印結論。
+# Quick inertia check: 20 seconds, one motion, prints a verdict when it is done.
 #
-#   ./lumax-inertia.command          # 20 秒（約 6 次甩動）
-#   ./lumax-inertia.command 30       # 30 秒
+#   ./lumax-inertia.command          # 20 seconds (about 6 flings)
+#   ./lumax-inertia.command 30       # 30 seconds
 #
-# 只需要做一件事：每 3 秒「快速滑一下然後放開」，讓它自己滑到停。
-# 不需要慢速滑、不需要水平滑、不需要三份對照。
+# Only one thing to do: every 3 seconds, flick quickly and then release, and let it coast to a
+# stop on its own. No slow scrolling, no horizontal scrolling, no three-way comparison.
 #
-# 記錄的是「系統實際收到的事件」，結尾會把卡頓自動歸因給 client 或 Lumax。
-# 檔案在 repo 的 tools/scroll-prof/，桌面通常放一個同名的 symlink 讓你雙擊。
+# What gets recorded is the events the system actually received; at the end any stutter is
+# attributed to the client or to Lumax. The file lives in tools/scroll-prof/ in the repo, and
+# there is usually a symlink of the same name on the Desktop so you can double-click it.
 set -uo pipefail
 
 DUR="${1:-20}"

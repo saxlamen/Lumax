@@ -1,25 +1,26 @@
 #!/bin/bash
-# Lumax 滾動事件記錄器（trackpad smoothness profiler）
+# Lumax scroll event recorder (trackpad smoothness profiler)
 #
-# 在「被遙控的那一端」（Mac 主機）記錄實際送進系統的 scroll 事件：時間戳、事件間隔、
-# 像素位移、次像素位移、scroll phase / momentum phase、以及「是誰 inject 的」（pid）。
-# 之後用 lumax-scroll-compare.py 把三份記錄放在一起比較：
+# Records the scroll events that actually reach the system on the controlled end (the Mac
+# host): timestamp, inter-event gap, pixel displacement, sub-pixel displacement, scroll phase
+# and momentum phase, and which process injected them (pid).
+# Then compare the three recordings side by side with lumax-scroll-compare.py:
 #
-#   native   = 在這台 Mac 上直接用 touchpad 滑（原生基準）
-#   lumax    = 從 Moonlight client 滑進來（Lumax 用 CGEventPost 注入）
-#   rustdesk = 從 RustDesk client 滑進來
+#   native   = scroll on this Mac with the touchpad directly (native baseline)
+#   lumax    = scroll in from a Moonlight client (Lumax injects via CGEventPost)
+#   rustdesk = scroll in from a RustDesk client
 #
-# 用法：
-#   雙擊 lumax-scroll-profile.command → 會問你要記錄哪一種
-#   ./lumax-scroll-profile.command native            # 60 秒，含節奏引導
-#   ./lumax-scroll-profile.command lumax 45          # 45 秒
-#   ./lumax-scroll-profile.command lumax 45 --free   # 45 秒，不要節奏引導
-#   ./lumax-scroll-profile.command selftest          # 自己注入一段已知節奏，驗證腳本可用
-#   ./lumax-scroll-profile.command post [n]          # 只注入 n 個事件（給 selftest 用）
-#   Ctrl-C 或按 Enter → 提前結束
+# Usage:
+#   double-click lumax-scroll-profile.command  -> asks which kind to record
+#   ./lumax-scroll-profile.command native            # 60s, with a rhythm prompt
+#   ./lumax-scroll-profile.command lumax 45          # 45s
+#   ./lumax-scroll-profile.command lumax 45 --free   # 45s, no rhythm prompt
+#   ./lumax-scroll-profile.command selftest          # inject a known rhythm to check the script
+#   ./lumax-scroll-profile.command post [n]          # inject only n events (for selftest)
+#   Ctrl-C or Enter -> stop early
 #
-# 需要「輸入監控」/「輔助使用」權限，而且一定要在 GUI session 裡跑（雙擊 .command 即可；
-# 從 SSH 跑會抓到 0 個事件，腳本會明確告訴你）。
+# Needs Input Monitoring / Accessibility, and must run in a GUI session (double-clicking the
+# .command is enough; running over SSH captures 0 events, and the script says so clearly).
 set -uo pipefail
 
 CACHE="$HOME/Library/Caches/lumax-scroll"
@@ -28,9 +29,10 @@ SRC="$CACHE/scrollprof.swift"
 STAMP="$CACHE/scrollprof.swift.built"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 
-# 記錄一律落在桌面，分析器就在旁邊（repo: tools/scroll-prof）。
+# Recordings land in var/scroll-data in the repo, next to the analyser (tools/scroll-prof).
 OUTDIR="${LUMAX_SCROLL_DATA:-$SCRIPT_DIR/../../var/scroll-data}"
-# Swift 側從環境變數讀寫位置（鎖定腳本自身目錄，與 repo 名稱無關）
+# The Swift side takes the location from this environment variable, pinned to the script's own
+# directory so it does not depend on the name of the repo checkout.
 export LUMAX_SCROLL_DATA="$OUTDIR"
 ANALYZER="$SCRIPT_DIR/lumax-scroll-compare.py"
 
@@ -462,7 +464,7 @@ if [ ! -x "$BIN" ] || ! cmp -s "$SRC" "$STAMP"; then
   cp "$SRC" "$STAMP"
 fi
 
-# 從 SSH 跑的話幾乎一定收不到事件，先講清楚。
+# Running over SSH almost certainly captures no events, so say so up front.
 if [ $# -eq 0 ]; then
   printf "要記錄哪一種？native / lumax / rustdesk / selftest [native]: "
   read -r ASK || ASK=""
@@ -483,7 +485,7 @@ fi
 "$BIN" "$@"
 STATUS=$?
 
-# 記錄完順帶跑一次分析（如果分析器在的话）
+# Run the analysis once recording finishes, if the analyser is present.
 if [ "$STATUS" = 0 ] && [ -f "$ANALYZER" ] && [ "${1:-}" != "post" ]; then
   LATEST="$(ls -t "$OUTDIR"/*.csv 2>/dev/null | head -1)"
   if [ -n "${LATEST:-}" ]; then

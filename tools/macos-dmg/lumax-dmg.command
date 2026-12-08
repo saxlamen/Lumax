@@ -1,22 +1,25 @@
 #!/bin/bash
-# 產正式版 DMG（簽名 + 公證），並在最後自己驗一遍。
+# Build a release DMG (signed + notarized), then verify it ourselves at the end.
 #
-#   雙擊                              選擇 profile 後用現成建置打包 DMG（若簽名身分變動會自動重跑 cmake + build）
-#   ./lumax-dmg.command --full        重跑 cmake + build + dmg（改過程式碼之後）
-#   ./lumax-dmg.command --unsigned    不簽名不公證（先驗證管線能不能跑通）
-#   ./lumax-dmg.command --release     使用 Developer ID profile + 公證
-#   ./lumax-dmg.command --dev         使用 Apple Development profile（本機測試 Virtual HID）
-#   ./lumax-dmg.command --profile=X   指定 profile（release / dev / profiles 內檔名 / 檔案路徑）
+#   double-click                     pick a profile, then package a DMG from the existing
+#                                    build (re-runs cmake + build if the signing identity changed)
+#   ./lumax-dmg.command --full       re-run cmake + build + dmg (after changing code)
+#   ./lumax-dmg.command --unsigned   no signing, no notarization (check the pipeline runs first)
+#   ./lumax-dmg.command --release    use the Developer ID profile + notarization
+#   ./lumax-dmg.command --dev        use the Apple Development profile (test Virtual HID locally)
+#   ./lumax-dmg.command --profile=X  pick a profile (release / dev / a name under profiles / a path)
 #
-# 為什麼要從桌面雙擊、不能在 SSH 裡跑：
-# CPack 的最後一步會用 osascript 驅動 Finder 排 DMG 的視窗樣式
-# （src_assets/macos/build/dmg-finder-layout.applescript）。背景 session 裡沒有可互動的
-# Finder，AppleScript 就永遠等不到回應——實測過：temp.dmg 已經寫好 117MB，osascript
-# 挂在那裡五分鐘不動。判據是 `launchctl managername`，Aqua 才是桌面 session。
+# Why this has to be double-clicked from the desktop instead of run over SSH: the last CPack
+# step drives Finder through osascript to lay out the DMG window
+# (src_assets/macos/build/dmg-finder-layout.applescript). A background session has no
+# interactive Finder, so the AppleScript waits forever. Measured: temp.dmg was already
+# written at 117MB while osascript sat stuck for five minutes. The test is `launchctl
+# managername`; only Aqua is a desktop session.
 #
-# 為什麼 --step=dmg 就夠：簽名不是編譯期做的，而是在 install/CPack 的腳本裡，由環境變數
-# SHOULD_SIGN 開關（macos_build.sh 的 dmg 步驟會設它）。只要 CMakeCache.txt 裡的
-# APPLE_CODESIGN_IDENTITY 與這次相同，同一份 build 目錄就能直接重打包 DMG。
+# Why --step=dmg is enough: signing is not a compile-time step, it happens in the
+# install/CPack scripts behind the SHOULD_SIGN environment variable (macos_build.sh sets it
+# for the dmg step). As long as APPLE_CODESIGN_IDENTITY in CMakeCache.txt matches this run,
+# the same build directory can be repackaged straight into a DMG.
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
@@ -48,7 +51,7 @@ echo "────────────────────────�
 echo "  Lumax 正式版 DMG"
 echo "──────────────────────────────────────────────"
 
-# 1) session 必須是 Aqua，否則會卡在 Finder 排版
+# 1) The session must be Aqua, or the Finder layout step hangs
 SESSION="$(launchctl managername 2>/dev/null || echo '?')"
 if [ "$SESSION" != "Aqua" ]; then
   echo "❌ 目前的 launchd session 是「${SESSION}」，不是 Aqua。"
@@ -57,7 +60,7 @@ if [ "$SESSION" != "Aqua" ]; then
 fi
 echo "✅ session：$SESSION"
 
-# 1.5) 選擇 provisioning profile（src_assets/macos/profiles/）
+# 1.5) Pick a provisioning profile (src_assets/macos/profiles/)
 _profile_kind() {
   if [ -x "$PROFILE_KIND_SH" ]; then
     "$PROFILE_KIND_SH" "$1" 2>/dev/null || echo "unknown"
@@ -87,7 +90,7 @@ if [ -n "$SIGN" ]; then
     done
   fi
 
-  # 預設優先選 distribution profile，其次第一個找到的，最後退回舊路徑
+  # Prefer a distribution profile, then the first one found, then the legacy path
   DEFAULT_PROFILE="$(_find_profile_by_kind distribution || true)"
   if [ -z "$DEFAULT_PROFILE" ] && [ "${#AVAILABLE_PROFILES[@]}" -gt 0 ]; then
     DEFAULT_PROFILE="${AVAILABLE_PROFILES[0]}"
@@ -153,10 +156,11 @@ if [ -n "$SIGN" ]; then
   fi
 fi
 
-# 2) 簽名憑證：依選用的 profile 內嵌憑證類型自動選用 Apple Development 或 Developer ID
+# 2) Signing identity: choose Apple Development or Developer ID from the type embedded in the profile
 PROFILE_KIND="$(_profile_kind "${PROFILE_FILE:-}")"
 if [ -n "$SIGN" ]; then
-  # 要的是引號裡的憑證名稱。find-identity 的第 2 欄是 SHA-1，拿去 --sign 只會得到一個看不見的身分。
+  # What we need is the name inside the quotes. find-identity's second field is the SHA-1, and
+  # passing that to --sign selects an identity you cannot see.
   if [ -z "$IDENTITY" ] && [ "$PROFILE_KIND" = "development" ]; then
     IDENTITY="$(security find-identity -p codesigning -v 2>/dev/null \
       | sed -n 's/.*"\(Apple Development:[^"]*\)".*/\1/p' | head -1)"
@@ -181,7 +185,7 @@ if [ -n "$SIGN" ]; then
   fi
   TEAM="${IDENTITY##*(}"; TEAM="${TEAM%%)}"
   echo "✅ 簽名身分：${IDENTITY}（profile 類型：${PROFILE_KIND}）"
-  # 只有 Developer ID Application 才能送 Apple 公證；Apple Development 跳過公證。
+  # Only Developer ID Application can be notarized; Apple Development skips notarization.
   if [[ "$IDENTITY" != Developer\ ID\ Application:* ]]; then
     NOTARIZE=""
     echo "ℹ️  Apple Development 憑證不送 Apple 公證，僅做本機簽名。"
@@ -196,14 +200,14 @@ if [ -n "$SIGN" ]; then
   export APPLE_CODESIGN_IDENTITY="$IDENTITY"
 fi
 
-# 尚未 configure 過時，直接改跑 all
+# Nothing configured yet, so run all instead
 if [ "$STEP" = "dmg" ] && [ ! -f "$BUILD_DIR/CPackConfig.cmake" ]; then
   STEP="all"
   echo "ℹ️  尚未建置過 → 改跑 cmake + build + dmg"
 fi
 
-# 簽名身分是在 cmake configure 時期就被展開進 cmake_install.cmake 的，
-# 只有當 CMakeCache.txt 裡的 APPLE_CODESIGN_IDENTITY 跟這次不同才需要重跑 all。
+# The signing identity is expanded into cmake_install.cmake at configure time, so all only has
+# to be re-run when APPLE_CODESIGN_IDENTITY in CMakeCache.txt differs from this run.
 if [ -n "$SIGN" ] && [ "$STEP" = "dmg" ]; then
   CACHED_IDENTITY=""
   if [ -f "$BUILD_DIR/CMakeCache.txt" ]; then
@@ -240,7 +244,7 @@ if [ $STATUS -ne 0 ]; then
   exit $STATUS
 fi
 
-# 3) 自己驗一遍：簽名、Gatekeeper、公證是否 staple 成功
+# 3) Verify it ourselves: signing, Gatekeeper, and whether notarization was stapled
 if [ ! -f "$DMG" ]; then
   echo "❌ 找不到 $DMG"
   exit 1

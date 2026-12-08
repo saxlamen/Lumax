@@ -182,7 +182,7 @@ def window_metrics(outputs, packets, frame_ms=16.7, activity_gap=400.0):
     disp = [0.0] * windows
     for o in outputs:
         disp[min(int((o["t"] - outputs[0]["t"]) / frame_ms), windows - 1)] += o["dy"]
-    # 只看有活動的窗口區段
+    # Only look at the window segments that have activity
     active_lo = min(int((p["t"] - outputs[0]["t"]) / frame_ms) for p in packets)
     active_hi = max(int((p["t"] - outputs[0]["t"]) / frame_ms) for p in packets)
     seg = disp[max(0, active_lo):max(0, active_hi) + 1]
@@ -278,7 +278,8 @@ def main():
         matched = sum(1 for o in outputs if any(abs(o["t"] - p["t"]) < 4 and abs(abs(o["dy"]) - abs(p["dy"])) < 3 for p in inputs))
         print(f"\n  output 可对应到 packet 的：{matched}/{len(outputs)} → Lumax 自己加的事件 {len(outputs) - matched} 个")
 
-    # 放手窗口：最後一個 packet 到第一個慣性事件之間畫面是完全凍結的，使用者報的「卡一下」就是它。
+    # Release window: between the last packet and the first inertia event the frame is completely
+    # frozen, and that is the "little hitch" users report.
     print("\n── 放手凍結窗口（最後一個 packet → 第一個慣性事件）")
     tails = []
     for s in gesture_slices(inputs):
@@ -313,8 +314,9 @@ def main():
     else:
         print("  （找不到放手點）")
 
-    # 放手邊界：packet 尾巴速度對上慣性起始速度。倍率小於 1 就是放手瞬間被剎車，
-    # 使用者報的「有时候抖动」多半就是這裡，而不是滑行本身。
+    # Release boundary: tail speed of the packets against the starting speed of the inertia
+    # run. A ratio below 1 means it was braked at the moment of release, which is most of
+    # what users report as "jitter now and then", rather than anything in the glide itself.
     coast = [o for o in outputs if not any(abs(o["t"] - p["t"]) < 4 for p in inputs)]
     if coast:
         print("\n── 放手邊界銜接（packet 尾巴速度 vs 慣性起始速度）")
