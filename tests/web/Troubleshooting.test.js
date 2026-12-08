@@ -316,4 +316,32 @@ describe('virtual input troubleshooting', () => {
     expect(row.find('.status-icon').classes()).toContain('status-icon-danger')
     wrapper.unmount()
   })
+
+  it('collapses the optional broker details on macOS when the native path works', async () => {
+    const wrapper = await mountTroubleshooting('macos', 'virtualhid', {}, [], null, { native_gamepad_available: true })
+    // jsdom's getComputedStyle ignores the inline style v-show sets, so assert on the
+    // style attribute itself instead of isVisible().
+    const hidden = details => (details.attributes('style') || '').includes('display: none')
+    expect(wrapper.findAll('.virtualhid-details').every(hidden)).toBe(true)
+    expect(wrapper.find('.alert-warning').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('warns on macOS only when neither gamepad path is available', async () => {
+    const wrapper = await mountTroubleshooting('macos', 'virtualhid', { licensed: false }, [], null, { installed: false })
+
+    expect(wrapper.text()).toContain('troubleshooting.virtualhid_unavailable_warning')
+    const shown = details => !(details.attributes('style') || '').includes('display: none')
+    expect(wrapper.findAll('.virtualhid-details').every(shown)).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('expands the optional broker details on demand', async () => {
+    const wrapper = await mountTroubleshooting('macos', 'virtualhid', {}, [], null, { native_gamepad_available: true })
+
+    await wrapper.get('.btn-outline-secondary.mb-2').trigger('click')
+    const shown = details => !(details.attributes('style') || '').includes('display: none')
+    expect(wrapper.findAll('.virtualhid-details').every(shown)).toBe(true)
+    wrapper.unmount()
+  })
 })

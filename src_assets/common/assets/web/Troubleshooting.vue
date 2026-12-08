@@ -145,6 +145,23 @@
             </button>
           </div>
 
+          <div v-if="platform === 'macos' && gamepadDriver !== 'none' && !virtualhid?.native_gamepad_available &&
+                     !(virtualhid?.installed && virtualhidLicense?.licensed)"
+               class="alert alert-warning my-3" role="alert">
+            {{ $t('troubleshooting.virtualhid_unavailable_warning') }}
+          </div>
+
+          <button v-if="platform === 'macos' && gamepadDriver !== 'none'"
+                  class="btn btn-outline-secondary mb-2"
+                  type="button"
+                  :aria-expanded="virtualhidDetailsVisible"
+                  @click="virtualhidDetailsExpanded = !virtualhidDetailsVisible">
+            <chevron-up v-if="virtualhidDetailsVisible" :size="18" class="icon"></chevron-up>
+            <chevron-down v-else :size="18" class="icon"></chevron-down>
+            {{ $t('troubleshooting.virtualhid_optional_toggle') }}
+          </button>
+
+          <div class="virtualhid-details" v-show="virtualhidDetailsVisible">
           <div class="table-responsive driver-table-shell">
             <table class="table align-middle mb-0">
               <thead>
@@ -252,8 +269,10 @@
               </tbody>
             </table>
           </div>
+          </div>
         </section>
 
+        <div class="virtualhid-details" v-show="virtualhidDetailsVisible">
         <section class="virtualhid-license-section" aria-labelledby="virtualhid-license" v-if="showVirtualhid">
           <div class="virtualhid-license-heading">
             <div>
@@ -363,6 +382,7 @@
             </div>
           </div>
         </section>
+        </div>
       </div>
     </div>
     <!-- Force Close App -->
@@ -597,6 +617,7 @@
       data() {
         return {
           clients: [],
+          virtualhidDetailsExpanded: null,
           closeAppPressed: false,
           closeAppStatus: null,
           ddResetPressed: false,
@@ -671,6 +692,20 @@
 
         showVirtualhid() {
           return this.gamepadDriver !== 'none' && (this.platform === 'macos' || this.gamepadDriver !== 'vigembus');
+        },
+        /**
+         * @brief Whether the optional broker and license details are visible.
+         *
+         * Collapsed by default on macOS when the native gamepad path works, so the
+         * optional broker only surfaces when it is relevant or the user asks for it.
+         *
+         * @return {boolean} True when the details should be shown.
+         */
+        virtualhidDetailsVisible() {
+          if (this.virtualhidDetailsExpanded !== null) {
+            return this.virtualhidDetailsExpanded;
+          }
+          return !(this.platform === 'macos' && this.virtualhid?.native_gamepad_available);
         },
 
         showVigembus() {
