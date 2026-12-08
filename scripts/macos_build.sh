@@ -165,11 +165,17 @@ function run_step_dmg() {
     # does not apply App Translocation to Install Lumax.app on another Mac.
     for app in "Install Lumax.app" ".Lumax/Lumax.app"; do
       echo "Notarizing ${app}..."
-      time xcrun notarytool submit "${staging}/${app}" \
+      # notarytool only accepts .zip/.pkg/.dmg, so ship the bundle as a zip and
+      # staple the resulting ticket back onto the bundle itself. The zip lives
+      # outside the staging directory so the rebuilt DMG never contains it.
+      zip_path="$(mktemp -d)/$(basename "${app}").zip"
+      ditto -c -k --sequesterRsrc --keepParent "${staging}/${app}" "${zip_path}"
+      time xcrun notarytool submit "${zip_path}" \
         --keychain-profile "notarytool-password" \
         --wait \
         --timeout 15m
       xcrun stapler staple -v "${staging}/${app}"
+      rm -f "${zip_path}"
     done
 
     rm -rf "${rw_dmg}" "${mount_dir}"
