@@ -30,7 +30,7 @@ body:
     attributes:
       label: Lumax version
       description: Shown in the menu bar and on the web UI troubleshooting page.
-      placeholder: 1.1.6
+      placeholder: 1.0.0
     validations:
       required: true
 
