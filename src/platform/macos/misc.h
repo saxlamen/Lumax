@@ -88,6 +88,19 @@ namespace platf {
   bool is_screen_capture_allowed();
 
   /**
+   * @brief Whether this process can create a native virtual HID gamepad.
+   *
+   * Creating one needs the com.apple.developer.hid.virtual.device entitlement; when the
+   * entitlement is missing or the system refuses the device, the native fallback path is
+   * unavailable and a licensed Virtual HID Broker becomes the only route to a gamepad.
+   * The probe creates a throwaway IOHIDUserDevice, so it runs once per process and is
+   * cached afterwards.
+   *
+   * @return True when a native virtual gamepad can be created.
+   */
+  bool native_gamepad_available();
+
+  /**
    * @brief Whether this system can register the application as a login item.
    *
    * @return True on systems with the login-item registration API, false on older macOS.

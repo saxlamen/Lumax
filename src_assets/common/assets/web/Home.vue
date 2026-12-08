@@ -347,6 +347,12 @@
        * @returns {object|null} Warning or development-build notice, when applicable.
        */
       buildMacosVirtualInputNotice() {
+        // The macOS gamepad falls back to a native IOHIDUserDevice that needs only the
+        // entitlement, so a missing broker or license is not a failure; warn only when
+        // the native path itself is unavailable.
+        if (this.virtualhid?.native_gamepad_available) {
+          return null;
+        }
         if (this.virtualhidLicense && !this.virtualhidLicense.licensed) {
           return this.virtualhidLicense.service_available
             ? this.buildVirtualInputNotice(true, 'index.virtualhid_macos_license_title', [{ key: 'index.virtualhid_macos_license_desc' }])
