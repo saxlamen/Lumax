@@ -351,14 +351,15 @@ namespace platf {
 
   void request_startup_permissions(bool notifications_enabled) {
     for (const auto &permission : get_permission_statuses()) {
+      if (permission.id == "screen_recording" || permission.id == "input") {
+        // Screen Recording and Accessibility are already requested and guided before
+        // tray initialization in platf::macos::ask_missing_permissions() /
+        // guide_missing_permissions_on_first_run(); calling CGRequestScreenCaptureAccess()
+        // after NSStatusItem creation tears down the menu bar icon.
+        continue;
+      }
       if (should_request_startup_permission(permission, notifications_enabled)) {
-        if (permission.id == "screen_recording") {
-          request_screen_recording(true);
-        } else if (permission.id == "input") {
-          request_input_post_event(true);
-        } else {
-          request_permission(permission.id);
-        }
+        request_permission(permission.id);
       }
     }
   }
