@@ -1004,6 +1004,22 @@ namespace confighttp {
   }
 
   /**
+   * @brief Get the Lumax SVG logo image.
+   * @param response The HTTP response object.
+   * @param request The HTTP request object.
+   */
+  void getLumaxLogoSvg(const resp_https_t &response, const req_https_t &request) {
+    print_req(request);
+
+    std::ifstream in(WEB_DIR "images/logo-lumax.svg", std::ios::binary);
+    SimpleWeb::CaseInsensitiveMultimap headers;
+    headers.emplace("Content-Type", "image/svg+xml");
+    headers.emplace("X-Frame-Options", "DENY");
+    headers.emplace("Content-Security-Policy", "frame-ancestors 'none';");
+    response->write(SimpleWeb::StatusCode::success_ok, in, headers);
+  }
+
+  /**
    * @brief Check if a path is a child of another path.
    * @param base The base path.
    * @param query The path to check.
@@ -2225,9 +2241,9 @@ namespace confighttp {
 
     output_tree["backend_name"] = backend_name;
     output_tree["requires_installed_driver"] = requires_installed_driver;
-#ifdef __APPLE__
+  #ifdef __APPLE__
     output_tree["native_gamepad_available"] = platf::native_gamepad_available();
-#endif
+  #endif
     if (!runtime_error_message.empty()) {
       output_tree["error"] = runtime_error_message;
     }
@@ -2622,6 +2638,7 @@ namespace confighttp {
     // static/dynamic resources
     server.resource["^/images/lumax.ico$"]["GET"] = getFaviconImage;
     server.resource["^/images/logo-lumax-45.png$"]["GET"] = getLumaxLogoImage;
+    server.resource["^/images/logo-lumax\\.svg$"]["GET"] = getLumaxLogoSvg;
     server.resource["^/assets\\/.+$"]["GET"] = getAsset;
 
     server.config.reuse_address = true;

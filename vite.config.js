@@ -40,7 +40,7 @@ const emitTrayIconsPlugin = {
         const trayIconRelPath = 'src_assets/macos/build/lumax-tray.svg';
         this.emitFile({
             type: 'asset',
-            fileName: 'images/logo-lumax.svg',
+            fileName: 'images/lumax-tray.svg',
             source: fs.readFileSync(resolve(projectRoot, trayIconRelPath)),
         });
 

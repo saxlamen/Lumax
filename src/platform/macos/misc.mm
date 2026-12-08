@@ -101,6 +101,9 @@ namespace platf {
      * @return Authorization state name for the Web UI.
      */
     std::string notification_status() {
+      if (![[NSBundle mainBundle] bundleIdentifier]) {
+        return "unknown";
+      }
       auto result = std::make_shared<std::promise<UNAuthorizationStatus>>();
       auto future = result->get_future();
       [[UNUserNotificationCenter currentNotificationCenter] getNotificationSettingsWithCompletionHandler:^(UNNotificationSettings *settings) {
@@ -219,7 +222,7 @@ namespace platf {
   namespace {
     // Outcome of the one-shot system audio tap probe: -1 not probed yet, 0 failed, 1 ok.
     auto system_audio_probe_result = std::atomic<int> {-1};
-  }
+  }  // namespace
 
   /**
    * @brief Report whether the Core Audio system tap can be created.
@@ -234,10 +237,11 @@ namespace platf {
    * do not need the tap at all.
    */
   std::string system_audio_status() {
-    if (config::audio.sink.empty() &&
-        system_audio_probe_result.load() == -1 &&
-        system_audio_probe_result.exchange(0) == -1) {
-      system_audio_probe_result = request_system_audio_permission() ? 1 : 0;
+    static std::once_flag probe_once;
+    if (config::audio.sink.empty()) {
+      std::call_once(probe_once, []() {
+        system_audio_probe_result = request_system_audio_permission() ? 1 : 0;
+      });
     }
 
     switch (system_audio_probe_result.load()) {
@@ -319,6 +323,9 @@ namespace platf {
       return authorization == AVAuthorizationStatusAuthorized || open_privacy_settings(@"Privacy_Microphone");
     }
     if (id == "notifications") {
+      if (![[NSBundle mainBundle] bundleIdentifier]) {
+        return false;
+      }
       if (notification_status() == "denied") {
         return [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.notifications"]] == YES;
       }
@@ -387,7 +394,7 @@ namespace platf {
   namespace {
     // Outcome of the one-shot native virtual HID probe: -1 not probed, 0 unavailable, 1 available.
     auto native_gamepad_probe_result = std::atomic<int> {-1};
-  }
+  }  // namespace
 
   /**
    * @brief Whether this process can create a native virtual HID gamepad.
@@ -395,9 +402,10 @@ namespace platf {
    * @return True when a native virtual gamepad can be created.
    */
   bool native_gamepad_available() {
-    if (native_gamepad_probe_result.load() == -1 && native_gamepad_probe_result.exchange(0) == -1) {
+    static std::once_flag probe_once;
+    std::call_once(probe_once, []() {
       native_gamepad_probe_result = [HIDGamepad isAvailable] ? 1 : 0;
-    }
+    });
     return native_gamepad_probe_result.load() == 1;
   }
 
@@ -420,9 +428,13 @@ namespace platf {
   }
 
   fs::path appdata() {
-    const char *homedir;
-    if ((homedir = getenv("HOME")) == nullptr) {
-      homedir = getpwuid(geteuid())->pw_dir;
+    const char *homedir = getenv("HOME");
+    if (homedir == nullptr) {
+      if (const auto *pw = getpwuid(geteuid()); pw != nullptr && pw->pw_dir != nullptr) {
+        homedir = pw->pw_dir;
+      } else {
+        homedir = "/tmp";
+      }
     }
 
     return fs::path {homedir} / ".config/lumax"sv;
@@ -730,7 +742,7 @@ namespace platf {
 
       if (implemented_here) {
         method_setImplementation(class_getInstanceMethod(delegate_class, terminate), handler);
-      } else if (!class_addMethod(delegate_class, terminate, handler, "@@:@")) {
+      } else if (!class_addMethod(delegate_class, terminate, handler, "Q@:@")) {
         BOOST_LOG(warning) << "Could not take over the quit request on the application delegate"sv;
         return;
       }

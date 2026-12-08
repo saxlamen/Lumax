@@ -341,6 +341,10 @@ namespace platf {
         return true;
       }];
 
+      if (!signal) {
+        return capture_e::reinit;
+      }
+
       // FIXME: We should time out if an image isn't returned for a while
       dispatch_semaphore_wait(signal, DISPATCH_TIME_FOREVER);
 
@@ -413,6 +417,10 @@ namespace platf {
         // returning false here stops capture backend
         return false;
       }];
+
+      if (!signal) {
+        return 1;
+      }
 
       dispatch_semaphore_wait(signal, DISPATCH_TIME_FOREVER);
 

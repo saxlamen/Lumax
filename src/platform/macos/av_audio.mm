@@ -315,7 +315,6 @@ namespace platf {
     BOOST_LOG(debug) << "Successfully added audio input to capture session"sv;
   } else {
     BOOST_LOG(error) << "Cannot add audio input to capture session"sv;
-    [audioInput dealloc];
     return -1;
   }
 
@@ -335,13 +334,13 @@ namespace platf {
   dispatch_queue_t recordingQueue = dispatch_queue_create("audioSamplingQueue", qos);
 
   [audioOutput setSampleBufferDelegate:self queue:recordingQueue];
+  dispatch_release(recordingQueue);
 
   if ([self.audioCaptureSession canAddOutput:audioOutput]) {
     [self.audioCaptureSession addOutput:audioOutput];
     BOOST_LOG(debug) << "Successfully added audio output to capture session"sv;
   } else {
     BOOST_LOG(error) << "Cannot add audio output to capture session"sv;
-    [audioInput release];
     [audioOutput release];
     return -1;
   }
@@ -355,7 +354,6 @@ namespace platf {
   [self.audioCaptureSession startRunning];
   BOOST_LOG(info) << "Audio capture session started successfully"sv;
 
-  [audioInput release];
   [audioOutput release];
 
   return 0;
@@ -374,18 +372,20 @@ namespace platf {
          fromConnection:(AVCaptureConnection *)connection {
   if (connection == self.audioConnection) {
     AudioBufferList audioBufferList;
-    CMBlockBufferRef blockBuffer;
+    CMBlockBufferRef blockBuffer = NULL;
 
-    CMSampleBufferGetAudioBufferListWithRetainedBlockBuffer(sampleBuffer, NULL, &audioBufferList, sizeof(audioBufferList), NULL, NULL, 0, &blockBuffer);
+    OSStatus status = CMSampleBufferGetAudioBufferListWithRetainedBlockBuffer(sampleBuffer, NULL, &audioBufferList, sizeof(audioBufferList), NULL, NULL, 0, &blockBuffer);
+    if (status == noErr && audioBufferList.mNumberBuffers > 0) {
+      // this is safe, because an interleaved PCM stream has exactly one buffer,
+      // and we don't want to do sanity checks in a performance critical exec path
+      AudioBuffer audioBuffer = audioBufferList.mBuffers[0];
 
-    // NSAssert(audioBufferList.mNumberBuffers == 1, @"Expected interleaved PCM format but buffer contained %u streams", audioBufferList.mNumberBuffers);
-
-    // this is safe, because an interleaved PCM stream has exactly one buffer,
-    // and we don't want to do sanity checks in a performance critical exec path
-    AudioBuffer audioBuffer = audioBufferList.mBuffers[0];
-
-    TPCircularBufferProduceBytes(&self->audioSampleBuffer, audioBuffer.mData, audioBuffer.mDataByteSize);
-    dispatch_semaphore_signal(self->audioSemaphore);
+      TPCircularBufferProduceBytes(&self->audioSampleBuffer, audioBuffer.mData, audioBuffer.mDataByteSize);
+      dispatch_semaphore_signal(self->audioSemaphore);
+    }
+    if (blockBuffer) {
+      CFRelease(blockBuffer);
+    }
   }
 }
 
@@ -578,6 +578,7 @@ namespace platf {
   // Cleanup microphone session (AVFoundation path)
   if (self.audioCaptureSession) {
     [self.audioCaptureSession stopRunning];
+    [self.audioCaptureSession release];
     self.audioCaptureSession = nil;
     BOOST_LOG(debug) << "Audio capture session stopped and released"sv;
   }
@@ -891,6 +892,7 @@ namespace platf {
   if (status != kAudioHardwareNoError) {
     BOOST_LOG(error) << "AudioDeviceStart failed: " << ca::Status(status);
     AudioDeviceDestroyIOProcID(self->aggregateDeviceID, self->ioProcID);
+    self->ioProcID = NULL;
     return status;
   }
 

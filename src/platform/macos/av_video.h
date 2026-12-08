@@ -9,14 +9,6 @@
 #import <CoreGraphics/CoreGraphics.h>
 
 /**
- * @brief macOS capture session and video output handles.
- */
-struct CaptureSession {
-  AVCaptureVideoDataOutput *output;  ///< Output.
-  NSCondition *captureStopped;  ///< Capture stopped.
-};
-
-/**
  * @brief AVFoundation video capture controller used by the macOS backend.
  */
 @interface AVVideo: NSObject <AVCaptureVideoDataOutputSampleBufferDelegate>

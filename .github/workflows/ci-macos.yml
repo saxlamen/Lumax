@@ -222,6 +222,10 @@ jobs:
           APPLE_NOTARYTOOL_PASSWORD: ${{ secrets.APPLE_NOTARYTOOL_PASSWORD }}
         run: |
           set -eu
+          if [[ -z "${APPLE_NOTARYTOOL_PASSWORD}" ]]; then
+            echo "APPLE_NOTARYTOOL_PASSWORD is empty; skipping app notarization and stapling."
+            exit 0
+          fi
           STAGING="build/cpack_artifacts/_CPack_Packages/Darwin/DragNDrop/Lumax"
           for app in "Install Lumax.app" ".Lumax/Lumax.app"; do
             echo "Submitting ${app} for notarization..."
@@ -261,6 +265,10 @@ jobs:
         if: inputs.publish_release
         run: |
           set -eu
+          if [[ -z "${APPLE_NOTARYTOOL_PASSWORD}" ]]; then
+            echo "APPLE_NOTARYTOOL_PASSWORD is empty; skipping app notarization and stapling."
+            exit 0
+          fi
           STAGING="build/cpack_artifacts/_CPack_Packages/Darwin/DragNDrop/Lumax"
           rm -rf "${STAGING}/.fseventsd"
           rm -f build/cpack_artifacts/Lumax.dmg "artifacts/Lumax-${MATRIX_NAME}.dmg"
@@ -379,12 +387,6 @@ jobs:
             name: "macOS-x86_64"
             arch: "x86_64"
     steps:
-      - name: Install Apple certificate
-        uses: apple-actions/import-codesign-certs@288b8ec97b82c66b6f2a6baaf7acc8dfbcbe331c  # v7.2.0
-        with:
-          p12-file-base64: ${{ secrets.APPLE_DEVELOPER_ID_APPLICATION_CERTIFICATE_BASE64 }}
-          p12-password: ${{ secrets.APPLE_DEVELOPER_ID_APPLICATION_CERTIFICATE_P12_PASSWORD }}
-
       - name: Download DMG artifact
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:

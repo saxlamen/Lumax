@@ -782,10 +782,10 @@
         .then(r => r.json())
         .then(r => {
           this.platform = r.platform;
-          this.version = new SunshineVersion(null, r.version);
+          this.version = new SunshineVersion(null, r.lumax_version || r.version);
         });
 
-      fetch("https://api.github.com/repos/SunshineStream/Sunshine/releases/latest")
+      fetch("https://api.github.com/repos/saxlamen/Lumax/releases/latest")
         .then((r) => r.json())
         .then((r) => this.githubVersion = new SunshineVersion(r, null))
         .catch((e) => console.error(e));
