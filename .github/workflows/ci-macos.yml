@@ -319,6 +319,8 @@ jobs:
         # stapled app bundles, and convert back to UDZO so the Finder layout (.DS_Store)
         # and hidden /Applications symlink created by CPack are preserved.
         if: inputs.publish_release
+        env:
+          MATRIX_NAME: ${{ matrix.name }}
         run: |
           set -eu
           STAGING="build/cpack_artifacts/_CPack_Packages/Darwin/DragNDrop/Lumax"
