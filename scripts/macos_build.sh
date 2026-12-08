@@ -148,6 +148,11 @@ function run_step_dmg() {
   fi
   export SHOULD_SIGN
 
+  # The DragNDrop staging directory survives between runs, so files from an earlier
+  # package - an older web index.html sitting next to newer chunks - leak into the next
+  # DMG. Package from an empty artifacts directory every time.
+  rm -rf "${build_dir}/cpack_artifacts"
+
   cpack -G DragNDrop --config "${build_dir}/CPackConfig.cmake" --verbose
 
   if [[ -n "${sign_app}" && -n "${notarize}" ]]; then
