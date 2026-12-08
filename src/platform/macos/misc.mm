@@ -375,6 +375,15 @@ namespace platf {
     return screen_capture_allowed;
   }
 
+  /**
+   * @brief Whether screen capture is allowed right now.
+   *
+   * @return True when CGPreflightScreenCaptureAccess() reports access.
+   */
+  bool is_screen_capture_allowed_live() {
+    return screen_recording_granted();
+  }
+
   namespace {
     // Outcome of the one-shot native virtual HID probe: -1 not probed, 0 unavailable, 1 available.
     auto native_gamepad_probe_result = std::atomic<int> {-1};
