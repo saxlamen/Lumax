@@ -88,6 +88,17 @@ namespace platf {
   bool is_screen_capture_allowed();
 
   /**
+   * @brief Whether screen capture is allowed right now, without the init() cache.
+   *
+   * is_screen_capture_allowed() only flips after platf::init() runs, which happens
+   * later than the startup permission guide; the guide and the permissions module
+   * need the live TCC answer instead of the cache's initial false.
+   *
+   * @return True when CGPreflightScreenCaptureAccess() reports access.
+   */
+  bool is_screen_capture_allowed_live();
+
+  /**
    * @brief Whether this process can create a native virtual HID gamepad.
    *
    * Creating one needs the com.apple.developer.hid.virtual.device entitlement; when the

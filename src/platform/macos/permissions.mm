@@ -107,7 +107,9 @@ namespace platf {
             std::string {k_pane_screen_capture},
             "switch Lumax on in the list",
             [] {
-              return platf::is_screen_capture_allowed();
+              // The init() cache is not set yet when the startup guide runs, so ask
+              // TCC directly instead of reading the cache's initial false.
+              return platf::is_screen_capture_allowed_live();
             },
             [] {
               platf::request_screen_capture_access();
