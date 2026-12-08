@@ -278,7 +278,12 @@ jobs:
           STAGING="build/cpack_artifacts/_CPack_Packages/Darwin/DragNDrop/Lumax"
           for app in "Install Lumax.app" ".Lumax/Lumax.app"; do
             echo "Submitting ${app} for notarization..."
-            submission_id=$(xcrun notarytool submit "${STAGING}/${app}" \
+            # notarytool only accepts .zip/.pkg/.dmg, so ship the bundle as a zip
+            # (outside the staging dir so the rebuilt DMG never contains it) and
+            # staple the resulting ticket back onto the bundle itself.
+            zip_path="${RUNNER_TEMP}/$(basename "${app}").zip"
+            ditto -c -k --sequesterRsrc --keepParent "${STAGING}/${app}" "${zip_path}"
+            submission_id=$(xcrun notarytool submit "${zip_path}" \
               --apple-id "${APPLE_ID}" \
               --team-id "${APPLE_TEAM_ID}" \
               --password "${APPLE_NOTARYTOOL_PASSWORD}" \
@@ -305,6 +310,7 @@ jobs:
               sleep 30
             done
             xcrun stapler staple -v "${STAGING}/${app}"
+            rm -f "${zip_path}"
           done
 
       - name: Rebuild the DMG around the stapled apps
