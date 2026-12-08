@@ -10,7 +10,7 @@ vi.mock('../../src_assets/common/assets/web/ResourceCard.vue', () => ({
 
 import Home from '../../src_assets/common/assets/web/Home.vue'
 
-async function mountHome(platform, { developmentVersion = true, licensed = true, serviceAvailable = true, gamepadDriver = 'virtualhid', permissions = [], lumaxVersion = '1.1.6' } = {}) {
+async function mountHome(platform, { developmentVersion = true, licensed = true, serviceAvailable = true, gamepadDriver = 'virtualhid', permissions = [], lumaxVersion = '1.0.0', latestRelease = 'v1.0.0' } = {}) {
   vi.stubGlobal('fetch', vi.fn(async url => {
     if (url === './api/config') {
       return { json: async () => ({ platform, controller: 'enabled', gamepad_driver: gamepadDriver, version: '2026.927.1200', lumax_version: lumaxVersion }) }
@@ -32,11 +32,11 @@ async function mountHome(platform, { developmentVersion = true, licensed = true,
     if (url === './api/logs') {
       return { text: async () => '' }
     }
-    if (url === 'https://api.github.com/repos/SunshineStream/Sunshine/releases/latest') {
-      return { json: async () => ({ tag_name: 'v2026.927.1200' }) }
+    if (url === 'https://api.github.com/repos/saxlamen/Lumax/releases/latest') {
+      return { json: async () => ({ tag_name: latestRelease }) }
     }
-    if (url === 'https://api.github.com/repos/SunshineStream/Sunshine/releases') {
-      return { json: async () => [{ tag_name: 'v2026.927.1200', prerelease: true }] }
+    if (url === 'https://api.github.com/repos/saxlamen/Lumax/releases') {
+      return { json: async () => [{ tag_name: latestRelease, prerelease: false }] }
     }
     throw new Error(`Unexpected fetch: ${url}`)
   }))
@@ -119,7 +119,7 @@ describe('version card rebase provenance', () => {
   it('heads with the Lumax version and names the Sunshine build it was rebased from', async () => {
     const wrapper = await mountHome('macos')
 
-    expect(wrapper.find('h2').text()).toContain('1.1.6')
+    expect(wrapper.find('h2').text()).toContain('1.0.0')
     expect(wrapper.find('p.text-muted').text()).toContain('2026.927.1200')
     wrapper.unmount()
   })
@@ -129,6 +129,24 @@ describe('version card rebase provenance', () => {
 
     expect(wrapper.find('h2').text()).toContain('2026.927.1200')
     expect(wrapper.find('p.text-muted').exists()).toBe(false)
+    wrapper.unmount()
+  })
+})
+
+describe('update checks', () => {
+  it("queries this fork's releases and never upstream", async () => {
+    const wrapper = await mountHome('macos')
+
+    expect(fetch).toHaveBeenCalledWith('https://api.github.com/repos/saxlamen/Lumax/releases/latest')
+    expect(fetch).toHaveBeenCalledWith('https://api.github.com/repos/saxlamen/Lumax/releases')
+    expect(fetch.mock.calls.filter(([url]) => String(url).includes('SunshineStream'))).toHaveLength(0)
+    wrapper.unmount()
+  })
+
+  it('offers a newer fork release when one exists', async () => {
+    const wrapper = await mountHome('macos', { latestRelease: 'v1.0.1' })
+
+    expect(wrapper.text()).toContain('index.new_stable')
     wrapper.unmount()
   })
 })
