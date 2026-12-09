@@ -1227,10 +1227,20 @@ namespace stream {
    * @return True if the packet was sent.
    */
   bool send_clipboard(session_t *session, std::string_view text) {
-    if (!session->control.peer || !(session->config.mlFeatureFlags & platf::platform_caps::clipboard_text)) {
+    if (!session->control.peer) {
+      BOOST_LOG(info) << "Clipboard sync skipped: control peer not connected"sv;
       return false;
     }
-    if (text.empty() || text.size() > 65000) {
+    if (!(session->config.mlFeatureFlags & platf::platform_caps::clipboard_text)) {
+      BOOST_LOG(info) << "Clipboard sync skipped: client does not advertise clipboard_text capability (flags=0x"sv
+                      << std::hex << session->config.mlFeatureFlags << std::dec << ")"sv;
+      return false;
+    }
+    if (text.empty()) {
+      return false;
+    }
+    if (text.size() > 65000) {
+      BOOST_LOG(warning) << "Clipboard sync skipped: text exceeds 65000-byte limit ("sv << text.size() << " bytes)"sv;
       return false;
     }
     std::vector<std::uint8_t> plaintext(sizeof(control_header_v2) + text.size());
@@ -1245,7 +1255,13 @@ namespace stream {
       std::string_view {reinterpret_cast<const char *>(plaintext.data()), plaintext.size()},
       *encrypted
     );
-    return session->broadcast_ref->control_server.send(payload, session->control.peer) == 0;
+    const int rc = session->broadcast_ref->control_server.send(payload, session->control.peer);
+    if (rc == 0) {
+      BOOST_LOG(info) << "Clipboard sync sent "sv << text.size() << " bytes to client"sv;
+      return true;
+    }
+    BOOST_LOG(warning) << "Clipboard sync failed to send "sv << text.size() << " bytes (rc="sv << rc << ")"sv;
+    return false;
   }
 #endif
 
@@ -1330,7 +1346,9 @@ namespace stream {
         return;
       }
       if (!platf::clipboard::write_text(payload)) {
-        BOOST_LOG(debug) << "Failed to write inbound clipboard text (" << payload.size() << " bytes)"sv;
+        BOOST_LOG(warning) << "Clipboard sync failed to write inbound text ("sv << payload.size() << " bytes)"sv;
+      } else {
+        BOOST_LOG(info) << "Clipboard sync received "sv << payload.size() << " bytes from client"sv;
       }
     });
 #endif
@@ -1453,14 +1471,20 @@ namespace stream {
           last_clipboard_poll = now;
           const auto cc = platf::clipboard::change_count();
           if (cc >= 0 && cc != last_clipboard_change) {
+            const auto prev_change = last_clipboard_change;
             last_clipboard_change = cc;
             if (!platf::clipboard::is_echo_change(cc)) {
               if (auto text = platf::clipboard::read_text(); text && !text->empty()) {
                 for (auto *s : *server->_sessions) {
                   if (s && s->state.load(std::memory_order_acquire) == session::state_e::RUNNING) {
                     send_clipboard(s, *text);
+                  } else if (s) {
+                    BOOST_LOG(info) << "Clipboard sync skipped: session not in RUNNING state"sv;
                   }
                 }
+              } else {
+                BOOST_LOG(info) << "Clipboard changeCount changed ("sv << prev_change << " -> "sv << cc
+                                << ") but no UTF-8 text available"sv;
               }
             }
           }

@@ -314,8 +314,8 @@
           ? this.apps.filter(app => app.category === this.selectedCategory)
           : this.apps;
 
-        // Pin VoidLink Extreme and VoidLink at the front, then sort by official status and GitHub stars.
-        const pinnedOrder = { 'voidlink-extreme': 0, 'voidlink': 1 };
+        // Pin VoidLink Extreme at the front, then sort by official status and GitHub stars.
+        const pinnedOrder = { 'voidlink-extreme': 0 };
         return filtered.slice().sort((a, b) => {
           const aPinned = pinnedOrder[a.id] ?? Number.MAX_SAFE_INTEGER;
           const bPinned = pinnedOrder[b.id] ?? Number.MAX_SAFE_INTEGER;
@@ -367,8 +367,20 @@
               description: 'High-performance iOS/tvOS client with HDR10, YUV 4:4:4, 120 FPS frame generation, virtual display flags, and Game Mode support.',
               category: 'sunshine:client',
               platforms: ['ios', 'tv'],
-              icon: 'https://github.com/The-Fried-Fish.png',
+              icon: 'https://is1-ssl.mzstatic.com/image/thumb/Purple221/v4/cd/bc/51/cdbc51d0-2621-83d1-ca23-bc57e5b81e89/AppIcon-0-0-1x_U007emarketing-0-8-0-85-220.png/100x100bb.jpg',
+              github: {
+                stars: 1211,
+                forks: 175,
+                openIssues: 67,
+                lastUpdated: '2026-12-05T08:33:03Z',
+              },
+              screenshots: [
+                'https://github.com/user-attachments/assets/9c39246b-797b-4d45-8d3b-490b9664886c',
+                'https://github.com/user-attachments/assets/c3683e86-c647-4aa9-9c66-5874e9484370',
+                'https://github.com/user-attachments/assets/4b9bc28b-a99b-4126-a9db-8277e8d98b1e',
+              ],
               links: {
+                documentation: 'https://github.com/The-Fried-Fish/VoidLink-previously-moonlight-zwm#readme',
                 github: 'https://github.com/The-Fried-Fish/VoidLink-previously-moonlight-zwm',
                 download: 'https://apps.apple.com/app/voidlink-extreme/id6755103808',
               },
@@ -392,47 +404,33 @@
                 },
               ],
             },
-            {
-              id: 'voidlink',
-              name: 'VoidLink',
-              tagline: 'Original App Store release (Mainland China, KR, VN)',
-              description: 'Original VoidLink utility release for regions where the Game-categorized VoidLink Extreme edition is unavailable.',
-              category: 'sunshine:client',
-              platforms: ['ios', 'tv'],
-              icon: 'https://github.com/The-Fried-Fish.png',
-              links: {
-                github: 'https://github.com/The-Fried-Fish/VoidLink-previously-moonlight-zwm',
-                download: 'https://apps.apple.com/app/voidlink/id6747717070',
-              },
-              icons: [
-                {
-                  src: 'https://cdn.jsdelivr.net/npm/simple-icons@16/icons/ios.svg',
-                  alt: 'iOS',
-                  invert: true,
-                },
-                {
-                  src: 'https://cdn.jsdelivr.net/npm/simple-icons@16/icons/appletv.svg',
-                  alt: 'Apple TV',
-                  invert: true,
-                },
-              ],
-              downloads: [
-                {
-                  label: 'Download on the App Store',
-                  url: 'https://apps.apple.com/app/voidlink/id6747717070',
-                  img: 'https://developer.apple.com/assets/elements/badges/download-on-the-app-store.svg',
-                },
-              ],
-            },
           ].filter(app => !existingIds.has(app.id));
 
           this.apps = [...voidLinkApps, ...remoteApps];
           this.categories = data.categories || [];
+          this.refreshVoidLinkGithubStats();
         } catch (err) {
           console.error('Error loading featured apps:', err);
           this.error = err.message;
         } finally {
           this.loading = false;
+        }
+      },
+      async refreshVoidLinkGithubStats() {
+        const target = this.apps.find(app => app.id === 'voidlink-extreme');
+        if (!target) return;
+        try {
+          const response = await fetch('https://api.github.com/repos/The-Fried-Fish/VoidLink-previously-moonlight-zwm');
+          if (!response.ok) return;
+          const repo = await response.json();
+          target.github = {
+            stars: repo.stargazers_count ?? target.github.stars,
+            forks: repo.forks_count ?? target.github.forks,
+            openIssues: repo.open_issues_count ?? target.github.openIssues,
+            lastUpdated: repo.pushed_at ?? target.github.lastUpdated,
+          };
+        } catch {
+          // Keep static fallback metadata when GitHub API is unreachable or rate-limited.
         }
       },
       platformName(platform) {
