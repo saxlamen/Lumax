@@ -40,9 +40,39 @@ extern "C" {
    * @return Packed report matching the HID descriptor.
    */
   HIDGamepadReport HIDGamepadMakeReport(uint32_t buttons, int16_t lsX, int16_t lsY, int16_t rsX, int16_t rsY, uint8_t lt, uint8_t rt);
+
+  /**
+   * @brief Parse an Xbox One S Bluetooth rumble output report (Report ID 0x03).
+   * @param reportID HID report ID delivered by IOKit.
+   * @param report Raw output report bytes.
+   * @param reportLength Length of @p report in bytes.
+   * @param lowFreq Output low-frequency (left) motor intensity (0..65535).
+   * @param highFreq Output high-frequency (right) motor intensity (0..65535).
+   * @param leftTrigger Output left trigger motor intensity (0..65535).
+   * @param rightTrigger Output right trigger motor intensity (0..65535).
+   * @return YES if the report was a valid Xbox rumble report; otherwise NO.
+   */
+  BOOL HIDGamepadParseXboxRumbleReport(
+    uint32_t reportID,
+    const uint8_t *report,
+    CFIndex reportLength,
+    uint16_t *lowFreq,
+    uint16_t *highFreq,
+    uint16_t *leftTrigger,
+    uint16_t *rightTrigger
+  );
 #ifdef __cplusplus
 }
 #endif
+
+/**
+ * @brief Callback invoked when macOS delivers a rumble output report to the virtual HID gamepad.
+ * @param lowFreq Low-frequency (left) motor intensity (0..65535).
+ * @param highFreq High-frequency (right) motor intensity (0..65535).
+ * @param leftTrigger Left trigger motor intensity (0..65535).
+ * @param rightTrigger Right trigger motor intensity (0..65535).
+ */
+typedef void (^HIDGamepadRumbleCallback)(uint16_t lowFreq, uint16_t highFreq, uint16_t leftTrigger, uint16_t rightTrigger);
 
 /**
  * @brief Native Xbox-style virtual HID controller.
@@ -54,6 +84,7 @@ extern "C" {
 @property (nonatomic, assign) BOOL isConnected;  ///< Is connected.
 @property (nonatomic, assign) IOHIDUserDeviceRef hidDevice;  ///< Hid device.
 @property (nonatomic, strong) dispatch_queue_t hidQueue;  ///< Hid queue.
+@property (nonatomic, copy) HIDGamepadRumbleCallback rumbleCallback;  ///< Optional rumble output callback.
 
 /**
  * @brief Probes whether IOHIDUserDevice virtual gamepads can be created.
