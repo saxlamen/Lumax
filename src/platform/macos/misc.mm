@@ -702,9 +702,8 @@ namespace platf {
      * @param app The application asking to terminate.
      * @return NSTerminateLater, because we terminate on our own schedule.
      */
-    NSApplicationTerminateReply quit_requested([[maybe_unused]] id self_, NSApplication *app) {
+    NSApplicationTerminateReply quit_requested([[maybe_unused]] id self_, [[maybe_unused]] NSApplication *app) {
       BOOST_LOG(info) << "macOS asked Lumax to quit, exiting so it can be relaunched"sv;
-      [app replyToApplicationShouldTerminate:YES];
       lifetime::exit_sunshine(0, true);
       return NSTerminateLater;
     }
