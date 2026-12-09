@@ -10,7 +10,7 @@ a long release timeline.
 
 ## [Unreleased]
 
-## [1.0.2] - 2026-12-09
+## [1.0.3] - 2026-12-09
 
 ### Added
 
@@ -23,6 +23,7 @@ a long release timeline.
 - Protect an active virtual display from concurrent resolution switches and fire the tray notification (`notify_virtual_display_busy`) when a second client connects with a conflicting mode.
 - Allow shutdown to flush client termination packets before exiting on quit requests, and escalate `Install Lumax.app` process termination to `SIGKILL` with `vd_helper` cleanup if Lumax resists `terminate`.
 - Hide the inapplicable pen/touch input toggle on macOS and clarify that the gamepad emulation dropdown applies only to the optional Virtual HID Broker.
+- Use `macos-15-intel` runners for the arch-independent `notarize_dmg` CI step to avoid `macos-15` arm64 queue timeouts.
 
 ## [1.0.1] - 2026-12-09
 
