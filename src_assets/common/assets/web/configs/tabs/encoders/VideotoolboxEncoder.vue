@@ -42,5 +42,20 @@ const config = ref(props.config)
       <input type="number" class="form-control" id="hdr_max_luminance_macos" min="-1" max="10000" step="1" v-model.number="config.hdr_max_luminance_macos" placeholder="-1" />
       <div class="form-text">{{ $t('config.hdr_max_luminance_macos_desc') }}</div>
     </div>
+    <div class="mb-3">
+      <label for="hdr_min_luminance_macos" class="form-label">{{ $t('config.hdr_min_luminance_macos') }}</label>
+      <input type="number" class="form-control" id="hdr_min_luminance_macos" min="-1" max="100" step="0.001" v-model.number="config.hdr_min_luminance_macos" placeholder="-1" />
+      <div class="form-text">{{ $t('config.hdr_min_luminance_macos_desc') }}</div>
+    </div>
+    <div class="mb-3">
+      <label for="hdr_max_cll_macos" class="form-label">{{ $t('config.hdr_max_cll_macos') }}</label>
+      <input type="number" class="form-control" id="hdr_max_cll_macos" min="-1" max="10000" step="1" v-model.number="config.hdr_max_cll_macos" placeholder="-1" />
+      <div class="form-text">{{ $t('config.hdr_max_cll_macos_desc') }}</div>
+    </div>
+    <div class="mb-3">
+      <label for="hdr_max_fall_macos" class="form-label">{{ $t('config.hdr_max_fall_macos') }}</label>
+      <input type="number" class="form-control" id="hdr_max_fall_macos" min="-1" max="10000" step="1" v-model.number="config.hdr_max_fall_macos" placeholder="-1" />
+      <div class="form-text">{{ $t('config.hdr_max_fall_macos_desc') }}</div>
+    </div>
   </div>
 </template>
