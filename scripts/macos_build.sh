@@ -90,6 +90,21 @@ function run_step_deps() {
 function run_step_cmake() {
   echo "Running step: CMake configure"
 
+  local icu_root=""
+  local openssl_root=""
+  local opus_root=""
+  if [[ -n "${LUMAX_PIXI_PREFIX:-}" && -d "${LUMAX_PIXI_PREFIX}" ]]; then
+    echo "Using Pixi macOS 15+ dependency prefix: ${LUMAX_PIXI_PREFIX}"
+    export PKG_CONFIG_LIBDIR="${LUMAX_PIXI_PREFIX}/lib/pkgconfig"
+    icu_root="${LUMAX_PIXI_PREFIX}"
+    openssl_root="${LUMAX_PIXI_PREFIX}"
+    opus_root="${LUMAX_PIXI_PREFIX}"
+  else
+    icu_root="$(brew --prefix icu4c@79 2>/dev/null || true)"
+    openssl_root="$(brew --prefix openssl@4 2>/dev/null || true)"
+    opus_root="$(brew --prefix opus 2>/dev/null || true)"
+  fi
+
   # prepare CMAKE args
   cmake_args=(
     "-B=${build_dir}"
@@ -98,11 +113,24 @@ function run_step_cmake() {
     "-DBUILD_TESTS=${build_tests}"
     "-DBUILD_WERROR=ON"
     "-DCMAKE_BUILD_TYPE=${build_type}"
-    "-DICU_ROOT=$(brew --prefix icu4c@79 2>/dev/null)"
-    "-DOPENSSL_ROOT_DIR=$(brew --prefix openssl@4 2>/dev/null)"
-    "-DOpus_ROOT_DIR=$(brew --prefix opus 2>/dev/null)"
+    "-DICU_ROOT=${icu_root}"
+    "-DOPENSSL_ROOT_DIR=${openssl_root}"
+    "-DOpus_ROOT_DIR=${opus_root}"
     "-DSUNSHINE_ENABLE_TRAY=ON"
   )
+
+  if [[ -n "${LUMAX_PIXI_PREFIX:-}" && -d "${LUMAX_PIXI_PREFIX}" ]]; then
+    cmake_args+=(
+      "-DCMAKE_OSX_DEPLOYMENT_TARGET=15.0"
+      "-DCMAKE_PREFIX_PATH=${LUMAX_PIXI_PREFIX}"
+      "-DCMAKE_LIBRARY_PATH=${LUMAX_PIXI_PREFIX}/lib"
+      "-DCMAKE_INCLUDE_PATH=${LUMAX_PIXI_PREFIX}/include"
+      "-DCMAKE_EXE_LINKER_FLAGS=-L${LUMAX_PIXI_PREFIX}/lib"
+      "-DBoost_ROOT=${LUMAX_PIXI_PREFIX}"
+      "-DBOOST_USE_STATIC=OFF"
+      "-DLUMAX_PIXI_PREFIX=${LUMAX_PIXI_PREFIX}"
+    )
+  fi
 
   if [[ -n "${sign_app}" ]]; then
     if [[ -n "${APPLE_CODESIGN_IDENTITY:-}" ]]; then
@@ -286,7 +314,7 @@ shift $((OPTIND -1))
 
 # get directory of this script
 script_dir="$( cd "$( dirname "${BASH_SOURCE[0]}" )" >/dev/null 2>&1 && pwd )"
-build_dir="$script_dir/../cmake-build-macos-app"
+build_dir="${LUMAX_BUILD_DIR:-$script_dir/../cmake-build-macos-app}"
 echo "Script Directory: $script_dir"
 echo "Build Directory: $build_dir"
 mkdir -p "$build_dir"
