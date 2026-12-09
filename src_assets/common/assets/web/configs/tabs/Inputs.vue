@@ -380,7 +380,7 @@ watch(
     </div>
 
     <!-- Native pen/touch support -->
-    <Checkbox v-if="config.mouse === 'enabled'"
+    <Checkbox v-if="platform !== 'macos' && config.mouse === 'enabled'"
               class="mb-3"
               id="native_pen_touch"
               locale-prefix="config"
