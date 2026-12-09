@@ -140,6 +140,45 @@ TEST(MacosGamepad, HidStandardModeSelection) {
 }
 
 /**
+ * @brief Parse Xbox One S Bluetooth rumble output reports (both 9-byte and 8-byte formats).
+ */
+TEST(MacosGamepad, HidXboxRumbleReportParsing) {
+  uint16_t low = 0;
+  uint16_t high = 0;
+  uint16_t lt = 0;
+  uint16_t rt = 0;
+
+  // 9-byte report with leading Report ID 0x03 and all 4 motors enabled (0x0F).
+  const uint8_t full9[9] = {0x03, 0x0F, 25, 50, 100, 75, 0xFF, 0x00, 0x00};
+  EXPECT_TRUE(HIDGamepadParseXboxRumbleReport(3, full9, sizeof(full9), &low, &high, &lt, &rt));
+  EXPECT_EQ(low, 65535);
+  EXPECT_EQ(high, 49151);
+  EXPECT_EQ(lt, 16384);
+  EXPECT_EQ(rt, 32768);
+
+  // 8-byte report without leading Report ID byte, only main motors enabled (0x03), clamping >100.
+  const uint8_t main8[8] = {0x03, 80, 90, 150, 0, 0xFF, 0x00, 0x00};
+  EXPECT_TRUE(HIDGamepadParseXboxRumbleReport(3, main8, sizeof(main8), &low, &high, &lt, &rt));
+  EXPECT_EQ(low, 65535);
+  EXPECT_EQ(high, 0);
+  EXPECT_EQ(lt, 0);
+  EXPECT_EQ(rt, 0);
+
+  // Disabled motors (enable = 0x00) zero out all channels.
+  const uint8_t off9[9] = {0x03, 0x00, 100, 100, 100, 100, 0, 0, 0};
+  EXPECT_TRUE(HIDGamepadParseXboxRumbleReport(3, off9, sizeof(off9), &low, &high, &lt, &rt));
+  EXPECT_EQ(low, 0);
+  EXPECT_EQ(high, 0);
+  EXPECT_EQ(lt, 0);
+  EXPECT_EQ(rt, 0);
+
+  // Reject wrong report ID, short buffer, or null pointer.
+  EXPECT_FALSE(HIDGamepadParseXboxRumbleReport(1, full9, sizeof(full9), &low, &high, &lt, &rt));
+  EXPECT_FALSE(HIDGamepadParseXboxRumbleReport(3, full9, 7, &low, &high, &lt, &rt));
+  EXPECT_FALSE(HIDGamepadParseXboxRumbleReport(3, nullptr, 9, &low, &high, &lt, &rt));
+}
+
+/**
  * @brief Intercept emulated events so disconnect can be tested without typing or clicking.
  */
 @interface RecordingGamepad: MacOSGamepad

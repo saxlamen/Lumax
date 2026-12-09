@@ -349,6 +349,96 @@ static const uint8_t kXboxOneSBTReportDescriptor[] = {
   0x01,  //   Report Count (1)
   0x81,
   0x03,  //   Input (Constant, Variable, Absolute)
+
+  // --- Rumble Output Report (Report ID 0x03, 8 bytes payload) ---
+  0x05,
+  0x0F,  //   Usage Page (Physical Interface)
+  0x09,
+  0x21,  //   Usage (Set Effect Report)
+  0xA1,
+  0x02,  //   Collection (Logical)
+  0x85,
+  0x03,  //     Report ID (3)
+  0x09,
+  0x97,  //     Usage (DC Enable Actuators)
+  0x15,
+  0x00,  //     Logical Minimum (0)
+  0x25,
+  0x01,  //     Logical Maximum (1)
+  0x75,
+  0x04,  //     Report Size (4)
+  0x95,
+  0x01,  //     Report Count (1)
+  0x91,
+  0x02,  //     Output (Data, Variable, Absolute)
+  0x15,
+  0x00,  //     Logical Minimum (0)
+  0x25,
+  0x00,  //     Logical Maximum (0)
+  0x75,
+  0x04,  //     Report Size (4)
+  0x95,
+  0x01,  //     Report Count (1)
+  0x91,
+  0x03,  //     Output (Constant, Variable, Absolute)
+  0x09,
+  0x70,  //     Usage (Magnitude)
+  0x15,
+  0x00,  //     Logical Minimum (0)
+  0x25,
+  0x64,  //     Logical Maximum (100)
+  0x75,
+  0x08,  //     Report Size (8)
+  0x95,
+  0x04,  //     Report Count (4)
+  0x91,
+  0x02,  //     Output (Data, Variable, Absolute)
+  0x09,
+  0x50,  //     Usage (Duration)
+  0x66,
+  0x01,
+  0x10,  //     Unit (Seconds)
+  0x55,
+  0x0E,  //     Unit Exponent (-2)
+  0x15,
+  0x00,  //     Logical Minimum (0)
+  0x26,
+  0xFF,
+  0x00,  //     Logical Maximum (255)
+  0x75,
+  0x08,  //     Report Size (8)
+  0x95,
+  0x01,  //     Report Count (1)
+  0x91,
+  0x02,  //     Output (Data, Variable, Absolute)
+  0x09,
+  0xA7,  //     Usage (Start Delay)
+  0x15,
+  0x00,  //     Logical Minimum (0)
+  0x26,
+  0xFF,
+  0x00,  //     Logical Maximum (255)
+  0x75,
+  0x08,  //     Report Size (8)
+  0x95,
+  0x01,  //     Report Count (1)
+  0x91,
+  0x02,  //     Output (Data, Variable, Absolute)
+  0x09,
+  0x7C,  //     Usage (Loop Count)
+  0x15,
+  0x00,  //     Logical Minimum (0)
+  0x26,
+  0xFF,
+  0x00,  //     Logical Maximum (255)
+  0x75,
+  0x08,  //     Report Size (8)
+  0x95,
+  0x01,  //     Report Count (1)
+  0x91,
+  0x02,  //     Output (Data, Variable, Absolute)
+  0xC0,  //   End Collection (Logical)
+
   0xC0  // End Collection
 };
 
@@ -376,6 +466,51 @@ static NSData *buildHIDReportDescriptor(BOOL standardMode) {
   uint8_t *bytes = (uint8_t *) [data mutableBytes];
   bytes[3] = 0x04;
   return data;
+}
+
+static uint16_t scaleRumblePercent(uint8_t value) {
+  const uint32_t clamped = value > 100 ? 100 : value;
+  return (uint16_t) ((clamped * 65535u + 50u) / 100u);
+}
+
+BOOL HIDGamepadParseXboxRumbleReport(
+  uint32_t reportID,
+  const uint8_t *report,
+  CFIndex reportLength,
+  uint16_t *lowFreq,
+  uint16_t *highFreq,
+  uint16_t *leftTrigger,
+  uint16_t *rightTrigger
+) {
+  if (reportID != 3 || !report || reportLength < 8) {
+    return NO;
+  }
+
+  // IOHIDUserDevice may include the leading Report ID byte (9 bytes) or strip it (8 bytes).
+  const uint8_t *payload = report;
+  if (reportLength >= 9 && report[0] == 0x03) {
+    payload = report + 1;
+  }
+
+  const uint8_t enable = payload[0];
+  const uint8_t ltRaw = (enable & 0x08) ? payload[1] : 0;
+  const uint8_t rtRaw = (enable & 0x04) ? payload[2] : 0;
+  const uint8_t leftRaw = (enable & 0x02) ? payload[3] : 0;
+  const uint8_t rightRaw = (enable & 0x01) ? payload[4] : 0;
+
+  if (leftTrigger) {
+    *leftTrigger = scaleRumblePercent(ltRaw);
+  }
+  if (rightTrigger) {
+    *rightTrigger = scaleRumblePercent(rtRaw);
+  }
+  if (lowFreq) {
+    *lowFreq = scaleRumblePercent(leftRaw);
+  }
+  if (highFreq) {
+    *highFreq = scaleRumblePercent(rightRaw);
+  }
+  return YES;
 }
 
 @implementation HIDGamepad
@@ -471,8 +606,30 @@ static NSData *buildHIDReportDescriptor(BOOL standardMode) {
     return NO;
   }
 
-  // Set up dispatch queue and activate the device
+  // Set up dispatch queue, output report block, and activate the device
   IOHIDUserDeviceSetDispatchQueue(_hidDevice, _hidQueue);
+  if (_standardMode) {
+    // Under MRC, __block prevents the device-retained block from retaining self;
+    // disconnect cancels the device and waits for _hidQueue before self can dealloc.
+    __block HIDGamepad *unretainedSelf = self;
+    IOHIDUserDeviceRegisterSetReportBlock(_hidDevice, ^(IOHIDReportType type, uint32_t reportID, const uint8_t *report, CFIndex reportLength) {
+      HIDGamepad *pad = unretainedSelf;
+      if (type != kIOHIDReportTypeOutput || !pad || !pad.isConnected) {
+        return (IOReturn) kIOReturnSuccess;
+      }
+      uint16_t lowFreq = 0;
+      uint16_t highFreq = 0;
+      uint16_t leftTrigger = 0;
+      uint16_t rightTrigger = 0;
+      if (HIDGamepadParseXboxRumbleReport(reportID, report, reportLength, &lowFreq, &highFreq, &leftTrigger, &rightTrigger)) {
+        HIDGamepadRumbleCallback cb = pad.rumbleCallback;
+        if (cb) {
+          cb(lowFreq, highFreq, leftTrigger, rightTrigger);
+        }
+      }
+      return (IOReturn) kIOReturnSuccess;
+    });
+  }
   IOHIDUserDeviceActivate(_hidDevice);
 
   _isConnected = YES;
@@ -712,6 +869,7 @@ static XboxOneSBTReport makeXboxOneSBTReport(uint32_t buttons, int16_t lsX, int1
   }
 
   _isConnected = NO;
+  self.rumbleCallback = nil;
 
   IOHIDUserDeviceRef device = _hidDevice;
   dispatch_queue_t queue = _hidQueue;

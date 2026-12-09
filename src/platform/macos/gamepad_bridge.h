@@ -26,6 +26,14 @@ namespace platf::macos {
      * @param state Buttons, sticks and triggers received from the client.
      */
     virtual void update(const gamepad_state_t &state) = 0;
+
+    /**
+     * @brief Attach or replace the feedback queue used to report rumble events.
+     * @param feedback_queue Queue receiving controller rumble feedback messages.
+     */
+    virtual void set_feedback_queue(feedback_queue_t feedback_queue) {
+      (void) feedback_queue;
+    }
   };
 
   using gamepad_slots_t = std::vector<std::shared_ptr<gamepad_device_t>>;  ///< Devices indexed by global controller slot.
