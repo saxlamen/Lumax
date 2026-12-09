@@ -8,6 +8,8 @@
 #   ./lumax-dmg.command --release    use the Developer ID profile + notarization
 #   ./lumax-dmg.command --dev        use the Apple Development profile (test Virtual HID locally)
 #   ./lumax-dmg.command --profile=X  pick a profile (release / dev / a name under profiles / a path)
+#   ./lumax-dmg.command --pixi       build against ~/.lumax-pixi (macOS 15+ compatible deps)
+#   ./lumax-dmg.command --no-pixi    force system Homebrew deps even on macOS 16+ release builds
 #
 # Why this has to be double-clicked from the desktop instead of run over SSH: the last CPack
 # step drives Finder through osascript to lay out the DMG window
@@ -34,6 +36,8 @@ STEP="dmg"
 SIGN="yes"
 NOTARIZE=""
 PROFILE_ARG=""
+PIXI_MODE="auto"
+PIXI_DIR="$HOME/.lumax-pixi"
 
 for a in "$@"; do
   case "$a" in
@@ -42,8 +46,10 @@ for a in "$@"; do
     --dev) PROFILE_ARG="dev" ;;
     --release) PROFILE_ARG="release" ;;
     --profile=*) PROFILE_ARG="${a#*=}" ;;
-    -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
-    *) echo "不認識的參數：${a}（可用：--full --unsigned --dev --release --profile=...）"; exit 1 ;;
+    --pixi) PIXI_MODE="on" ;;
+    --no-pixi) PIXI_MODE="off" ;;
+    -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
+    *) echo "不認識的參數：${a}（可用：--full --unsigned --dev --release --profile=... --pixi --no-pixi）"; exit 1 ;;
   esac
 done
 
@@ -243,6 +249,56 @@ if [ -n "$SIGN" ]; then
 else
   SIGN_TEXT="否"
 fi
+
+# 2.5) Decide whether to use ~/.lumax-pixi (macOS 15+ compatible deps)
+USE_PIXI=""
+HOST_OS_MAJOR="$(sw_vers -productVersion 2>/dev/null | cut -d. -f1)"
+if [ "$PIXI_MODE" = "on" ]; then
+  USE_PIXI="yes"
+elif [ "$PIXI_MODE" = "auto" ] && [ -n "$NOTARIZE" ] && [ "${HOST_OS_MAJOR:-0}" -ge 16 ] && command -v pixi >/dev/null 2>&1; then
+  USE_PIXI="yes"
+fi
+
+if [ -n "$USE_PIXI" ]; then
+  if ! command -v pixi >/dev/null 2>&1; then
+    echo "❌ 指定了 --pixi，但找不到 pixi（請先執行 brew install pixi）。"
+    exit 1
+  fi
+  PIXI_PREFIX="$PIXI_DIR/.pixi/envs/default"
+  if [ ! -d "$PIXI_PREFIX" ] || [ ! -f "$PIXI_PREFIX/lib/libminiupnpc.dylib" ]; then
+    echo "ℹ️  正在初始化 macOS 15 相容依賴環境（${PIXI_DIR}）..."
+    mkdir -p "$PIXI_DIR"
+    if [ ! -f "$PIXI_DIR/pixi.toml" ]; then
+      pixi init "$PIXI_DIR"
+    fi
+    (cd "$PIXI_DIR" && pixi add libboost-devel openssl icu libopus libcurl pkg-config) || exit 1
+    if [ ! -f "$PIXI_PREFIX/lib/libminiupnpc.dylib" ]; then
+      MINIUPNP_TMP="$(mktemp -d /tmp/lumax-miniupnp.XXXXXX)"
+      curl -sL "https://github.com/miniupnp/miniupnp/archive/refs/tags/miniupnpc_2_3_3.tar.gz" | tar -xz -C "$MINIUPNP_TMP" &&
+        cmake -S "$MINIUPNP_TMP/miniupnp-miniupnpc_2_3_3/miniupnpc" -B "$MINIUPNP_TMP/build" \
+          -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
+          -DCMAKE_INSTALL_PREFIX="$PIXI_PREFIX" \
+          -DCMAKE_INSTALL_NAME_DIR="$PIXI_PREFIX/lib" \
+          -DUPNPC_BUILD_SHARED=ON -DUPNPC_BUILD_STATIC=OFF -DUPNPC_BUILD_TESTS=OFF -DUPNPC_BUILD_SAMPLE=OFF &&
+        cmake --build "$MINIUPNP_TMP/build" -j8 &&
+        cmake --install "$MINIUPNP_TMP/build"
+      MINIUPNP_RC=$?
+      rm -rf "$MINIUPNP_TMP"
+      [ $MINIUPNP_RC -eq 0 ] || exit $MINIUPNP_RC
+    fi
+  fi
+  export LUMAX_PIXI_PREFIX="$PIXI_PREFIX"
+  BUILD_DIR="$REPO/cmake-build-macos-app-pixi"
+  DMG="$BUILD_DIR/cpack_artifacts/Lumax.dmg"
+  export LUMAX_BUILD_DIR="$BUILD_DIR"
+  echo "✅ 依賴模式：Pixi（macOS 15+ 相容：${PIXI_PREFIX}）"
+  if [ ! -f "$BUILD_DIR/CPackConfig.cmake" ]; then
+    STEP="all"
+  fi
+else
+  echo "ℹ️  依賴模式：系統 Homebrew"
+fi
+
 echo "版本：${VERSION}    步驟：${STEP}    簽名：${SIGN_TEXT}"
 echo
 

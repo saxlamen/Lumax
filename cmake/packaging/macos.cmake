@@ -91,18 +91,26 @@ else()
         include(BundleUtilities)
         set(BU_CHMOD_BUNDLE_ITEMS TRUE)
 
-        # Resolve @rpath items that Qt already deployed into the app bundle.
+        set(_fixup_dirs \"\")
+        if(NOT \"${LUMAX_PIXI_PREFIX}\" STREQUAL \"\" AND EXISTS \"${LUMAX_PIXI_PREFIX}/lib\")
+          set(_fixup_dirs \"${LUMAX_PIXI_PREFIX}/lib\")
+        endif()
+
+        # Resolve @rpath items that Qt or Pixi already deployed or provide in prefix/lib.
         function(gp_resolve_item_override context item exepath dirs resolved_item_var resolved_var)
           if(\"\${item}\" MATCHES \"^@rpath/(.+)$\")
             set(_embedded_item \"\${_app}/Contents/Frameworks/\${CMAKE_MATCH_1}\")
             if(EXISTS \"\${_embedded_item}\")
               set(\${resolved_item_var} \"\${_embedded_item}\" PARENT_SCOPE)
               set(\${resolved_var} TRUE PARENT_SCOPE)
+            elseif(NOT \"${LUMAX_PIXI_PREFIX}\" STREQUAL \"\" AND EXISTS \"${LUMAX_PIXI_PREFIX}/lib/\${CMAKE_MATCH_1}\")
+              set(\${resolved_item_var} \"${LUMAX_PIXI_PREFIX}/lib/\${CMAKE_MATCH_1}\" PARENT_SCOPE)
+              set(\${resolved_var} TRUE PARENT_SCOPE)
             endif()
           endif()
         endfunction()
 
-        fixup_bundle(\"\${_app}\" \"\" \"\")
+        fixup_bundle(\"\${_app}\" \"\" \"\${_fixup_dirs}\")
 
         # Remove Finder/resource-fork metadata that breaks codesign.
         execute_process(COMMAND /usr/bin/xattr -rc \"\${_app}\")
