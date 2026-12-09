@@ -18,6 +18,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--only-blue.svg?style=for-the-badge" alt="许可：GPL-3.0-only"></a>
   <a href="https://github.com/saxlamen/Lumax/stargazers"><img src="https://img.shields.io/github/stars/saxlamen/Lumax.svg?logo=github&style=for-the-badge" alt="GitHub stars"></a>
   <a href="https://github.com/saxlamen/Lumax/releases"><img src="https://img.shields.io/badge/macOS-15.0%2B-black.svg?style=for-the-badge&logo=apple&logoColor=white" alt="需要 macOS 15.0 或更高版本"></a>
+  <a href="https://ko-fi.com/saxcave"><img src="https://img.shields.io/badge/Ko--fi-Support%20Lumax-ff5e5b?style=for-the-badge&logo=ko-fi&logoColor=white" alt="在 Ko-fi 赞助 Lumax"></a>
 </div>
 
 ## ℹ️ 关于

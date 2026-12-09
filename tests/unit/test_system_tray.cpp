@@ -117,18 +117,22 @@ namespace {
     EXPECT_NE(tray_data.menu[2 + kPermissionsShift].submenu[3].cb, nullptr);
     EXPECT_EQ(tray_data.menu[2 + kPermissionsShift].submenu[4].text, nullptr);
     EXPECT_STREQ(tray_data.menu[3 + kPermissionsShift].text, "-");
-    EXPECT_STREQ(tray_data.menu[4 + kPermissionsShift].text, "Restart");
+    EXPECT_STREQ(tray_data.menu[4 + kPermissionsShift].text, "Support Lumax (Ko-fi)");
     EXPECT_NE(tray_data.menu[4 + kPermissionsShift].cb, nullptr);
-    EXPECT_STREQ(tray_data.menu[5 + kPermissionsShift].text, "Quit");
+    EXPECT_STREQ(tray_data.menu[5 + kPermissionsShift].text, "Restart");
     EXPECT_NE(tray_data.menu[5 + kPermissionsShift].cb, nullptr);
-    EXPECT_EQ(tray_data.menu[6 + kPermissionsShift].text, nullptr);
+    EXPECT_STREQ(tray_data.menu[6 + kPermissionsShift].text, "Quit");
+    EXPECT_NE(tray_data.menu[6 + kPermissionsShift].cb, nullptr);
+    EXPECT_EQ(tray_data.menu[7 + kPermissionsShift].text, nullptr);
   #else
     EXPECT_STREQ(tray_data.menu[1].text, "-");
-    EXPECT_STREQ(tray_data.menu[2].text, "Restart");
+    EXPECT_STREQ(tray_data.menu[2].text, "Support Lumax (Ko-fi)");
     EXPECT_NE(tray_data.menu[2].cb, nullptr);
-    EXPECT_STREQ(tray_data.menu[3].text, "Quit");
+    EXPECT_STREQ(tray_data.menu[3].text, "Restart");
     EXPECT_NE(tray_data.menu[3].cb, nullptr);
-    EXPECT_EQ(tray_data.menu[4].text, nullptr);
+    EXPECT_STREQ(tray_data.menu[4].text, "Quit");
+    EXPECT_NE(tray_data.menu[4].cb, nullptr);
+    EXPECT_EQ(tray_data.menu[5].text, nullptr);
   #endif
 
   // The upstream LizardByte donate menu was removed on purpose; keep it gone.
