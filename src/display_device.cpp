@@ -27,6 +27,9 @@
 #include "audio.h"
 #include "platform/common.h"
 #include "rtsp.h"
+#if defined SUNSHINE_TRAY && SUNSHINE_TRAY >= 1
+  #include "system_tray.h"
+#endif
 
 // platform-specific includes
 #ifdef _WIN32
@@ -1009,7 +1012,18 @@ namespace display_device {
     if (want_vdd && session.width > 0 && session.height > 0 && session.fps > 0) {
       auto vd_id = platf::virtual_display_create(session.width, session.height, session.fps);
       if (vd_id != 0) {
-        if (platf::virtual_display_was_reused()) {
+        if (platf::virtual_display_kept_for_active_session()) {
+          int active_w = 0;
+          int active_h = 0;
+          int active_fps = 0;
+          platf::virtual_display_get_active_mode(active_w, active_h, active_fps);
+          BOOST_LOG(warning) << "Virtual display " << vd_id << " is already in use by an active stream ("
+                             << active_w << "x" << active_h << "@" << active_fps << "Hz); keeping it instead of switching to "
+                             << session.width << "x" << session.height << "@" << session.fps << "Hz";
+#if defined SUNSHINE_TRAY && SUNSHINE_TRAY >= 1
+          system_tray::notify_virtual_display_busy(active_w, active_h, active_fps, session.width, session.height, session.fps);
+#endif
+        } else if (platf::virtual_display_was_reused()) {
           BOOST_LOG(info) << "Reusing persistent virtual display " << vd_id << " (" << session.width << "x" << session.height << "@" << session.fps << "Hz)";
         } else {
           BOOST_LOG(info) << "Created virtual display " << vd_id << " (" << session.width << "x" << session.height << "@" << session.fps << "Hz)";

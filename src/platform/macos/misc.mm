@@ -653,7 +653,7 @@ namespace platf {
   }
 
   void streaming_will_start() {
-    // Nothing to do
+    ::virtual_display_mark_active();
   }
 
   void streaming_will_stop() {
@@ -670,6 +670,14 @@ namespace platf {
 
   bool virtual_display_was_reused() {
     return ::virtual_display_was_reused();
+  }
+
+  bool virtual_display_kept_for_active_session() {
+    return ::virtual_display_kept_for_active_session();
+  }
+
+  void virtual_display_get_active_mode(int &width, int &height, int &fps) {
+    ::virtual_display_get_active_mode(&width, &height, &fps);
   }
 
   std::uint32_t virtual_display_get_id() {
