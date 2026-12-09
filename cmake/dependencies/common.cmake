@@ -118,6 +118,9 @@ pkg_check_modules(CURL REQUIRED libcurl)
 
 # miniupnp
 pkg_check_modules(MINIUPNP miniupnpc REQUIRED)
+if(APPLE AND LUMAX_PIXI_PREFIX AND MINIUPNP_LINK_LIBRARIES)
+    set(MINIUPNP_LIBRARIES ${MINIUPNP_LINK_LIBRARIES})
+endif()
 include_directories(SYSTEM ${MINIUPNP_INCLUDE_DIRS})
 
 # ffmpeg pre-compiled binaries
