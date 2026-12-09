@@ -1503,6 +1503,20 @@ namespace platf {
   bool virtual_display_was_reused();
 
   /**
+   * @brief Check whether virtual_display_create kept an active stream's display instead of switching modes.
+   * @return True if a conflicting resolution/fps request kept the existing active display.
+   */
+  bool virtual_display_kept_for_active_session();
+
+  /**
+   * @brief Get the currently active virtual display's dimensions and refresh rate.
+   * @param width Output width in pixels.
+   * @param height Output height in pixels.
+   * @param fps Output refresh rate in Hz.
+   */
+  void virtual_display_get_active_mode(int &width, int &height, int &fps);
+
+  /**
    * @brief Get the display ID of the currently active virtual display.
    *
    * @return The display ID, or 0 if no virtual display is active.

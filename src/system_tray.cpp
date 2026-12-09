@@ -1039,6 +1039,41 @@ namespace system_tray {
     tray_update(&tray);
   }
 
+  void notify_virtual_display_busy(
+    const int active_width,
+    const int active_height,
+    const int active_fps,
+    const int requested_width,
+    const int requested_height,
+    const int requested_fps
+  ) {
+    const std::scoped_lock lock(tray_state_mutex());
+    if (!tray_initialized_state().load()) {
+      return;
+    }
+
+    tray.notification_title = nullptr;
+    tray.notification_text = nullptr;
+    tray.notification_cb = nullptr;
+    tray.notification_icon = nullptr;
+    tray_update(&tray);
+
+    static std::string msg;
+    msg = std::format(
+      "Keeping {}x{}@{}Hz for the active stream instead of switching to {}x{}@{}Hz.",
+      active_width,
+      active_height,
+      active_fps,
+      requested_width,
+      requested_height,
+      requested_fps
+    );
+    tray.notification_title = "Virtual Display In Use";
+    tray.notification_text = msg.c_str();
+    tray.notification_icon = tray.icon ? tray.icon : tray.allIconPaths[0];
+    tray_update(&tray);
+  }
+
   void update_tray_pausing(std::string app_name) {
     const std::scoped_lock lock(tray_state_mutex());
     if (!tray_initialized_state().load()) {

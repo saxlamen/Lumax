@@ -28,6 +28,8 @@ static int vd_width = 0;
 static int vd_height = 0;
 static int vd_fps = 0;
 static bool vd_reused = false;
+static bool vd_kept_for_active = false;
+static int vd_active_sessions = 0;
 
 // Get the path to the vd_helper binary (same directory as sunshine)
 static NSString *helperPath(void) {
@@ -50,16 +52,39 @@ static NSString *helperPath(void) {
 uint32_t virtual_display_create(int width, int height, int fps) {
   pthread_mutex_lock(&vd_mutex);
   vd_reused = false;
+  vd_kept_for_active = false;
 
-  // Reuse existing persistent vd_helper if alive and parameters match
-  if (vd_helper_pid > 0 && vd_display_id != 0 && kill(vd_helper_pid, 0) == 0 && vd_width == width && vd_height == height && vd_fps == fps) {
-    NSLog(@"[Sunshine] Reusing persistent virtual display %u (pid=%d, %dx%d@%dHz)", vd_display_id, vd_helper_pid, width, height, fps);
-    kill(vd_helper_pid, SIGUSR1);
-    usleep(250000);  // 250ms for WindowServer main-display swap
-    vd_reused = true;
-    uint32_t reused_id = vd_display_id;
-    pthread_mutex_unlock(&vd_mutex);
-    return reused_id;
+  if (vd_helper_pid > 0 && vd_display_id != 0 && kill(vd_helper_pid, 0) == 0) {
+    // Reuse existing persistent vd_helper if parameters match
+    if (vd_width == width && vd_height == height && vd_fps == fps) {
+      NSLog(@"[Sunshine] Reusing persistent virtual display %u (pid=%d, %dx%d@%dHz)", vd_display_id, vd_helper_pid, width, height, fps);
+      kill(vd_helper_pid, SIGUSR1);
+      usleep(250000);  // 250ms for WindowServer main-display swap
+      vd_reused = true;
+      uint32_t reused_id = vd_display_id;
+      pthread_mutex_unlock(&vd_mutex);
+      return reused_id;
+    }
+
+    // Protect an active streaming session from having its virtual display killed mid-stream
+    if (vd_active_sessions > 0) {
+      NSLog(
+        @"[Sunshine] Keeping active virtual display %u (%dx%d@%dHz) for %d active session(s) instead of switching to %dx%d@%dHz",
+        vd_display_id,
+        vd_width,
+        vd_height,
+        vd_fps,
+        vd_active_sessions,
+        width,
+        height,
+        fps
+      );
+      vd_reused = true;
+      vd_kept_for_active = true;
+      uint32_t active_id = vd_display_id;
+      pthread_mutex_unlock(&vd_mutex);
+      return active_id;
+    }
   }
 
   // Destroy existing display if resolution/fps changed or child exited
@@ -197,10 +222,21 @@ uint32_t virtual_display_create(int width, int height, int fps) {
   return displayID;
 }
 
+void virtual_display_mark_active(void) {
+  pthread_mutex_lock(&vd_mutex);
+  if (vd_helper_pid > 0 && kill(vd_helper_pid, 0) == 0) {
+    ++vd_active_sessions;
+  }
+  pthread_mutex_unlock(&vd_mutex);
+}
+
 void virtual_display_deactivate(void) {
   pthread_mutex_lock(&vd_mutex);
 
-  if (vd_helper_pid > 0 && kill(vd_helper_pid, 0) == 0) {
+  if (vd_active_sessions > 0) {
+    --vd_active_sessions;
+  }
+  if (vd_active_sessions == 0 && vd_helper_pid > 0 && kill(vd_helper_pid, 0) == 0) {
     NSLog(@"[Sunshine] Deactivating virtual display %u (keeping vd_helper pid=%d alive)", vd_display_id, vd_helper_pid);
     kill(vd_helper_pid, SIGUSR2);
   }
@@ -230,6 +266,8 @@ void virtual_display_destroy(void) {
     vd_height = 0;
     vd_fps = 0;
     vd_reused = false;
+    vd_kept_for_active = false;
+    vd_active_sessions = 0;
     NSLog(@"[Sunshine] Destroyed virtual display %u", old_id);
     [[NSFileManager defaultManager] removeItemAtPath:@"/tmp/sunshine_vd_id" error:nil];
   }
@@ -242,6 +280,27 @@ bool virtual_display_was_reused(void) {
   bool result = vd_reused;
   pthread_mutex_unlock(&vd_mutex);
   return result;
+}
+
+bool virtual_display_kept_for_active_session(void) {
+  pthread_mutex_lock(&vd_mutex);
+  bool result = vd_kept_for_active;
+  pthread_mutex_unlock(&vd_mutex);
+  return result;
+}
+
+void virtual_display_get_active_mode(int *width, int *height, int *fps) {
+  pthread_mutex_lock(&vd_mutex);
+  if (width) {
+    *width = vd_width;
+  }
+  if (height) {
+    *height = vd_height;
+  }
+  if (fps) {
+    *fps = vd_fps;
+  }
+  pthread_mutex_unlock(&vd_mutex);
 }
 
 uint32_t virtual_display_get_id(void) {

@@ -170,6 +170,25 @@ namespace system_tray {
 #endif
 
   /**
+   * @brief Show a notification when a new stream keeps an active virtual display's mode.
+   *
+   * @param active_width Current virtual display width in pixels.
+   * @param active_height Current virtual display height in pixels.
+   * @param active_fps Current virtual display refresh rate in Hz.
+   * @param requested_width Newly requested width in pixels.
+   * @param requested_height Newly requested height in pixels.
+   * @param requested_fps Newly requested refresh rate in Hz.
+   */
+  void notify_virtual_display_busy(
+    int active_width,
+    int active_height,
+    int active_fps,
+    int requested_width,
+    int requested_height,
+    int requested_fps
+  );
+
+  /**
    * @brief Initializes and runs the system tray in a separate thread.
    * @return 0 if initialization was successful, non-zero otherwise.
    */

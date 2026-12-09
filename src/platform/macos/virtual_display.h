@@ -37,6 +37,25 @@ extern "C" {
   bool virtual_display_was_reused(void);
 
   /**
+   * @brief Check whether the most recent virtual_display_create kept an existing display because another stream was active.
+   * @return true if a conflicting resolution/fps request kept the active stream's display.
+   */
+  bool virtual_display_kept_for_active_session(void);
+
+  /**
+   * @brief Read the active virtual display's configured dimensions and refresh rate.
+   * @param width Output width in pixels, or NULL.
+   * @param height Output height in pixels, or NULL.
+   * @param fps Output refresh rate in Hz, or NULL.
+   */
+  void virtual_display_get_active_mode(int *width, int *height, int *fps);
+
+  /**
+   * @brief Mark that a streaming session has started using the virtual display.
+   */
+  void virtual_display_mark_active(void);
+
+  /**
    * @brief Get the display ID of the currently active virtual display.
    * @return The CGDirectDisplayID, or 0 if no virtual display is active.
    */
