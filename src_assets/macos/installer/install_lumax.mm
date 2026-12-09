@@ -6,6 +6,7 @@
 // system includes
 #import <Cocoa/Cocoa.h>
 #include <dispatch/dispatch.h>
+#include <signal.h>
 #include <unistd.h>
 
 namespace {
@@ -223,6 +224,30 @@ namespace {
 
     NSDate *const force_deadline = [NSDate dateWithTimeIntervalSinceNow:2.0];
     while ([force_deadline timeIntervalSinceNow] > 0) {
+      bool any_alive = false;
+      for (NSRunningApplication *app in running) {
+        if (!app.terminated) {
+          any_alive = true;
+          break;
+        }
+      }
+      if (!any_alive) {
+        return true;
+      }
+      [[NSRunLoop currentRunLoop] runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
+    }
+
+    // forceTerminate may deliver SIGTERM or return NO while NSApplication is mid-teardown;
+    // escalate to SIGKILL and clean up any orphaned virtual display helper before replacing the bundle.
+    for (NSRunningApplication *app in running) {
+      if (!app.terminated && app.processIdentifier > 0) {
+        kill(app.processIdentifier, SIGKILL);
+      }
+    }
+    run_task(@"/usr/bin/pkill", @[@"-f", [kApplicationsDir stringByAppendingPathComponent:@"Lumax.app/Contents/MacOS/vd_helper"]]);
+
+    NSDate *const kill_deadline = [NSDate dateWithTimeIntervalSinceNow:2.0];
+    while ([kill_deadline timeIntervalSinceNow] > 0) {
       bool any_alive = false;
       for (NSRunningApplication *app in running) {
         if (!app.terminated) {
