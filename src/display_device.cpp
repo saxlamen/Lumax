@@ -1006,6 +1006,34 @@ namespace display_device {
     revert_configuration_unlocked(revert_option_e::try_indefinitely_with_delay);
   }
 
+#ifdef __APPLE__
+  namespace {
+    /**
+     * @brief Log and post a tray notification when an active virtual display keeps its current mode.
+     *
+     * @param vd_id Active virtual display ID.
+     * @param active_w Active virtual display width.
+     * @param active_h Active virtual display height.
+     * @param active_fps Active virtual display refresh rate.
+     * @param session Incoming session requesting a different mode.
+     */
+    void log_and_notify_virtual_display_busy(
+      const uint32_t vd_id,
+      const int active_w,
+      const int active_h,
+      const int active_fps,
+      const rtsp_stream::launch_session_t &session
+    ) {
+      BOOST_LOG(warning) << "Virtual display " << vd_id << " is already in use by an active stream ("
+                         << active_w << "x" << active_h << "@" << active_fps << "Hz); keeping it instead of switching to "
+                         << session.width << "x" << session.height << "@" << session.fps << "Hz";
+#if defined SUNSHINE_TRAY && SUNSHINE_TRAY >= 1
+      system_tray::notify_virtual_display_busy(active_w, active_h, active_fps, session.width, session.height, session.fps);
+#endif
+    }
+  }  // namespace
+#endif
+
   void create_virtual_display([[maybe_unused]] const config::video_t &video_config, [[maybe_unused]] const rtsp_stream::launch_session_t &session) {
 #ifdef __APPLE__
     const bool want_vdd = session.use_vdd.value_or(video_config.virtual_display == "enabled");
@@ -1017,12 +1045,7 @@ namespace display_device {
           int active_h = 0;
           int active_fps = 0;
           platf::virtual_display_get_active_mode(active_w, active_h, active_fps);
-          BOOST_LOG(warning) << "Virtual display " << vd_id << " is already in use by an active stream ("
-                             << active_w << "x" << active_h << "@" << active_fps << "Hz); keeping it instead of switching to "
-                             << session.width << "x" << session.height << "@" << session.fps << "Hz";
-#if defined SUNSHINE_TRAY && SUNSHINE_TRAY >= 1
-          system_tray::notify_virtual_display_busy(active_w, active_h, active_fps, session.width, session.height, session.fps);
-#endif
+          log_and_notify_virtual_display_busy(vd_id, active_w, active_h, active_fps, session);
         } else if (platf::virtual_display_was_reused()) {
           BOOST_LOG(info) << "Reusing persistent virtual display " << vd_id << " (" << session.width << "x" << session.height << "@" << session.fps << "Hz)";
         } else {
@@ -1033,6 +1056,32 @@ namespace display_device {
       } else {
         BOOST_LOG(warning) << "Failed to create virtual display, falling back to existing display";
       }
+    }
+#endif
+  }
+
+  void notify_virtual_display_conflict_if_needed([[maybe_unused]] const config::video_t &video_config, [[maybe_unused]] const rtsp_stream::launch_session_t &session) {
+#ifdef __APPLE__
+    const bool want_vdd = session.use_vdd.value_or(video_config.virtual_display == "enabled");
+    if (!want_vdd || session.width <= 0 || session.height <= 0 || session.fps <= 0) {
+      return;
+    }
+
+    const auto vd_id = platf::virtual_display_get_id();
+    if (vd_id == 0) {
+      return;
+    }
+
+    int active_w = 0;
+    int active_h = 0;
+    int active_fps = 0;
+    platf::virtual_display_get_active_mode(active_w, active_h, active_fps);
+    if (active_w <= 0 || active_h <= 0 || active_fps <= 0) {
+      return;
+    }
+
+    if (active_w != session.width || active_h != session.height || active_fps != session.fps) {
+      log_and_notify_virtual_display_busy(vd_id, active_w, active_h, active_fps, session);
     }
 #endif
   }

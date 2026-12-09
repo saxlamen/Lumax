@@ -128,6 +128,14 @@ namespace display_device {
   void create_virtual_display(const config::video_t &video_config, const rtsp_stream::launch_session_t &session);
 
   /**
+   * @brief Notify the user when an additional session requests a conflicting virtual display mode (macOS only).
+   *
+   * @param video_config User's video related configuration.
+   * @param session Session information containing requested width, height, and fps.
+   */
+  void notify_virtual_display_conflict_if_needed(const config::video_t &video_config, const rtsp_stream::launch_session_t &session);
+
+  /**
    * @brief Reset persisted display state and the captured initial state.
    *
    * This is normally used to get out of the "broken" state where the algorithm wants
