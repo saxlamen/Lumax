@@ -636,10 +636,12 @@
   "resource_card": {
     "documentation": "Documentation",
     "github_discussions": "GitHub Discussions",
+    "github_repo": "GitHub",
     "legal": "Legal",
     "legal_desc": "By continuing to use this software you agree to the terms and conditions in the following documents.",
     "license": "License",
     "lizardbyte_website": "LizardByte Website",
+    "report_issue": "Report an Issue",
     "resources": "Resources",
     "support_kofi": "Support on Ko-fi",
     "third_party_notice": "Third Party Notice"
