@@ -314,8 +314,13 @@
           ? this.apps.filter(app => app.category === this.selectedCategory)
           : this.apps;
 
-        // Sort by official status first, then by GitHub stars
+        // Pin VoidLink Extreme and VoidLink at the front, then sort by official status and GitHub stars.
+        const pinnedOrder = { 'voidlink-extreme': 0, 'voidlink': 1 };
         return filtered.slice().sort((a, b) => {
+          const aPinned = pinnedOrder[a.id] ?? Number.MAX_SAFE_INTEGER;
+          const bPinned = pinnedOrder[b.id] ?? Number.MAX_SAFE_INTEGER;
+          if (aPinned !== bPinned) return aPinned - bPinned;
+
           // Official apps first
           if (a.official && !b.official) return -1;
           if (!a.official && b.official) return 1;
@@ -351,7 +356,77 @@
           }
 
           const data = await response.json();
-          this.apps = data.apps || [];
+          const remoteApps = data.apps || [];
+          const existingIds = new Set(remoteApps.map(app => app.id));
+          const shouldInjectVoidLink = Array.isArray(data.categories) && data.categories.length > 0;
+          const voidLinkApps = !shouldInjectVoidLink ? [] : [
+            {
+              id: 'voidlink-extreme',
+              name: 'VoidLink - Extreme',
+              tagline: 'Touch oriented, controller friendly client for iOS/tvOS',
+              description: 'High-performance iOS/tvOS client with HDR10, YUV 4:4:4, 120 FPS frame generation, virtual display flags, and Game Mode support.',
+              category: 'sunshine:client',
+              platforms: ['ios', 'tv'],
+              icon: 'https://github.com/The-Fried-Fish.png',
+              links: {
+                github: 'https://github.com/The-Fried-Fish/VoidLink-previously-moonlight-zwm',
+                download: 'https://apps.apple.com/app/voidlink-extreme/id6755103808',
+              },
+              icons: [
+                {
+                  src: 'https://cdn.jsdelivr.net/npm/simple-icons@16/icons/ios.svg',
+                  alt: 'iOS',
+                  invert: true,
+                },
+                {
+                  src: 'https://cdn.jsdelivr.net/npm/simple-icons@16/icons/appletv.svg',
+                  alt: 'Apple TV',
+                  invert: true,
+                },
+              ],
+              downloads: [
+                {
+                  label: 'Download on the App Store',
+                  url: 'https://apps.apple.com/app/voidlink-extreme/id6755103808',
+                  img: 'https://developer.apple.com/assets/elements/badges/download-on-the-app-store.svg',
+                },
+              ],
+            },
+            {
+              id: 'voidlink',
+              name: 'VoidLink',
+              tagline: 'Original App Store release (Mainland China, KR, VN)',
+              description: 'Original VoidLink utility release for regions where the Game-categorized VoidLink Extreme edition is unavailable.',
+              category: 'sunshine:client',
+              platforms: ['ios', 'tv'],
+              icon: 'https://github.com/The-Fried-Fish.png',
+              links: {
+                github: 'https://github.com/The-Fried-Fish/VoidLink-previously-moonlight-zwm',
+                download: 'https://apps.apple.com/app/voidlink/id6747717070',
+              },
+              icons: [
+                {
+                  src: 'https://cdn.jsdelivr.net/npm/simple-icons@16/icons/ios.svg',
+                  alt: 'iOS',
+                  invert: true,
+                },
+                {
+                  src: 'https://cdn.jsdelivr.net/npm/simple-icons@16/icons/appletv.svg',
+                  alt: 'Apple TV',
+                  invert: true,
+                },
+              ],
+              downloads: [
+                {
+                  label: 'Download on the App Store',
+                  url: 'https://apps.apple.com/app/voidlink/id6747717070',
+                  img: 'https://developer.apple.com/assets/elements/badges/download-on-the-app-store.svg',
+                },
+              ],
+            },
+          ].filter(app => !existingIds.has(app.id));
+
+          this.apps = [...voidLinkApps, ...remoteApps];
           this.categories = data.categories || [];
         } catch (err) {
           console.error('Error loading featured apps:', err);
