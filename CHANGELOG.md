@@ -10,6 +10,20 @@ a long release timeline.
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-09
+
+### Added
+
+- Pin **VoidLink - Extreme** at the top of Web UI Featured Apps with its App Store icon, GitHub metadata, and README screenshots.
+- Expose macOS HDR10 tuning options (`hdr_min_luminance`, `hdr_max_content_light_level`, `hdr_max_frame_avg_light_level`) in the VideoToolbox settings tab, and add clipboard sync diagnostics logs.
+
+### Fixed
+
+- Hardware-scale VideoToolbox frames with `VTPixelTransferSession` (`kVTScalingMode_Letterbox`) when a secondary client streams at a different resolution than the active virtual display, preventing black screens.
+- Protect an active virtual display from concurrent resolution switches and fire the tray notification (`notify_virtual_display_busy`) when a second client connects with a conflicting mode.
+- Allow shutdown to flush client termination packets before exiting on quit requests, and escalate `Install Lumax.app` process termination to `SIGKILL` with `vd_helper` cleanup if Lumax resists `terminate`.
+- Hide the inapplicable pen/touch input toggle on macOS and clarify that the gamepad emulation dropdown applies only to the optional Virtual HID Broker.
+
 ## [1.0.1] - 2026-12-09
 
 ### Added
