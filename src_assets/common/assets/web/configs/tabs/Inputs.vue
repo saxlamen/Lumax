@@ -169,7 +169,7 @@ watch(
         <option v-if="!vigembusOnly" value="ds5">{{ $t("config.gamepad_ds5") }}</option>
         <option v-if="!vigembusOnly" value="switch">{{ $t("config.gamepad_switch") }}</option>
       </select>
-      <div class="form-text">{{ $t('config.gamepad_desc') }}</div>
+      <div class="form-text">{{ $t(platform === 'macos' ? 'config.gamepad_desc_macos' : 'config.gamepad_desc') }}</div>
     </div>
 
     <!-- Additional options based on gamepad type -->
