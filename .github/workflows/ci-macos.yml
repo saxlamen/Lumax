@@ -3,10 +3,8 @@ name: CI-macOS
 permissions: {}
 
 on:
-  # A push or pull request builds and packages the DMG without signing it, so the artifact is
-  # there to look at without needing the Apple secrets.
-  push:
-    branches: [main]
+  # Run on pull requests, manual dispatch (pre-release check), and workflow_call from release.yml.
+  # Regular pushes to main intentionally skip CI to avoid macOS runner queue contention.
   pull_request:
   workflow_dispatch:
     inputs:
