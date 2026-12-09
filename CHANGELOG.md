@@ -10,7 +10,7 @@ a long release timeline.
 
 ## [Unreleased]
 
-## [1.0.3] - 2026-12-09
+## [1.0.2] - 2026-12-09
 
 ### Added
 
