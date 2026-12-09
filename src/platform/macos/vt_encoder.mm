@@ -41,6 +41,13 @@ namespace {
         VTCompressionSessionInvalidate(session);
         CFRelease(session);
       }
+      if (transfer_session) {
+        VTPixelTransferSessionInvalidate(transfer_session);
+        CFRelease(transfer_session);
+      }
+      if (scaled_pool) {
+        CVPixelBufferPoolRelease(scaled_pool);
+      }
     }
 
     /**
@@ -134,9 +141,8 @@ namespace {
         return {};
       }
 
-      if (CVPixelBufferGetWidth(pixel_buffer) != (size_t) width || CVPixelBufferGetHeight(pixel_buffer) != (size_t) height) {
-        BOOST_LOG(error) << "VideoToolbox captured frame is "sv << CVPixelBufferGetWidth(pixel_buffer) << 'x' << CVPixelBufferGetHeight(pixel_buffer)
-                         << " but the session expects "sv << width << 'x' << height;
+      CVPixelBufferRef encode_input = scale_frame_if_needed(pixel_buffer);
+      if (!encode_input) {
         return {};
       }
 
@@ -156,7 +162,8 @@ namespace {
         CFDictionarySetValue(options, kVTEncodeFrameOptionKey_ForceKeyFrame, kCFBooleanTrue);
         frame_options = options;
       }
-      const auto encode_status = VTCompressionSessionEncodeFrame(session, pixel_buffer, CMTimeMake(frame_index, framerate), kCMTimeInvalid, frame_options, nullptr, nullptr);
+      const auto encode_status = VTCompressionSessionEncodeFrame(session, encode_input, CMTimeMake(frame_index, framerate), kCMTimeInvalid, frame_options, nullptr, nullptr);
+      CFRelease(encode_input);
       if (frame_options) {
         CFRelease(frame_options);
       }
@@ -344,7 +351,81 @@ namespace {
       set_property(kVTCompressionPropertyKey_YCbCrMatrix, matrix, "YCbCrMatrix"sv);
     }
 
+    /**
+     * @brief Hardware-scale a frame when the shared capture size differs from this session's size.
+     *
+     * @param source Captured pixel buffer.
+     * @return Retained pixel buffer matching @ref width x @ref height, or nullptr on failure.
+     */
+    CVPixelBufferRef scale_frame_if_needed(CVPixelBufferRef source) {
+      const size_t src_w = CVPixelBufferGetWidth(source);
+      const size_t src_h = CVPixelBufferGetHeight(source);
+      if (src_w == static_cast<size_t>(width) && src_h == static_cast<size_t>(height)) {
+        CFRetain(source);
+        return source;
+      }
+
+      if (!transfer_session) {
+        const auto status = VTPixelTransferSessionCreate(kCFAllocatorDefault, &transfer_session);
+        if (status != noErr || !transfer_session) {
+          BOOST_LOG(error) << "VTPixelTransferSessionCreate failed: "sv << status;
+          transfer_session = nullptr;
+          return nullptr;
+        }
+        VTSessionSetProperty(transfer_session, kVTPixelTransferPropertyKey_ScalingMode, kVTScalingMode_Letterbox);
+      }
+
+      const OSType src_format = CVPixelBufferGetPixelFormatType(source);
+      if (!scaled_pool || scaled_pool_format != src_format) {
+        if (scaled_pool) {
+          CVPixelBufferPoolRelease(scaled_pool);
+          scaled_pool = nullptr;
+        }
+        CFMutableDictionaryRef io_surface_props = CFDictionaryCreateMutable(kCFAllocatorDefault, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+        CFMutableDictionaryRef attrs = CFDictionaryCreateMutable(kCFAllocatorDefault, 4, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+        CFNumberRef w_num = CFNumberCreate(kCFAllocatorDefault, kCFNumberIntType, &width);
+        CFNumberRef h_num = CFNumberCreate(kCFAllocatorDefault, kCFNumberIntType, &height);
+        const int fmt_int = static_cast<int>(src_format);
+        CFNumberRef fmt_num = CFNumberCreate(kCFAllocatorDefault, kCFNumberSInt32Type, &fmt_int);
+        CFDictionarySetValue(attrs, kCVPixelBufferWidthKey, w_num);
+        CFDictionarySetValue(attrs, kCVPixelBufferHeightKey, h_num);
+        CFDictionarySetValue(attrs, kCVPixelBufferPixelFormatTypeKey, fmt_num);
+        CFDictionarySetValue(attrs, kCVPixelBufferIOSurfacePropertiesKey, io_surface_props);
+        const auto pool_status = CVPixelBufferPoolCreate(kCFAllocatorDefault, nullptr, attrs, &scaled_pool);
+        CFRelease(fmt_num);
+        CFRelease(h_num);
+        CFRelease(w_num);
+        CFRelease(attrs);
+        CFRelease(io_surface_props);
+        if (pool_status != kCVReturnSuccess || !scaled_pool) {
+          BOOST_LOG(error) << "CVPixelBufferPoolCreate failed for scaled VideoToolbox frame: "sv << pool_status;
+          scaled_pool = nullptr;
+          return nullptr;
+        }
+        scaled_pool_format = src_format;
+      }
+
+      CVPixelBufferRef scaled = nullptr;
+      const auto buf_status = CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, scaled_pool, &scaled);
+      if (buf_status != kCVReturnSuccess || !scaled) {
+        BOOST_LOG(error) << "CVPixelBufferPoolCreatePixelBuffer failed: "sv << buf_status;
+        return nullptr;
+      }
+
+      const auto transfer_status = VTPixelTransferSessionTransferImage(transfer_session, source, scaled);
+      if (transfer_status != noErr) {
+        BOOST_LOG(error) << "VTPixelTransferSessionTransferImage failed ("sv << src_w << 'x' << src_h << " -> " << width << 'x' << height << "): "sv << transfer_status;
+        CVPixelBufferRelease(scaled);
+        return nullptr;
+      }
+      CVBufferPropagateAttachments(source, scaled);
+      return scaled;
+    }
+
     VTCompressionSessionRef session = nullptr;
+    VTPixelTransferSessionRef transfer_session = nullptr;
+    CVPixelBufferPoolRef scaled_pool = nullptr;
+    OSType scaled_pool_format = 0;
     int width = 0;
     int height = 0;
     int framerate = 60;
