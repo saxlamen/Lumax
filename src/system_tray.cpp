@@ -173,9 +173,21 @@ namespace system_tray {
   constexpr auto LIBVIRTUALHID_RELEASES_URL = "https://github.com/LizardByte/libvirtualhid/releases/latest"sv;  ///< Latest Virtual HID Broker release.
   #endif
 
+  constexpr auto LUMAX_SUPPORT_URL = "https://ko-fi.com/saxcave"sv;  ///< Ko-fi support page for Lumax.
+
   void tray_open_ui_cb([[maybe_unused]] struct tray_menu *item) {
     BOOST_LOG(info) << "Opening UI from system tray"sv;
     launch_ui();
+  }
+
+  /**
+   * @brief Open the Lumax Ko-fi support page from the system tray.
+   *
+   * @param item Triggered tray menu item.
+   */
+  void tray_support_cb([[maybe_unused]] struct tray_menu *item) {
+    BOOST_LOG(info) << "Opening Ko-fi support page from system tray"sv;
+    platf::open_url(std::string {LUMAX_SUPPORT_URL});
   }
 
   #if defined(_WIN32) || defined(__APPLE__)
@@ -396,6 +408,7 @@ namespace system_tray {
   #ifdef _WIN32
         {.text = "Reset Display Device Config", .cb = tray_reset_display_device_config_cb},
   #endif
+        {.text = "Support Lumax (Ko-fi)", .cb = tray_support_cb},
         {.text = "Restart", .cb = tray_restart_cb},
         {.text = "Quit", .cb = tray_quit_cb},
         {.text = nullptr}

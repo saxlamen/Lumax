@@ -18,6 +18,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--only-blue.svg?style=for-the-badge" alt="License: GPL-3.0-only"></a>
   <a href="https://github.com/saxlamen/Lumax/stargazers"><img src="https://img.shields.io/github/stars/saxlamen/Lumax.svg?logo=github&style=for-the-badge" alt="GitHub stars"></a>
   <a href="https://github.com/saxlamen/Lumax/releases"><img src="https://img.shields.io/badge/macOS-15.0%2B-black.svg?style=for-the-badge&logo=apple&logoColor=white" alt="Requires macOS 15.0 or newer"></a>
+  <a href="https://ko-fi.com/saxcave"><img src="https://img.shields.io/badge/Ko--fi-Support%20Lumax-ff5e5b?style=for-the-badge&logo=ko-fi&logoColor=white" alt="Support Lumax on Ko-fi"></a>
 </div>
 
 ## ℹ️ About

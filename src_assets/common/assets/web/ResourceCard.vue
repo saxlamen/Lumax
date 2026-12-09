@@ -19,6 +19,10 @@
                   <SimpleIcon icon="GitHub" :size="18" class="icon"></SimpleIcon>
                   {{ $t('resource_card.github_discussions') }}
                 </a>
+                <a class="btn btn-warning" href="https://ko-fi.com/saxcave" target="_blank">
+                  <Heart :size="18" class="icon"></Heart>
+                  {{ $t('resource_card.support_kofi') }}
+                </a>
             </div>
         </div>
     </div>
@@ -49,6 +53,7 @@ import {
   BookOpen,
   FileText,
   Globe,
+  Heart,
 } from '@lucide/vue'
 import SimpleIcon from './SimpleIcon.vue'
 
@@ -65,6 +70,7 @@ export default {
     BookOpen,
     FileText,
     Globe,
+    Heart,
   },
   computed: {
     documentationUrl() {
