@@ -10,6 +10,18 @@ a long release timeline.
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-09
+
+### Added
+
+- Native HID gamepad rumble feedback (`IOHIDUserDeviceRegisterSetReportBlock` with Xbox One S Bluetooth Report ID `0x03`), including main and trigger rumble support without needing the Virtual HID Broker.
+- Ko-fi support links (`https://ko-fi.com/saxcave`) in `.github/FUNDING.yml`, `package.json`, READMEs, Web UI Resources card, and the macOS tray menu.
+
+### Fixed
+
+- Resolved SHA-1 signing identities via `security find-identity` during macOS packaging so CI builds properly embed `Lumax-DeveloperID.provisionprofile` and the `com.apple.developer.hid.virtual.device` entitlement for native gamepads.
+- Updated Web UI `ResourceCard` and Legal links to point to `saxlamen/Lumax` instead of upstream LizardByte/Sunshine pages.
+
 ## [1.0.0] - 2026-12-08
 
 The first version of this fork. It grew out of [Lumen](https://github.com/lumaaaaaa/Lumen), an
