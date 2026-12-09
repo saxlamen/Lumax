@@ -18,7 +18,18 @@ else()
     # - or one without a team suffix - the file is not generated and the embed block below
     # skips the HID entitlements, the same behaviour as a missing profile.
     set(LUMAX_TEAM_ID "")
-    if(APPLE_CODESIGN_IDENTITY MATCHES "\\(([A-Z0-9]+)\\)$")
+    set(LUMAX_CODESIGN_DESC "${APPLE_CODESIGN_IDENTITY}")
+    if(APPLE_CODESIGN_IDENTITY AND NOT APPLE_CODESIGN_IDENTITY MATCHES "\\(([A-Z0-9]+)\\)$")
+        execute_process(COMMAND /usr/bin/security find-identity -v -p codesigning
+            OUTPUT_VARIABLE _sec_identities
+            ERROR_QUIET
+            OUTPUT_STRIP_TRAILING_WHITESPACE)
+        string(REGEX MATCH "[^\n]*${APPLE_CODESIGN_IDENTITY}[^\n]*" _matched_id_line "${_sec_identities}")
+        if(_matched_id_line)
+            set(LUMAX_CODESIGN_DESC "${_matched_id_line}")
+        endif()
+    endif()
+    if(LUMAX_CODESIGN_DESC MATCHES "\\(([A-Z0-9]+)\\)")
         set(LUMAX_TEAM_ID "${CMAKE_MATCH_1}")
     endif()
     if(LUMAX_TEAM_ID)
@@ -165,7 +176,7 @@ else()
               file(READ \"\${_profile_src}\" _profile_bytes HEX)
               # 50726f766973696f6e656444657669636573 == ProvisionedDevices (present in Development profiles, absent in Developer ID)
               string(FIND \"\${_profile_bytes}\" \"50726f766973696f6e656444657669636573\" _is_dev_profile)
-              set(_id_str \"${APPLE_CODESIGN_IDENTITY}\")
+              set(_id_str \"${LUMAX_CODESIGN_DESC}\")
               if((NOT _is_dev_profile EQUAL -1 AND _id_str MATCHES \"Apple Development\") OR
                  (_is_dev_profile EQUAL -1 AND _id_str MATCHES \"Developer ID\"))
                   file(COPY_FILE \"\${_profile_src}\" \"\${_app}/Contents/embedded.provisionprofile\")
