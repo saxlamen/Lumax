@@ -743,7 +743,7 @@
     "virtual_gamepad_drivers_desc": "Installed versions are compared with each project's latest stable GitHub release. Prereleases are ignored.",
     "virtual_gamepad_licensed_all_desc": "Virtual HID Broker is installed, licensed, and ready. Lumax will prefer it for full virtual input support and keep ViGEmBus available as a limited fallback.",
     "virtual_gamepad_licensed_desc": "Virtual HID Broker is installed, licensed, and ready for full virtual input support.",
-    "virtual_gamepad_macos_desc": "On macOS, Lumax creates virtual gamepads through a native HID device that needs only the app's entitlement; the separate Virtual HID Broker is optional. The broker adds the full upstream feature set, such as rumble and feedback.",
+    "virtual_gamepad_macos_desc": "On macOS, Lumax creates virtual gamepads with rumble feedback through a native HID device that needs only the app's entitlement; the separate Virtual HID Broker is optional. The broker adds extra upstream features such as motion sensors, touchpads, and LEDs.",
     "virtual_gamepad_none_desc": "Virtual gamepad emulation is disabled in Input configuration.",
     "virtual_gamepad_unset_desc": "Choose which Windows virtual gamepad drivers Lumax may use. Virtual HID Broker is an optional paid upgrade. ViGEmBus has limited features and has reached end of life.",
     "virtual_gamepad_vigembus_desc": "Lumax is using ViGEmBus for limited Xbox 360 and DualShock 4 emulation and SendInput for keyboard and mouse. ViGEmBus has reached end of life. Consider upgrading to Virtual HID Broker for broader, actively supported virtual input.",
