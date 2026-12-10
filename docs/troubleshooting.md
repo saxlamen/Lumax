@@ -153,8 +153,12 @@ When a session ends, Lumax summarises what it moved:
 Clipboard sync for this session: 3 sent, 2 received, 1 dropped
 ```
 
+`dropped` counts only the failures in the table above. An echo is not counted, because handing back
+something Lumax had just sent is working as intended rather than a failure.
+
 When the log shows no `Clipboard sync` lines at all during a copy, the client never sent one, which
-points back at the offer decision above.
+points back at the offer decision above. That also covers an item too large for one frame: the client
+tests its own frame size before sending, so nothing reaches the log at all.
 
 ### Dynamic session lookup failed
 If you get this error:

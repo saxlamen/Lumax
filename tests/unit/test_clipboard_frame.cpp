@@ -11,6 +11,7 @@
 #include "../tests_common.h"
 
 // standard includes
+#include <array>
 #include <random>
 #include <string>
 #include <string_view>
@@ -278,4 +279,56 @@ TEST(ClipboardEchoTokensTest, ClearForgetsEveryToken) {
 
   EXPECT_EQ(echoes.size(), 0U);
   EXPECT_FALSE(echoes.is_echo(10));
+}
+
+TEST(ClipboardEchoTokensTest, ZeroIsNeverAnEcho) {
+  clipboard_frame::echo_tokens_t echoes;
+
+  // A client that supplies no token sends zero for every item. Remembering it made
+  // the first item classify every later one as an echo, so only the first was ever
+  // accepted.
+  echoes.remember(0);
+
+  EXPECT_FALSE(echoes.is_echo(0));
+  EXPECT_EQ(echoes.size(), 0U);
+}
+
+TEST(ClipboardEchoTokensTest, RepeatedZeroTokensAreEachAccepted) {
+  clipboard_frame::echo_tokens_t echoes;
+  std::default_random_engine engine {7};
+
+  // The first item is accepted and remembered; a client that sends no token sends
+  // zero again for the next one, and that must not be mistaken for the first.
+  EXPECT_FALSE(echoes.is_echo(0));
+  echoes.remember(0);
+
+  EXPECT_FALSE(echoes.is_echo(0));
+  echoes.remember(0);
+
+  EXPECT_FALSE(echoes.is_echo(0));
+  EXPECT_EQ(echoes.size(), 0U);
+}
+
+TEST(ClipboardEchoTokensTest, IssuedTokensAreNeverZero) {
+  clipboard_frame::echo_tokens_t echoes;
+  const std::array<std::uint32_t, 4> seeds {0, 1, 0x5EED, 0xFFFFFF};
+
+  for (const std::uint32_t seed : seeds) {
+    std::default_random_engine engine {seed};
+
+    for (int attempt = 0; attempt < 32; ++attempt) {
+      EXPECT_NE(echoes.issue(engine), 0U) << "seed " << seed << " attempt " << attempt;
+    }
+  }
+}
+
+TEST(ClipboardEchoTokensTest, ANonZeroEchoIsStillRecognised) {
+  clipboard_frame::echo_tokens_t echoes;
+
+  // Zero being free does not weaken the check for tokens that do carry meaning.
+  const std::uint32_t token = 0x1234ABCD;
+  echoes.remember(token);
+
+  EXPECT_TRUE(echoes.is_echo(token));
+  EXPECT_FALSE(echoes.is_echo(0));
 }

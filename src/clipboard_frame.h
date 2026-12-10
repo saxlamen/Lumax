@@ -134,6 +134,8 @@ namespace clipboard_frame {
     /**
      * @brief Draw a token and record it as recently issued.
      *
+     * Issued tokens are never zero, so zero stays free to mean "no token".
+     *
      * @param engine Source of randomness.
      * @return The token that was issued and remembered.
      */
@@ -142,12 +144,17 @@ namespace clipboard_frame {
     /**
      * @brief Record a token seen on the wire.
      *
+     * Zero is ignored: a client that supplies no token sends zero for every item,
+     * and remembering it would classify every later item as an echo of the first.
+     *
      * @param token Token to remember.
      */
     void remember(std::uint32_t token);
 
     /**
      * @brief Report whether a token was issued or received recently.
+     *
+     * Zero never matches, for the same reason it is never remembered.
      *
      * @param token Token to look up.
      * @return True when the token is inside the retained history.
