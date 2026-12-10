@@ -691,7 +691,12 @@ namespace rtsp_stream {
     void insert(const std::shared_ptr<stream::session_t> &session) {
       auto lg = _session_slots.lock();
       _session_slots->emplace(session);
-      BOOST_LOG(info) << "New streaming session started [active sessions: "sv << _session_slots->size() << ']';
+
+      // Name the client: which client connected decides whether clipboard sync can
+      // work at all, and without this the log cannot say.
+      const auto &name = stream::session::client_name(*session);
+      BOOST_LOG(info) << "New streaming session started for client "sv << (name.empty() ? "[unnamed]" : name)
+                      << " [active sessions: "sv << _session_slots->size() << ']';
     }
 
     /**
@@ -1359,6 +1364,11 @@ namespace rtsp_stream {
                         << " (client x-ml-general.featureFlags=0x"sv << std::hex << config.mlFeatureFlags
                         << std::dec << ")"sv;
       }
+
+      // Say which client, because whether it can carry clipboard at all depends on
+      // the client, and the offer decision above cannot tell them apart.
+      BOOST_LOG(info) << "Clipboard client: "sv
+                      << (session.client_name.empty() ? "[unnamed]" : session.client_name);
     }
 #endif
 

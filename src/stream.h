@@ -96,6 +96,14 @@ namespace stream {
     const std::string &client_cert(session_t &session);
 
     /**
+     * @brief Return the friendly name of the paired client for a stream session.
+     *
+     * @param session Active streaming or pairing session for the request.
+     * @return Client name recorded at pairing, empty when unknown.
+     */
+    const std::string &client_name(session_t &session);
+
+    /**
      * @brief Dynamically adjust the video bitrate for all running sessions.
      *
      * @param bitrate_kbps Target bitrate in kilobits per second (1..800000).
