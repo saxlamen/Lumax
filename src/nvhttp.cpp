@@ -1903,6 +1903,9 @@ namespace nvhttp {
     const std::string text = platf::clipboard::read_text().value_or(std::string {});
     BOOST_LOG(info) << "Clipboard served to client ("sv << text.size() << " bytes)"sv;
 
+    // Counted so the summary a session writes covers the HTTP path as well.
+    rtsp_stream::note_clipboard_by_cert(last_verified_client_cert, clipboard_sync::clipboard_event_e::outbound_sent);
+
     response->write(SimpleWeb::StatusCode::success_ok, text, plain_text_headers());
     response->close_connection_after_response = true;
   }
@@ -1942,12 +1945,15 @@ namespace nvhttp {
 
     if (!platf::clipboard::write_text(text)) {
       BOOST_LOG(warning) << "Clipboard write from client failed ("sv << text.size() << " bytes)"sv;
+      rtsp_stream::note_clipboard_by_cert(last_verified_client_cert, clipboard_sync::clipboard_event_e::inbound_dropped);
       response->write(SimpleWeb::StatusCode::server_error_internal_server_error, R"({"error":"write_failed"})"sv);
       response->close_connection_after_response = true;
       return;
     }
 
     BOOST_LOG(info) << "Clipboard received "sv << text.size() << " bytes over HTTP"sv;
+
+    rtsp_stream::note_clipboard_by_cert(last_verified_client_cert, clipboard_sync::clipboard_event_e::inbound_applied);
 
     response->write(SimpleWeb::StatusCode::success_ok, R"({"ok":true})"sv, plain_text_headers());
     response->close_connection_after_response = true;

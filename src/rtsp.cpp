@@ -631,6 +631,29 @@ namespace rtsp_stream {
       return false;
     }
 
+    /**
+     * @brief Count a clipboard exchange for the session owned by a certificate.
+     *
+     * HTTP clipboard endpoints hold a certificate rather than a session, so the
+     * counter is reached through the certificate instead.
+     *
+     * @param cert Certificate of the client that exchanged the item.
+     * @param event Exchange to count.
+     * @return True when a running session matched.
+     */
+    bool note_clipboard_by_cert(std::string_view cert, clipboard_sync::clipboard_event_e event) {
+      auto lg = _session_slots.lock();
+      for (auto &slot : *_session_slots) {
+        auto &session = *slot;
+        if (stream::session::client_cert(session) == cert && stream::session::state(session) == stream::session::state_e::RUNNING) {
+          stream::session::note_clipboard(session, event);
+          return true;
+        }
+      }
+
+      return false;
+    }
+
     safe::event_t<std::shared_ptr<launch_session_t>> launch_event;  ///< Launch event.
 
     /**
@@ -774,6 +797,10 @@ namespace rtsp_stream {
     }
 
     return server.has_running_session_for_cert(cert);
+  }
+
+  void note_clipboard_by_cert(std::string_view cert, clipboard_sync::clipboard_event_e event) {
+    server.note_clipboard_by_cert(cert, event);
   }
 
   void mark_streaming_cert_for_testing(std::string_view cert) {

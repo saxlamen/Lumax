@@ -12,6 +12,7 @@
 
 // local includes
 #include "audio.h"
+#include "clipboard_sync.h"
 #include "crypto.h"
 #include "video.h"
 
@@ -102,6 +103,16 @@ namespace stream {
      * @return Client name recorded at pairing, empty when unknown.
      */
     const std::string &client_name(session_t &session);
+
+#ifdef __APPLE__
+    /**
+     * @brief Count one clipboard exchange for a session.
+     *
+     * @param session Active streaming session for the request.
+     * @param event Exchange to count.
+     */
+    void note_clipboard(session_t &session, clipboard_sync::clipboard_event_e event);
+#endif
 
     /**
      * @brief Dynamically adjust the video bitrate for all running sessions.
