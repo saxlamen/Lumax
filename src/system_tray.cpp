@@ -1074,6 +1074,27 @@ namespace system_tray {
     tray_update(&tray);
   }
 
+  void notify_clipboard_failure(std::string_view reason) {
+    const std::scoped_lock lock(tray_state_mutex());
+    if (!tray_initialized_state().load()) {
+      return;
+    }
+
+    tray.notification_title = nullptr;
+    tray.notification_text = nullptr;
+    tray.notification_cb = nullptr;
+    tray.notification_icon = nullptr;
+    tray_update(&tray);
+
+    // The tray holds a pointer into this string, so it outlives the caller's view.
+    static std::string msg;
+    msg = std::string {reason};
+    tray.notification_title = "Clipboard Sync";
+    tray.notification_text = msg.c_str();
+    tray.notification_icon = tray.icon ? tray.icon : tray.allIconPaths[0];
+    tray_update(&tray);
+  }
+
   void update_tray_pausing(std::string app_name) {
     const std::scoped_lock lock(tray_state_mutex());
     if (!tray_initialized_state().load()) {

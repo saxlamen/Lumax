@@ -5,11 +5,15 @@
 
 // standard includes
 #include <array>
+#include <atomic>
 #include <cstring>
+#include <format>
 #include <fstream>
 #include <future>
 #include <optional>
 #include <queue>
+#include <random>
+#include <span>
 #include <utility>
 
 // lib includes
@@ -21,6 +25,9 @@
 #include "compat/moonlight.h"
 
 // local includes
+#include "clipboard_blob_store.h"
+#include "clipboard_frame.h"
+#include "clipboard_sync.h"
 #include "config.h"
 #include "display_device.h"
 #include "globals.h"
@@ -71,7 +78,9 @@ static const std::array<short, 19> packetTypes = {
   0x5501,  // Set motion event (Sunshine protocol extension)
   0x5502,  // Set RGB LED (Sunshine protocol extension)
   0x5503,  // Set Adaptive triggers (Sunshine protocol extension)
-  0x5504,  // Set player indicator LEDs (Sunshine protocol extension)
+  // 0x5504 belongs to microphone data in the shared client protocol, so player
+  // indicator LEDs moved to 0x550F to stop clients decoding them as audio.
+  0x550F,  // Set player indicator LEDs (Lumax extension)
   0x5506,  // Dynamic parameter change (Sunshine protocol extension)
   0x5508,  // Clipboard sync (Sunshine protocol extension)
 };
@@ -516,6 +525,14 @@ namespace stream {
     safe::shared_t<broadcast_ctx_t>::ptr_t broadcast_ref;  ///< Shared broadcast context retained while the session is active.
 
     boost::asio::ip::address localAddress;  ///< Local address.
+
+#ifdef __APPLE__
+    struct {
+      std::atomic<std::uint32_t> inbound_applied {0};  ///< Clipboard frames written to the host clipboard.
+      std::atomic<std::uint32_t> inbound_dropped {0};  ///< Clipboard frames rejected before the write.
+      std::atomic<std::uint32_t> outbound_sent {0};  ///< Clipboard frames handed to this session's client.
+    } clipboard;  ///< Clipboard sync counters, read once when the session stops.
+#endif
 
     struct {
       std::string ping_payload;  ///< Payload expected from video-channel ping packets.
@@ -1220,34 +1237,47 @@ namespace stream {
 
 #ifdef __APPLE__
   /**
-   * @brief Send a UTF-8 clipboard text payload (0x5508) to a capable client.
+   * @brief Send an encoded clipboard frame (0x5508) to a capable client.
+   *
+   * The frame already carries the version 1 header, so this only wraps it in the
+   * control envelope and hands it to the session's control peer.
    *
    * @param session Active streaming session.
-   * @param text UTF-8 clipboard text (capped at 65000 bytes).
+   * @param kind Payload category, used to pick the capability bit to require.
+   * @param frame Encoded frame bytes including the header.
    * @return True if the packet was sent.
    */
-  bool send_clipboard(session_t *session, std::string_view text) {
+  bool send_clipboard(session_t *session, clipboard_frame::kind_e kind, std::span<const std::uint8_t> frame) {
     if (!session->control.peer) {
       BOOST_LOG(info) << "Clipboard sync skipped: control peer not connected"sv;
       return false;
     }
-    if (!(session->config.mlFeatureFlags & platf::platform_caps::clipboard_text)) {
-      BOOST_LOG(info) << "Clipboard sync skipped: client does not advertise clipboard_text capability (flags=0x"sv
-                      << std::hex << session->config.mlFeatureFlags << std::dec << ")"sv;
+
+    // No client-capability gate here, deliberately. The client's
+    // x-ml-general.featureFlags is a different bit space from the host's
+    // x-ss-general.featureFlags: 0x04 means DS5 haptics PCM to a client and
+    // clipboard text to the host, and no client advertises clipboard at all.
+    // Testing one against the other rejected every capable client. The client
+    // decides from the flags the host advertises, so it filters on its own.
+    BOOST_LOG(verbose) << "Clipboard sync sending "sv << clipboard_frame::kind_name(kind)
+                       << " to a client whose x-ml-general.featureFlags is 0x"sv
+                       << std::hex << session->config.mlFeatureFlags << std::dec;
+
+    if (frame.empty()) {
       return false;
     }
-    if (text.empty()) {
+    if (frame.size() > clipboard_frame::kMaxFrameBytes) {
+      BOOST_LOG(warning) << "Clipboard sync skipped: "sv << clipboard_frame::kind_name(kind)
+                         << " frame exceeds "sv << clipboard_frame::kMaxFrameBytes << " bytes ("sv << frame.size()
+                         << " bytes)"sv;
       return false;
     }
-    if (text.size() > 65000) {
-      BOOST_LOG(warning) << "Clipboard sync skipped: text exceeds 65000-byte limit ("sv << text.size() << " bytes)"sv;
-      return false;
-    }
-    std::vector<std::uint8_t> plaintext(sizeof(control_header_v2) + text.size());
+
+    std::vector<std::uint8_t> plaintext(sizeof(control_header_v2) + frame.size());
     auto *hdr = reinterpret_cast<control_header_v2 *>(plaintext.data());
     hdr->type = packetTypes[IDX_CLIPBOARD];
-    hdr->payloadLength = static_cast<std::uint16_t>(text.size());
-    std::memcpy(plaintext.data() + sizeof(control_header_v2), text.data(), text.size());
+    hdr->payloadLength = static_cast<std::uint16_t>(frame.size());
+    std::memcpy(plaintext.data() + sizeof(control_header_v2), frame.data(), frame.size());
 
     auto encrypted = std::make_unique<std::array<std::uint8_t, 65536>>();
     auto payload = encode_control(
@@ -1257,11 +1287,64 @@ namespace stream {
     );
     const int rc = session->broadcast_ref->control_server.send(payload, session->control.peer);
     if (rc == 0) {
-      BOOST_LOG(info) << "Clipboard sync sent "sv << text.size() << " bytes to client"sv;
+      BOOST_LOG(info) << "Clipboard sync sent "sv << clipboard_frame::kind_name(kind) << " "sv << frame.size()
+                      << " bytes to client"sv;
       return true;
     }
-    BOOST_LOG(warning) << "Clipboard sync failed to send "sv << text.size() << " bytes (rc="sv << rc << ")"sv;
+    BOOST_LOG(warning) << "Clipboard sync failed to send "sv << clipboard_frame::kind_name(kind) << " "sv << frame.size()
+                       << " bytes (rc="sv << rc << ")"sv;
     return false;
+  }
+
+  /**
+   * @brief Encode one clipboard payload and send it to every running session.
+   *
+   * The token is drawn and recorded before the send so a client that hands the
+   * same bytes back is recognised as an echo instead of starting another round.
+   *
+   * @param sessions Sessions to consider, entries may be null.
+   * @param kind Payload category announced in the frame header.
+   * @param payload Payload bytes to send.
+   * @param echoes Token history shared with the inbound handler.
+   * @param engine Source of randomness for the outbound token.
+   * @return Number of sessions the frame reached.
+   */
+  std::size_t broadcast_clipboard(
+    const std::vector<session_t *> &sessions,
+    clipboard_frame::kind_e kind,
+    std::span<const std::uint8_t> payload,
+    clipboard_frame::echo_tokens_t &echoes,
+    std::default_random_engine &engine
+  ) {
+    std::vector<std::uint8_t> frame;
+    if (!clipboard_frame::encode(frame, kind, payload, echoes.issue(engine))) {
+      BOOST_LOG(warning) << "Clipboard sync skipped: "sv << clipboard_frame::kind_name(kind)
+                         << " payload exceeds "sv << clipboard_frame::kMaxPayloadBytes << " bytes ("sv << payload.size()
+                         << " bytes)"sv;
+  #if defined SUNSHINE_TRAY && SUNSHINE_TRAY >= 1
+      // A client accepts at most one frame this large, so the item cannot be
+      // delivered at all. Say so once rather than leaving the copy silently undone.
+      system_tray::notify_clipboard_failure(std::format("A {} of {} bytes is larger than the {} bytes one clipboard item can carry.", clipboard_frame::kind_name(kind), payload.size(), clipboard_frame::kMaxPayloadBytes));
+  #endif
+      return 0;
+    }
+
+    std::size_t sent = 0;
+    for (auto *session : sessions) {
+      if (!session) {
+        continue;
+      }
+      if (session->state.load(std::memory_order_acquire) != session::state_e::RUNNING) {
+        BOOST_LOG(info) << "Clipboard sync skipped: session not in RUNNING state"sv;
+        continue;
+      }
+      if (send_clipboard(session, kind, frame)) {
+        session->clipboard.outbound_sent.fetch_add(1, std::memory_order_relaxed);
+        ++sent;
+      }
+    }
+
+    return sent;
   }
 #endif
 
@@ -1271,6 +1354,12 @@ namespace stream {
    * @param server RTSP server instance handling the request.
    */
   void controlBroadcastThread(control_server_t *server) {
+#ifdef __APPLE__
+    // Declared before the handler registrations below because the inbound
+    // clipboard handler captures it, and that handler outlives this stack frame.
+    auto clipboard_echoes = std::make_shared<clipboard_frame::echo_tokens_t>();
+    auto clipboard_engine = std::make_shared<std::default_random_engine>(std::random_device {}());
+#endif
     server->map(packetTypes[IDX_PERIODIC_PING], [](session_t *session, const std::string_view &payload) {
       BOOST_LOG(verbose) << "type [IDX_PERIODIC_PING]"sv;
     });
@@ -1341,15 +1430,91 @@ namespace stream {
     });
 
 #ifdef __APPLE__
-    server->map(packetTypes[IDX_CLIPBOARD], [](session_t * /*session*/, const std::string_view &payload) {
-      if (!config::input.clipboard_sync || payload.empty()) {
+    server->map(packetTypes[IDX_CLIPBOARD], [clipboard_echoes](session_t *session, const std::string_view &payload) {
+      if (!config::input.clipboard_sync) {
         return;
       }
-      if (!platf::clipboard::write_text(payload)) {
-        BOOST_LOG(warning) << "Clipboard sync failed to write inbound text ("sv << payload.size() << " bytes)"sv;
-      } else {
-        BOOST_LOG(info) << "Clipboard sync received "sv << payload.size() << " bytes from client"sv;
+
+      const auto drop = [session](std::string_view reason, std::size_t size) {
+        session->clipboard.inbound_dropped.fetch_add(1, std::memory_order_relaxed);
+        BOOST_LOG(warning) << "Clipboard sync dropped: "sv << reason << " ("sv << size << " bytes)"sv;
+      };
+
+      clipboard_frame::frame_t frame;
+      if (!clipboard_frame::decode(payload, frame)) {
+        drop("malformed frame", payload.size());
+        return;
       }
+
+      if (clipboard_echoes->is_echo(frame.token)) {
+        session->clipboard.inbound_dropped.fetch_add(1, std::memory_order_relaxed);
+        BOOST_LOG(info) << "Clipboard sync skipped: echo of token "sv << frame.token;
+        return;
+      }
+      clipboard_echoes->remember(frame.token);
+
+      const auto applied = [session](std::size_t size) {
+        session->clipboard.inbound_applied.fetch_add(1, std::memory_order_relaxed);
+        BOOST_LOG(info) << "Clipboard sync received "sv << size << " bytes from client"sv;
+      };
+
+      if (frame.kind == clipboard_frame::kind_e::png) {
+        if (!platf::clipboard::write_image(frame.payload)) {
+          drop("inbound image", frame.payload.size());
+          return;
+        }
+        applied(frame.payload.size());
+        return;
+      }
+
+      if (frame.kind == clipboard_frame::kind_e::ref) {
+        clipboard_sync::ref_t ref;
+        if (!clipboard_sync::parse_ref(frame.payload, ref)) {
+          drop("malformed reference", frame.payload.size());
+          return;
+        }
+
+        const auto blob = clipboard_blob_store::get(ref.id);
+        if (!blob.found) {
+          // The declared size is more useful here than the empty result.
+          drop("reference " + ref.id + " is missing or expired", ref.size);
+          return;
+        }
+
+        const std::string mime {blob.mime};
+        const std::span<const std::uint8_t> bytes {blob.bytes.data(), blob.bytes.size()};
+        if (mime.starts_with("image/")) {
+          if (!platf::clipboard::write_image(bytes)) {
+            drop("referenced image " + ref.id, bytes.size());
+            return;
+          }
+          applied(bytes.size());
+          return;
+        }
+
+        if (mime.starts_with("text/")) {
+          const std::string text {reinterpret_cast<const char *>(blob.bytes.data()), blob.bytes.size()};
+          if (!platf::clipboard::write_text(text)) {
+            drop("referenced text " + ref.id, bytes.size());
+            return;
+          }
+          applied(bytes.size());
+          return;
+        }
+
+        drop("unsupported reference mime " + mime, bytes.size());
+        return;
+      }
+
+      const std::string text {
+        reinterpret_cast<const char *>(frame.payload.data()),
+        frame.payload.size()
+      };
+      if (!platf::clipboard::write_text(text)) {
+        drop("inbound text", text.size());
+        return;
+      }
+      applied(text.size());
     });
 #endif
 
@@ -1474,17 +1639,21 @@ namespace stream {
             const auto prev_change = last_clipboard_change;
             last_clipboard_change = cc;
             if (!platf::clipboard::is_echo_change(cc)) {
-              if (auto text = platf::clipboard::read_text(); text && !text->empty()) {
-                for (auto *s : *server->_sessions) {
-                  if (s && s->state.load(std::memory_order_acquire) == session::state_e::RUNNING) {
-                    send_clipboard(s, *text);
-                  } else if (s) {
-                    BOOST_LOG(info) << "Clipboard sync skipped: session not in RUNNING state"sv;
-                  }
-                }
+              // The picture is checked first. A clipboard that carries both an
+              // image and text is usually a copied picture, and text is what an
+              // application adds as a fallback, so preferring text sent the
+              // fallback and dropped the picture every time.
+              if (auto image = platf::clipboard::read_image(); image && !image->empty()) {
+                broadcast_clipboard(*server->_sessions, clipboard_frame::kind_e::png, *image, *clipboard_echoes, *clipboard_engine);
+              } else if (auto text = platf::clipboard::read_text(); text && !text->empty()) {
+                const auto bytes = std::span<const std::uint8_t> {
+                  reinterpret_cast<const std::uint8_t *>(text->data()),
+                  text->size()
+                };
+                broadcast_clipboard(*server->_sessions, clipboard_frame::kind_e::text, bytes, *clipboard_echoes, *clipboard_engine);
               } else {
                 BOOST_LOG(info) << "Clipboard changeCount changed ("sv << prev_change << " -> "sv << cc
-                                << ") but no UTF-8 text available"sv;
+                                << ") but neither an image nor text was available"sv;
               }
             }
           }
@@ -2438,6 +2607,18 @@ namespace stream {
       if (already_stopping) {
         return;
       }
+
+#ifdef __APPLE__
+      {
+        const auto sent = session.clipboard.outbound_sent.load(std::memory_order_relaxed);
+        const auto applied = session.clipboard.inbound_applied.load(std::memory_order_relaxed);
+        const auto dropped = session.clipboard.inbound_dropped.load(std::memory_order_relaxed);
+        if (sent || applied || dropped) {
+          BOOST_LOG(info) << "Clipboard sync for this session: "sv << sent << " sent, "sv << applied
+                          << " received, "sv << dropped << " dropped"sv;
+        }
+      }
+#endif
 
       session.shutdown_event->raise(true);
     }

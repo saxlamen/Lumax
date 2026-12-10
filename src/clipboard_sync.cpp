@@ -1,0 +1,85 @@
+/**
+ * @file src/clipboard_sync.cpp
+ * @brief Policy helper implementations for clipboard sync.
+ */
+// standard includes
+#include <cmath>
+#include <utility>
+
+// lib includes
+#include <nlohmann/json.hpp>
+
+// local includes
+#include "src/clipboard_sync.h"
+
+namespace clipboard_sync {
+  const char *offer_name(offer_e offer) {
+    switch (offer) {
+      case offer_e::off_config:
+        return "off_config";
+      case offer_e::offered:
+        return "offered";
+      case offer_e::unknown:
+      default:
+        return "unknown";
+    }
+  }
+
+  offer_e decide(bool sync_enabled) {
+    return sync_enabled ? offer_e::offered : offer_e::off_config;
+  }
+
+  std::vector<std::uint8_t> build_ref(const ref_t &ref) {
+    const nlohmann::json tree {
+      {"type", "ref"},
+      {"id", ref.id},
+      {"mime", ref.mime},
+      {"size", ref.size},
+    };
+
+    const std::string text = tree.dump();
+    return std::vector<std::uint8_t> {text.begin(), text.end()};
+  }
+
+  bool parse_ref(std::span<const std::uint8_t> payload, ref_t &out) {
+    // Parsing with exceptions off keeps a malformed payload a value rather than
+    // a throw, so a client cannot make the control thread unwind.
+    const std::string text {reinterpret_cast<const char *>(payload.data()), payload.size()};
+    const nlohmann::json tree = nlohmann::json::parse(text, nullptr, false);
+    if (tree.is_discarded() || !tree.is_object()) {
+      return false;
+    }
+
+    // An absent type means ref; any other value is a payload we cannot honour.
+    if (tree.contains("type") && (!tree["type"].is_string() || tree["type"].get<std::string>() != "ref")) {
+      return false;
+    }
+
+    if (!tree.contains("id") || !tree["id"].is_string()) {
+      return false;
+    }
+    out.id = tree["id"].get<std::string>();
+    if (out.id.empty()) {
+      return false;
+    }
+
+    if (!tree.contains("mime") || !tree["mime"].is_string()) {
+      return false;
+    }
+    out.mime = tree["mime"].get<std::string>();
+    if (out.mime.empty()) {
+      return false;
+    }
+
+    if (!tree.contains("size") || !tree["size"].is_number()) {
+      return false;
+    }
+    const double size = tree["size"].get<double>();
+    if (!std::isfinite(size) || size < 0.0) {
+      return false;
+    }
+    out.size = static_cast<std::uint64_t>(size);
+
+    return true;
+  }
+}  // namespace clipboard_sync

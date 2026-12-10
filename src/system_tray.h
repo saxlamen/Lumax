@@ -189,6 +189,16 @@ namespace system_tray {
   );
 
   /**
+   * @brief Show a notification when a clipboard item was not synced.
+   *
+   * The reason is written by the caller so this stays free of clipboard types, and
+   * the tray keeps the pointer, so it is copied into storage here.
+   *
+   * @param reason Sentence naming the item and why it was not sent.
+   */
+  void notify_clipboard_failure(std::string_view reason);
+
+  /**
    * @brief Initializes and runs the system tray in a separate thread.
    * @return 0 if initialization was successful, non-zero otherwise.
    */

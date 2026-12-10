@@ -47,11 +47,11 @@ namespace {
   // macOS inserts a Permissions submenu directly after the first tray entry, which shifts every
   // index below it by one. The rest of the menu structure is the same on both platforms, so the
   // shift is defined once here rather than re-derived at each use site.
-#ifdef __APPLE__
+  #ifdef __APPLE__
   constexpr int kPermissionsShift = 1;
-#else
+  #else
   constexpr int kPermissionsShift = 0;
-#endif
+  #endif
 
   #ifndef _WIN32
   /**
@@ -88,7 +88,6 @@ namespace {
   }
   #endif
 
-
   /**
    * @brief Verify the persistent menu exposed by Lumax.
    */
@@ -98,10 +97,10 @@ namespace {
 
     EXPECT_STREQ(tray_data.menu[0].text, "Open Lumax");
     EXPECT_NE(tray_data.menu[0].cb, nullptr);
-#ifdef __APPLE__
+  #ifdef __APPLE__
     EXPECT_STREQ(tray_data.menu[1].text, "Permissions");
     ASSERT_NE(tray_data.menu[1].submenu, nullptr);
-#endif
+  #endif
     EXPECT_STREQ(tray_data.menu[1 + kPermissionsShift].text, "-");
     EXPECT_EQ(tray_data.menu[1 + kPermissionsShift].cb, nullptr);
 
@@ -135,10 +134,10 @@ namespace {
     EXPECT_EQ(tray_data.menu[5].text, nullptr);
   #endif
 
-  // The upstream LizardByte donate menu was removed on purpose; keep it gone.
-  for (const auto *item = tray_data.menu; item->text != nullptr; ++item) {
-    EXPECT_STRNE(item->text, "Donate");
-  }
+    // The upstream LizardByte donate menu was removed on purpose; keep it gone.
+    for (const auto *item = tray_data.menu; item->text != nullptr; ++item) {
+      EXPECT_STRNE(item->text, "Donate");
+    }
   }
 
   /**
@@ -277,6 +276,20 @@ TEST_F(SystemTrayTest, UpdatesAreIgnoredBeforeInitialization) {
   EXPECT_EQ(system_tray::end_tray(), 0);
 }
 
+TEST_F(SystemTrayTest, NotifiesWhenAClipboardItemIsTooLarge) {
+  if (initialize_tray() != 0) {
+    GTEST_SKIP() << "System tray is unavailable in this environment";
+  }
+
+  constexpr std::string_view reason = "A png of 70396 bytes is larger than the 65490 bytes one clipboard item can carry.";
+  system_tray::notify_clipboard_failure(reason);
+
+  const auto &tray_data = system_tray::tray_data_for_testing();
+  EXPECT_STREQ(tray_data.notification_title, "Clipboard Sync");
+  EXPECT_STREQ(tray_data.notification_text, reason.data());
+  EXPECT_NE(tray_data.notification_icon, nullptr);
+}
+
   #ifdef __APPLE__
 TEST_F(SystemTrayTest, LeftClickUsesNativeMacOSMenu) {
   const auto &tray_data = system_tray::tray_data_for_testing();
@@ -289,7 +302,6 @@ TEST_F(SystemTrayTest, LeftClickUsesNativeMacOSMenu) {
   EXPECT_FALSE(system_tray::tray_initialized_for_testing());
 }
   #endif
-
 
   #ifdef __APPLE__
 TEST_F(SystemTrayTest, NotifiesWhenMacBrokerVersionIsUnsupported) {
@@ -451,7 +463,6 @@ TEST_F(SystemTrayTest, LifecycleMenuAndStateTransitions) {
   EXPECT_FALSE(system_tray::tray_initialized_for_testing());
 }
   #endif
-
 
   #if defined(__linux__) || defined(__APPLE__) || defined(_WIN32)
 /**

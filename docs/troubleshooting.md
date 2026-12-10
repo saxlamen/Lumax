@@ -104,6 +104,55 @@ and the broker or license is unavailable. Choose **None** under **Configuration 
 virtual gamepads and that notice without affecting keyboard or mouse input. Reconnect the Moonlight session after choosing
 a different emulated gamepad profile.
 
+### Clipboard sync copies stale content
+Clipboard sync carries text and PNG images over the private control packet `0x5508`, and only a client
+that implements that extension takes part. Stock Moonlight clients read the clipboard only for local
+`Ctrl`+`V` key injection, so a Windows, macOS, Linux or Android client pairs and streams normally while
+never exchanging clipboard content: pasting then yields whatever was already on that side, which reads
+as "it copies something old".
+
+Confirm which case you are in by reading the reason Lumax records for every copy:
+
+```bash
+grep "Clipboard sync" ~/.config/lumax/lumax.log
+```
+
+Lumax records the offer decision once per session, so the first thing to read is what it decided
+when the stream started:
+
+| Log line | Meaning |
+|---|---|
+| `Clipboard sync is offered to this client` | The setting is on. Lumax sends every clipboard change. |
+| `Clipboard sync is not offered to this client: off_config (client x-ml-general.featureFlags=0x…)` | `clipboard_sync` is disabled in the configuration. |
+
+The flags in that line are printed for triage only. They come from `x-ml-general`, whose bit
+space carries FEC status, session id and DualSense haptics — no clipboard bit — so `0x3` there
+is a normal VoidLink client and `0x7` is the same client with DualSense haptics. Neither value
+says anything about clipboard support.
+
+During a copy, every packet is accounted for:
+
+| Log line | Meaning |
+|---|---|
+| `Clipboard sync received … bytes from client` | An inbound item reached the host clipboard. |
+| `Clipboard sync sent … bytes to client` | An outbound item reached the client. |
+| `Clipboard sync skipped: echo of token …` | The client handed back something Lumax had just sent it. Working as intended. |
+| `Clipboard sync skipped: session not in RUNNING state` | The clipboard changed while no session was streaming. The next change is sent. |
+| `Clipboard sync dropped: malformed frame (… bytes)` | The client sent a payload without the version 1 header. |
+| `Clipboard sync dropped: malformed reference (… bytes)` | A reference frame carried JSON Lumax could not use. |
+| `Clipboard sync dropped: reference … is missing or expired` | The blob the reference named is gone. Items live 60 seconds and the store does not survive a restart. |
+| `Clipboard sync dropped: unsupported reference mime …` | The referenced item is neither `image/…` nor `text/…`. |
+| `Clipboard sync skipped: … payload exceeds … bytes` | The item is larger than the `65490` byte payload a frame can carry. The menu bar also shows a notification naming the size. A client accepts one frame of `65500` bytes at most, so the item cannot be delivered; it has to be shrunk or sent out of band by a client that can fetch a stored blob. |
+
+When a session ends, Lumax summarises what it moved:
+
+```
+Clipboard sync for this session: 3 sent, 2 received, 1 dropped
+```
+
+When the log shows no `Clipboard sync` lines at all during a copy, the client never sent one, which
+points back at the offer decision above.
+
 ### Dynamic session lookup failed
 If you get this error:
 
