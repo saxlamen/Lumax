@@ -5,12 +5,23 @@
 // standard includes
 #include <algorithm>
 #include <cstring>
+#include <limits>
 
 // local includes
 #include "src/clipboard_frame.h"
 
 namespace clipboard_frame {
   namespace {
+    /**
+     * @brief Token a client sends when it supplies no token of its own.
+     *
+     * A client that does not implement tokens sends zero for every item, so zero
+     * has to mean "nothing to match" rather than a token worth remembering. Once
+     * remembered it would classify every later item as an echo of the first, and
+     * only the first clipboard item would ever be accepted.
+     */
+    constexpr std::uint32_t kNoToken = 0;
+
     /**
      * @brief Write a little-endian unsigned integer into a buffer.
      *
@@ -106,7 +117,8 @@ namespace clipboard_frame {
       capacity {capacity} {}
 
   std::uint32_t echo_tokens_t::issue(std::default_random_engine &engine) {
-    std::uniform_int_distribution<std::uint32_t> dist {};
+    // Start above kNoToken so an issued token is never the one that means none.
+    std::uniform_int_distribution<std::uint32_t> dist {1, std::numeric_limits<std::uint32_t>::max()};
     const std::uint32_t token = dist(engine);
 
     remember(token);
@@ -114,6 +126,10 @@ namespace clipboard_frame {
   }
 
   void echo_tokens_t::remember(std::uint32_t token) {
+    if (token == kNoToken) {
+      return;
+    }
+
     tokens.push_back(token);
     while (tokens.size() > capacity) {
       tokens.pop_front();
@@ -121,6 +137,10 @@ namespace clipboard_frame {
   }
 
   bool echo_tokens_t::is_echo(std::uint32_t token) const {
+    if (token == kNoToken) {
+      return false;
+    }
+
     return std::ranges::find(tokens, token) != std::end(tokens);
   }
 

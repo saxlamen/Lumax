@@ -20,6 +20,8 @@ a long release timeline.
 
 ### Fixed
 
+- Treat a zero clipboard token as no token rather than as a token worth remembering. A client that supplies none sends zero for every item, and remembering it classified every later item as an echo of the first, so only the first clipboard item was ever accepted. Issued tokens now start above zero so the two cases stay distinct.
+- Stop counting an echo as a dropped item. Handing back something the host had just sent is working as intended, and counting it made the summary report failures that were not there.
 - Skip a mounted volume that cannot be read when the installer looks for its payload. A volume left mounted after its backing image was replaced still lists its files and still answers a bundle-identifier lookup, so the installer could choose it and then report `Input/output error` for every file; a volume whose backing image is gone is now passed over in favour of one that is readable.
 
 ## [1.0.3] - 2026-12-10

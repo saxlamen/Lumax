@@ -1448,7 +1448,8 @@ namespace stream {
       }
 
       if (clipboard_echoes->is_echo(frame.token)) {
-        session->clipboard.inbound_dropped.fetch_add(1, std::memory_order_relaxed);
+        // An echo is the client handing back something we just sent it, so it is
+        // working as intended and does not count as a dropped item.
         BOOST_LOG(info) << "Clipboard sync skipped: echo of token "sv << frame.token;
         return;
       }
