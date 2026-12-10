@@ -193,7 +193,7 @@
     "configuration": "Configuration",
     "configuration_desc": "Configure Lumax's host settings to match your streaming setup.",
     "clipboard_sync": "Bidirectional Clipboard Sync",
-    "clipboard_sync_desc": "Synchronize clipboard text and images between the macOS host and VoidLink. Other Moonlight clients pair and stream without exchanging clipboard content.",
+    "clipboard_sync_desc": "Synchronize clipboard between the macOS host and VoidLink or Artemis. Other Moonlight clients pair and stream without exchanging clipboard content.",
     "controller": "Enable Gamepad Input",
     "controller_desc": "Allows guests to control the host system with a gamepad / controller",
     "credentials_file": "Credentials File",

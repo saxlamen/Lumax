@@ -72,7 +72,7 @@ targets 15.0 anyway this costs nothing today, but it is why the requirement is s
 | Menu bar app | A native AppKit tray replacing the Qt one, so the app has no Qt runtime to carry. |
 | Capture path | Rewritten around an explicit session loop (`sc_capture_loop`) with a per-session display name override, which is what makes HDR and virtual display behaviour predictable across sessions. |
 | Encoding | A dedicated VideoToolbox encoder module, including dynamic bitrate. |
-| Clipboard | Bidirectional clipboard sync between host and client, for text and PNG images. **VoidLink only** — see [Client support](#-client-support-voidlink). |
+| Clipboard | Bidirectional clipboard sync between host and client. VoidLink carries text and images; Artemis carries text. See [Client support](#-client-support-voidlink). |
 | Gamepad descriptor | A choice of standard Xbox (Usage 0x05) or generic joystick (Usage 0x04) presentation. |
 | Virtual display lifecycle | Displays are reused across sessions and keep their scaling through rebuilds via a deterministic serial. |
 | Packaging | A DMG with a checkbox installer and selectable provisioning profiles, signed and notarised when a Developer ID identity is configured, and checked end to end after the build. |
@@ -101,26 +101,39 @@ What Lumax implements for it:
 These extend the protocol surface rather than changing it, so a client that never sends them is
 unaffected and any Moonlight client can still pair and stream.
 
-### Clipboard sync: VoidLink only
+### Clipboard sync: VoidLink or Artemis
 
-**VoidLink is the only client clipboard sync works with.** It is not part of the base Moonlight
-protocol: it rides on the private control packet `0x5508`, so a client has to implement that
-packet to take part, and any other client would have to implement it as well.
+Clipboard sync is not part of the base Moonlight protocol, and Lumax reaches it two ways.
 
-| Client | Platforms | Clipboard sync |
-|---|---|---|
-| [VoidLink](https://github.com/ExecFox/VoidLink) | iOS, tvOS | **Yes** |
-| Moonlight | Windows, macOS, Linux, Android | No |
-| Moonlight forks built on stock `moonlight-common-c` | any | No |
+| Client | Platforms | Text | Images |
+|---|---|---|---|
+| [VoidLink](https://github.com/ExecFox/VoidLink) | iOS, tvOS | **Yes** | **Yes** |
+| [Artemis](https://github.com/wjbeckett/artemis) | Windows, macOS, Linux, Steam Link | **Yes** | No |
+| Moonlight | Windows, macOS, Linux, Android | No | No |
+| Moonlight forks built on stock `moonlight-common-c` | any | No | No |
 
-The stock Moonlight clients read the clipboard only for local `Ctrl`+`V` key injection, so a
-Windows or Android client pairs and streams normally and never exchanges clipboard content.
-Pasting there returns whatever was already on that side, which reads as "it copies something old".
+**VoidLink** carries text and images over the private control packet `0x5508`. Lumax advertises
+the capability in `x-ss-general.featureFlags` and lets the client decide, so there is no
+host-side gate. Do not test it against the client's own `x-ml-general.featureFlags`: that is a
+different bit space, where `0x04` means DualSense haptics rather than clipboard text, and it
+carries no clipboard bit at all.
 
-Lumax advertises the capability in `x-ss-general.featureFlags` and lets the client decide, so
-there is no host-side gate. Do not test it against the client's own `x-ml-general.featureFlags`:
-that is a different bit space, where `0x04` means DualSense haptics rather than clipboard text,
-and it carries no clipboard bit at all.
+**Artemis** takes text over HTTP instead, using the Apollo endpoints Lumax serves on nvhttp:
+
+| Endpoint | Effect |
+|---|---|
+| `GET /actions/clipboard?type=text` | Returns the host clipboard as plain text. |
+| `POST /actions/clipboard?type=text` | Replaces the host clipboard with the request body. |
+
+Both answer `400` for any `type` other than `text`, and `403` unless that client certificate
+owns a running session, because Artemis only syncs while streaming. Artemis pushes the client
+clipboard whenever it changes and pulls the host clipboard when its window loses focus or from
+its quick menu, so the download is not continuous. It carries text only; images still need
+VoidLink.
+
+The stock Moonlight clients read the clipboard only for local `Ctrl`+`V` key injection, so they
+pair and stream normally and never exchange clipboard content. Pasting there returns whatever was
+already on that side, which reads as "it copies something old".
 
 When clipboard sync looks broken, check `~/.config/lumax/lumax.log` for `Clipboard sync` lines
 before suspecting the host: the reason is always recorded there. See

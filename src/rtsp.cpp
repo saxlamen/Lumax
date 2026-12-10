@@ -610,6 +610,27 @@ namespace rtsp_stream {
       return (int) _session_slots->size();
     }
 
+    /**
+     * @brief Report whether a client certificate owns a running session.
+     *
+     * Clients that reach the host over HTTP need to know they are streaming before
+     * the host answers them, so this is the check behind those endpoints.
+     *
+     * @param cert Certificate of the client to look for.
+     * @return True when a session for that certificate is running.
+     */
+    bool has_running_session_for_cert(std::string_view cert) {
+      auto lg = _session_slots.lock();
+      for (auto &slot : *_session_slots) {
+        auto &session = *slot;
+        if (stream::session::client_cert(session) == cert && stream::session::state(session) == stream::session::state_e::RUNNING) {
+          return true;
+        }
+      }
+
+      return false;
+    }
+
     safe::event_t<std::shared_ptr<launch_session_t>> launch_event;  ///< Launch event.
 
     /**
@@ -725,6 +746,37 @@ namespace rtsp_stream {
     server.clear(false);
 
     return server.session_count();
+  }
+
+  namespace {
+    /**
+     * @brief Certificates a test recorded as owning a running session.
+     *
+     * @return The set, created on first use.
+     */
+    std::set<std::string> &test_streaming_certs() {
+      static std::set<std::string> certs;
+      return certs;
+    }
+  }  // namespace
+
+  bool has_running_session_for_cert(std::string_view cert) {
+    // Drop timed out sessions first so a stale slot cannot answer for a client.
+    server.clear(false);
+
+    if (test_streaming_certs().count(std::string(cert)) != 0) {
+      return true;
+    }
+
+    return server.has_running_session_for_cert(cert);
+  }
+
+  void mark_streaming_cert_for_testing(std::string_view cert) {
+    test_streaming_certs().insert(std::string(cert));
+  }
+
+  void clear_streaming_certs_for_testing() {
+    test_streaming_certs().clear();
   }
 
   void terminate_sessions() {

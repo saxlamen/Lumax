@@ -334,12 +334,15 @@ consent prompt for directory ACLs, so the Web UI shows setup steps for correctin
             Synchronize clipboard text and PNG images between the macOS host and the client during a
             session.
             <br><br>
-            <strong>Note:</strong> <strong>VoidLink is the only client this works with.</strong>
-            Clipboard sync is not part of the base Moonlight protocol: it rides on the private control
-            packet 0x5508, so a client has to implement that packet to take part. Any other client would
-            need to implement it as well. The stock Moonlight clients for Windows, macOS, Linux and
-            Android do not, so they pair and stream normally and never exchange clipboard content;
-            pasting there returns whatever was already on that side.
+            <strong>Note:</strong> Clipboard sync is not part of the base Moonlight protocol, and two
+            clients reach it. VoidLink carries text and images over the private control packet 0x5508.
+            Artemis carries text over HTTP, through GET and POST /actions/clipboard?type=text on the
+            nvhttp server; those answer 400 for any other type and 403 unless that client owns a
+            running session. Artemis carries text only, so images still need VoidLink.
+            <br><br>
+            <strong>Note:</strong> The stock Moonlight clients for Windows, macOS, Linux and Android do
+            not implement either path, so they pair and stream normally and never exchange clipboard
+            content; pasting there returns whatever was already on that side.
             <br><br>
             <strong>Note:</strong> The client's own feature flags cannot be used to decide this. They
             arrive in a different bit space that carries FEC status, session id and DualSense haptics,

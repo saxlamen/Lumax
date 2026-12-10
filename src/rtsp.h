@@ -132,6 +132,32 @@ namespace rtsp_stream {
   int session_count();
 
   /**
+   * @brief Report whether a client certificate owns a running session.
+   *
+   * HTTP endpoints that stand in for the control stream answer only while the
+   * client is streaming, so this is the check behind them.
+   *
+   * @param cert Certificate of the client to look for.
+   * @return True when a session for that certificate is running.
+   */
+  bool has_running_session_for_cert(std::string_view cert);
+
+  /**
+   * @brief Record a client certificate as owning a running session.
+   *
+   * Tests have no RTSP session to hang the check on, so this stands in for one.
+   * Production code never calls it.
+   *
+   * @param cert Certificate to treat as streaming.
+   */
+  void mark_streaming_cert_for_testing(std::string_view cert);
+
+  /**
+   * @brief Forget every certificate recorded as streaming.
+   */
+  void clear_streaming_certs_for_testing();
+
+  /**
    * @brief Terminates all running streaming sessions.
    */
   void terminate_sessions();
