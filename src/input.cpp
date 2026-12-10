@@ -468,10 +468,16 @@ namespace input {
     }
 
     switch (keyCode) {
-      case 0x4E /* VKEY_N */:
-        display_cursor = !display_cursor;
-        config::save_show_cursor(display_cursor);
-        return 1;
+        case 0x4E /* VKEY_N */:
+          {
+            // Toggle atomically so concurrent shortcut presses each take effect.
+            bool visible = display_cursor.load();
+            while (!display_cursor.compare_exchange_weak(visible, !visible)) {
+              // A failed comparison refreshes visible for the next attempt.
+            }
+            config::save_show_cursor(!visible);
+            return 1;
+          }
     }
 
     return 0;

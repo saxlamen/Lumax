@@ -64,7 +64,8 @@ namespace platf::sckit {
    *
    * The loop only needs to start and stop the stream, wait for and take the latest frame, learn
    * when the stream stopped on its own, and learn when the captured display no longer matches the
-   * geometry the pipeline was built with, so tests can drive it with a scripted source.
+   * geometry the pipeline was built with, so tests can drive it with a scripted source and record
+   * cursor updates.
    */
   class frame_source_t {
   public:
@@ -73,9 +74,17 @@ namespace platf::sckit {
     /**
      * @brief Start the stream.
      *
+     * @param cursor_visible Whether to include the cursor in the first frame.
      * @return `true` when frames may be expected; `false` when the stream could not be started.
      */
-    virtual bool start() = 0;
+    virtual bool start(bool cursor_visible) = 0;
+
+    /**
+     * @brief Apply the current cursor visibility to the active stream.
+     *
+     * @param cursor_visible Whether to include the cursor in captured frames.
+     */
+    virtual void update_cursor_visibility(bool cursor_visible) = 0;
 
     /**
      * @brief Wait until a new frame is available or the timeout expires.
@@ -87,7 +96,7 @@ namespace platf::sckit {
     /**
      * @brief Check whether the stream stopped without being asked to.
      *
-     * @return `true` once the stream reported an unexpected stop.
+     * @return `true` after an unexpected stop or a failed configuration update.
      */
     [[nodiscard]] virtual bool stopped() const = 0;
 
@@ -150,17 +159,17 @@ namespace platf::sckit {
    * @brief Run the ScreenCaptureKit capture loop until the pipeline interrupts it or the stream fails.
    *
    * Frames are pushed as they arrive; a poll interval without a frame is reported as a timeout so
-   * the pipeline can repeat the previous frame. A stream that fails to start or stops on its own,
-   * or a display whose geometry changes underneath it, yields `capture_e::reinit`, which makes the
-   * capture thread rebuild the display; a start failure also records a failure in the backend policy,
-   * so that rebuild falls back to AVFoundation.
+   * the pipeline can repeat the previous frame. A stream that fails to start, stops on its own,
+   * rejects a cursor update, or has a display whose geometry changes underneath it yields
+   * `capture_e::reinit`, which makes the capture thread rebuild the display; a start failure also
+   * records a failure in the backend policy, so that rebuild falls back to AVFoundation.
    * @param source Stream to capture from; started here and stopped before returning unless the start failed.
    * @param policy Backend policy updated when the stream cannot be started.
    * @param push_captured_image_cb Pipeline callback receiving captured or repeated images.
    * @param pull_free_image_cb Pipeline callback providing free images.
    * @param process_frame Converts a sample buffer into the pulled image.
    * @param poll_interval Longest time to wait for a frame before reporting a timeout.
-   * @param cursor Optional pointer to the live cursor-visibility flag.
+   * @param cursor Shared cursor visibility flag sampled at startup and on each poll.
    * @return `capture_e::ok` when the pipeline interrupted capture; `capture_e::reinit` when the stream failed.
    */
   capture_e run_capture_loop(
@@ -170,6 +179,6 @@ namespace platf::sckit {
     const display_t::pull_free_image_cb_t &pull_free_image_cb,
     const process_frame_fn_t &process_frame,
     std::chrono::nanoseconds poll_interval,
-    bool *cursor = nullptr
+    const std::atomic<bool> &cursor
   );
 }  // namespace platf::sckit

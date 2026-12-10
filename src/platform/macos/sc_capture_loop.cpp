@@ -62,12 +62,9 @@ namespace platf::sckit {
     const display_t::pull_free_image_cb_t &pull_free_image_cb,
     const process_frame_fn_t &process_frame,
     std::chrono::nanoseconds poll_interval,
-    bool *cursor
+    const std::atomic<bool> &cursor
   ) {
-    bool last_cursor = cursor != nullptr ? *cursor : true;
-    source.set_shows_cursor(last_cursor);
-
-    if (!source.start()) {
+    if (!source.start(cursor.load())) {
       // The display was built for ScreenCaptureKit but the stream never came up: ask the
       // capture thread to rebuild the display, which the policy steers to AVFoundation once.
       policy.note_stream_start_failure();
@@ -79,18 +76,12 @@ namespace platf::sckit {
     });
 
     while (true) {
-      if (cursor != nullptr && *cursor != last_cursor) {
-        last_cursor = *cursor;
-        source.set_shows_cursor(last_cursor);
-      }
-
       // The stream pushes frames on its own; wait for the next one, waking periodically
       // to report a timeout and to notice interrupt requests.
       source.wait_frame(poll_interval);
 
       if (source.stopped()) {
-        // The stream died underneath us (display removed or sleeping, permission revoked, ...);
-        // only a display rebuild gets capture going again.
+        // Rebuild after an unexpected stop or rejected configuration update.
         return capture_e::reinit;
       }
 
@@ -99,6 +90,10 @@ namespace platf::sckit {
         // so only a display rebuild picks up the new geometry.
         return capture_e::reinit;
       }
+
+      // The loop already wakes on every poll interval, so the toggle is applied here instead of
+      // needing a separate notification path from the input thread.
+      source.update_cursor_visibility(cursor.load());
 
       CMSampleBufferRef sample_buffer = source.copy_latest_sample_buffer();
 
