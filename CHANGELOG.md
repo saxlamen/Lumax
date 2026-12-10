@@ -16,7 +16,7 @@ a long release timeline.
 - Resolve clipboard reference frames: a client uploads an item too large for one control-stream frame over `POST /clipboard/blob`, names the returned id in a reference frame, and the host reads it back from an in-memory store capped at 200 MiB with a 60 second per-item lifetime.
 - Notify through the menu bar when a clipboard item is too large to sync, instead of leaving the copy silently undone in the log alone.
 - Record the clipboard offer decision once per session with a fixed reason word, so a report that clipboard sync does not work is answered from the log without waiting for a copy, and summarise what a session moved when it ends.
-- Document which clients carry the `0x5508` clipboard extension, and add a troubleshooting entry that maps every `Clipboard sync` log line to its cause.
+- State plainly in the README, the configuration reference, the troubleshooting guide and the web UI that clipboard sync works with VoidLink only, and add a troubleshooting entry that maps every `Clipboard sync` log line to its cause.
 
 ### Fixed
 

@@ -72,7 +72,7 @@ targets 15.0 anyway this costs nothing today, but it is why the requirement is s
 | Menu bar app | A native AppKit tray replacing the Qt one, so the app has no Qt runtime to carry. |
 | Capture path | Rewritten around an explicit session loop (`sc_capture_loop`) with a per-session display name override, which is what makes HDR and virtual display behaviour predictable across sessions. |
 | Encoding | A dedicated VideoToolbox encoder module, including dynamic bitrate. |
-| Clipboard | Bidirectional clipboard sync between host and client, for text and PNG images. Needs a client that speaks the `0x5508` clipboard extension; see [Client support](#-client-support-voidlink). |
+| Clipboard | Bidirectional clipboard sync between host and client, for text and PNG images. **VoidLink only** — see [Client support](#-client-support-voidlink). |
 | Gamepad descriptor | A choice of standard Xbox (Usage 0x05) or generic joystick (Usage 0x04) presentation. |
 | Virtual display lifecycle | Displays are reused across sessions and keep their scaling through rebuilds via a deterministic serial. |
 | Packaging | A DMG with a checkbox installer and selectable provisioning profiles, signed and notarised when a Developer ID identity is configured, and checked end to end after the build. |
@@ -101,26 +101,30 @@ What Lumax implements for it:
 These extend the protocol surface rather than changing it, so a client that never sends them is
 unaffected and any Moonlight client can still pair and stream.
 
-### Which clients carry the clipboard extension
+### Clipboard sync: VoidLink only
 
-Clipboard sync is not part of the base Moonlight protocol: it rides on the private control
-packet `0x5508`. The host advertises it in `x-ss-general.featureFlags` and a client that
-understands the packet takes part, so a client with no support for `0x5508` simply never
-receives clipboard traffic and the host keeps sending. Note that the client's own
-`x-ml-general.featureFlags` is a different bit space and carries no clipboard bit at all,
-so it cannot be used to tell a capable client from one without support.
+**VoidLink is the only client clipboard sync works with.** It is not part of the base Moonlight
+protocol: it rides on the private control packet `0x5508`, so a client has to implement that
+packet to take part, and any other client would have to implement it as well.
 
 | Client | Platforms | Clipboard sync |
 |---|---|---|
-| [VoidLink](https://github.com/ExecFox/VoidLink) | iOS, tvOS | Yes |
+| [VoidLink](https://github.com/ExecFox/VoidLink) | iOS, tvOS | **Yes** |
 | Moonlight | Windows, macOS, Linux, Android | No |
 | Moonlight forks built on stock `moonlight-common-c` | any | No |
 
 The stock Moonlight clients read the clipboard only for local `Ctrl`+`V` key injection, so a
-Windows or Android client will pair and stream normally but will never exchange clipboard
-content with a Mac. When clipboard sync looks broken, check `~/.config/lumax/lumax.log` for
-`Clipboard sync skipped` lines before suspecting the host: the reason is always recorded there.
-See [docs/troubleshooting.md](docs/troubleshooting.md) for the readings.
+Windows or Android client pairs and streams normally and never exchanges clipboard content.
+Pasting there returns whatever was already on that side, which reads as "it copies something old".
+
+Lumax advertises the capability in `x-ss-general.featureFlags` and lets the client decide, so
+there is no host-side gate. Do not test it against the client's own `x-ml-general.featureFlags`:
+that is a different bit space, where `0x04` means DualSense haptics rather than clipboard text,
+and it carries no clipboard bit at all.
+
+When clipboard sync looks broken, check `~/.config/lumax/lumax.log` for `Clipboard sync` lines
+before suspecting the host: the reason is always recorded there. See
+[docs/troubleshooting.md](docs/troubleshooting.md) for the readings.
 
 ## 🖥️ Requirements
 
