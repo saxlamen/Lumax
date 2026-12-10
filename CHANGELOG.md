@@ -10,16 +10,25 @@ a long release timeline.
 
 ## [Unreleased]
 
-## [1.0.3] - 2026-12-10
+## [1.0.4] - 2026-12-10
 
 ### Added
 
 - Serve `GET /actions/clipboard?type=text` and `POST /actions/clipboard?type=text` on the nvhttp server so Artemis and other Apollo-protocol clients can exchange clipboard text with the host. Both answer `400` for any other type and `403` unless that client certificate owns a running session, because those clients sync only while streaming.
+- Count clipboard exchanges carried over HTTP in the summary a session writes. The HTTP endpoints hold a client certificate rather than a session, so their items went uncounted and the summary read `0 received` after an item had arrived.
+- Name the client when a streaming session starts and again beside the clipboard offer decision. Which client connected decides whether clipboard sync can work at all, and neither line said which one it was.
+
+### Fixed
+
+- Skip a mounted volume that cannot be read when the installer looks for its payload. A volume left mounted after its backing image was replaced still lists its files and still answers a bundle-identifier lookup, so the installer could choose it and then report `Input/output error` for every file; a volume whose backing image is gone is now passed over in favour of one that is readable.
+
+## [1.0.3] - 2026-12-10
+
+### Added
+
 - Sync clipboard PNG images alongside text, and advertise the image capability bit so a capable client can carry images in both directions.
 - Resolve clipboard reference frames: a client uploads an item too large for one control-stream frame over `POST /clipboard/blob`, names the returned id in a reference frame, and the host reads it back from an in-memory store capped at 200 MiB with a 60 second per-item lifetime.
 - Notify through the menu bar when a clipboard item is too large to sync, instead of leaving the copy silently undone in the log alone.
-- Count clipboard exchanges carried over HTTP in the summary a session writes. The HTTP endpoints hold a client certificate rather than a session, so their items went uncounted and the summary read `0 received` after an item had arrived.
-- Name the client when a streaming session starts and again beside the clipboard offer decision. Which client connected decides whether clipboard sync can work at all, and neither line said which one it was.
 - Record the clipboard offer decision once per session with a fixed reason word, so a report that clipboard sync does not work is answered from the log without waiting for a copy, and summarise what a session moved when it ends.
 - State plainly in the README, the configuration reference, the troubleshooting guide and the web UI that clipboard sync works with VoidLink only, and add a troubleshooting entry that maps every `Clipboard sync` log line to its cause.
 
@@ -30,7 +39,6 @@ a long release timeline.
 - Move the player indicator LEDs feedback packet off `0x5504`, the slot the shared client protocol reserves for microphone data, to `0x550F` so clients stop decoding it as audio.
 - Read clipboard images from TIFF as well as PNG. macOS and most applications store a copied picture as TIFF and rarely declare PNG, so asking for PNG alone reported no picture and the image never synced; the bytes are now re-encoded to PNG, which the wire format carries. The picture is also decided before text, so a clipboard holding both is no longer reduced to the text an application added as a fallback.
 - Stop gating clipboard sends on the client's feature flags. They arrive in `x-ml-general`, a different bit space where `0x04` means DualSense haptics PCM rather than clipboard text, and no client advertises clipboard there at all, so the check rejected every capable client. The host advertises in `x-ss-general` and a client filters on its own.
-- Skip a mounted volume that cannot be read when the installer looks for its payload. A volume left mounted after its backing image was replaced still lists its files and still answers a bundle-identifier lookup, so the installer could choose it and then report `Input/output error` for every file; a volume whose backing image is gone is now passed over in favour of one that is readable.
 - Stop the DMG layout script from hanging when no Finder can be started, by probing for a reachable Finder and falling back to CPack's default layout. This protects callers that reach cpack another way, such as driving `scripts/macos_build.sh` directly or through CI.
 - Gate `lumax-dmg.command` on the login keychain instead of the session name. It now signs one throwaway file before building and stops when that fails, naming the session only as context. Measured: a locked keychain made `codesign` return `errSecInternalComponent` on every file and packaging died on a dylib after the build had succeeded, while an unlocked keychain let the same background session sign, notarise and staple a full image. Reading the keychain cannot detect a lock, so the probe has to use the private key. `--unsigned` is allowed from any session.
 
