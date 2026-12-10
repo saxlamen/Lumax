@@ -161,12 +161,24 @@ key.
     --apple-id you@example.com --team-id TEAMID --password xxxx-xxxx-xxxx-xxxx
   ```
 
-- **It must run in a GUI login session.** The DragNDrop generator drives Finder through
-  `src_assets/macos/build/dmg-finder-layout.applescript` to lay out the window. In a background
-  launchd session, which is what `launchctl managername` reports as `Background`, that AppleScript
-  hangs after the raw image has been written: observed with a 117MB `temp.dmg` already on disk and
-  `osascript` waiting forever. `tools/macos-dmg/lumax-dmg.command` checks the session first and
-  prints which prerequisite is missing instead of hanging.
+- **Signing needs an unlocked login keychain.** The blocker is the keychain, not the session name and
+  not the DMG window layout. `tools/macos-dmg/lumax-dmg.command` signs one throwaway file before it
+  builds and stops when that fails, naming the session only as context. Measured: a locked keychain
+  made `codesign` return `errSecInternalComponent` for every file, notarytool reported its keychain
+  profile unusable, and packaging died signing `libboost_atomic.dylib` only after the build had
+  already succeeded. With the keychain unlocked, the same background session signed, notarised and
+  stapled a full image. Reading the keychain does not detect a lock, because a locked keychain still
+  answers read requests — `security find-generic-password` returned its usual not-found code while
+  only the private key failed. `--unsigned` runs the same pipeline without signing, from any session.
+
+- **The layout is not the constraint it was recorded as.** The DragNDrop generator drives Finder
+  through `src_assets/macos/build/dmg-finder-layout.applescript`. That script probes for a reachable
+  Finder and falls back to CPack's default layout when there is none. Measured from that same SSH
+  session the layout step finished in 7.5 s and the shipped image came out correctly laid out —
+  icon size 128, hidden status bar, zero sidebar width, the installer at 250,200 and a hidden
+  `Applications` symlink — because Apple events reach a Finder that is already running. What used to
+  hang, observed with a 117MB `temp.dmg` on disk while `osascript` waited five minutes, was starting
+  a Finder on a machine with nobody at the console.
 - **FFmpeg.** A bundle build links the patched FFmpeg from `LUMAX_FFMPEG_BUNDLE`, defaulting to
   `~/Scripts/Lumax/deps/lumax-ffmpeg-bundle/bundle/ffmpeg`, which is the same rule `build.sh` uses. Falling back to the
   published build-deps archive still builds cleanly but drops the frame drain fix, which returns

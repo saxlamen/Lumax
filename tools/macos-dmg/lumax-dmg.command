@@ -11,12 +11,14 @@
 #   ./lumax-dmg.command --pixi       build against ~/.lumax-pixi (macOS 15+ compatible deps)
 #   ./lumax-dmg.command --no-pixi    force system Homebrew deps even on macOS 16+ release builds
 #
-# Why this has to be double-clicked from the desktop instead of run over SSH: the last CPack
-# step drives Finder through osascript to lay out the DMG window
-# (src_assets/macos/build/dmg-finder-layout.applescript). A background session has no
-# interactive Finder, so the AppleScript waits forever. Measured: temp.dmg was already
-# written at 117MB while osascript sat stuck for five minutes. The test is `launchctl
-# managername`; only Aqua is a desktop session.
+# Why this has to run in a desktop session: signing needs the login keychain, and a
+# background session cannot unlock it. Measured from an SSH session whose console user is
+# logged in, codesign returned errSecInternalComponent for every file, notarytool reported
+# its keychain profile unusable, and cpack died signing libboost_atomic.dylib only after the
+# build had already succeeded. The DMG window layout is not the problem: the AppleScript that
+# drives Finder finished in 7.5 s from that same session and produced a correctly laid out
+# image, because Apple events reach a Finder that is already running. So the blocker is the
+# keychain, and --unsigned is the way to check the pipeline without it.
 #
 # Why --step=dmg is enough: signing is not a compile-time step, it happens in the
 # install/CPack scripts behind the SHOULD_SIGN environment variable (macos_build.sh sets it
@@ -57,14 +59,12 @@ echo "────────────────────────�
 echo "  Lumax 正式版 DMG"
 echo "──────────────────────────────────────────────"
 
-# 1) The session must be Aqua, or the Finder layout step hangs
+# 1) Print the session for context only. It is not the test: a locked keychain still
+# answers read requests, and an unlocked one is what signing needs, so the keychain is
+# probed with a real signature once the identity is known, below.
 SESSION="$(launchctl managername 2>/dev/null || echo '?')"
-if [ "$SESSION" != "Aqua" ]; then
-  echo "❌ 目前的 launchd session 是「${SESSION}」，不是 Aqua。"
-  echo "   請在 Mac Studio 的登入桌面開終端機（或雙擊本檔案），SSH 裡打包會卡死。"
-  exit 1
-fi
-echo "✅ session：$SESSION"
+# The braces matter: a full-width parenthesis after a bare $name is absorbed into it.
+echo "ℹ️  launchd session：${SESSION}（簽章：$([ -n "$SIGN" ] && echo 是 || echo 否)）"
 
 # 1.5) Pick a provisioning profile (src_assets/macos/profiles/)
 _profile_kind() {
@@ -204,6 +204,27 @@ if [ -n "$SIGN" ]; then
     echo "    補法：xcrun notarytool store-credentials notarytool-password --apple-id ... --team-id ${TEAM} --password xxxx-xxxx-xxxx-xxxx"
   fi
   export APPLE_CODESIGN_IDENTITY="$IDENTITY"
+
+  # Sign one throwaway file before spending minutes on a build that would fail at this
+  # same point. The session name is only a proxy for the keychain, and probing the
+  # keychain by reading it would pass while locked: security find-generic-password still
+  # answers, and only using the private key fails.
+  probe_file="$(mktemp)"
+  printf 'lumax keychain probe' > "$probe_file"
+  probe_ok="yes"
+  codesign --sign "$IDENTITY" "$probe_file" >/dev/null 2>&1 || probe_ok=""
+  rm -f "$probe_file"
+
+  if [ -z "$probe_ok" ]; then
+    echo "❌ 無法用「${IDENTITY}」簽章 —— keychain 沒有解開（session：${SESSION}）。"
+    echo "   背景 session 解不開登入鑰匙圈。實測：codesign 對任何檔案都回"
+    echo "   errSecInternalComponent，notarytool 說它的 keychain profile 不能用，cpack 在"
+    echo "   build 已經成功之後死在簽章 libboost_atomic.dylib。"
+    echo "   請在登入桌面開終端機（或雙擊本檔案）。"
+    echo "   只想驗 pipeline 而不簽章：./lumax-dmg.command --unsigned"
+    exit 1
+  fi
+  echo "✅ keychain 可簽章"
 fi
 
 # Nothing configured yet, so run all instead
