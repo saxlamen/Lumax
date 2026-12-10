@@ -18,6 +18,7 @@ a long release timeline.
 - Sync clipboard PNG images alongside text, and advertise the image capability bit so a capable client can carry images in both directions.
 - Resolve clipboard reference frames: a client uploads an item too large for one control-stream frame over `POST /clipboard/blob`, names the returned id in a reference frame, and the host reads it back from an in-memory store capped at 200 MiB with a 60 second per-item lifetime.
 - Notify through the menu bar when a clipboard item is too large to sync, instead of leaving the copy silently undone in the log alone.
+- Name the client when a streaming session starts and again beside the clipboard offer decision. Which client connected decides whether clipboard sync can work at all, and neither line said which one it was.
 - Record the clipboard offer decision once per session with a fixed reason word, so a report that clipboard sync does not work is answered from the log without waiting for a copy, and summarise what a session moved when it ends.
 - State plainly in the README, the configuration reference, the troubleshooting guide and the web UI that clipboard sync works with VoidLink only, and add a troubleshooting entry that maps every `Clipboard sync` log line to its cause.
 
