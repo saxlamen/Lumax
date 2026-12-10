@@ -104,9 +104,11 @@ jobs:
           fetch-depth: 0
 
       - name: Install dependencies
-        # boost depends on icu4c@79, and neither icu4c@79 nor icu4c@78 ships an Intel macOS
-        # bottle, so on macos-15-intel Homebrew builds ICU from source. Five minutes was not
-        # enough for that build to finish and the step was killed mid-make.
+        # boost depends on icu4c@79, which the runners do not list as an installable formula and
+        # which ships no Intel macOS bottle, so Homebrew builds ICU from source as a boost
+        # dependency. Five minutes was not enough for that build and the step was killed
+        # mid-make. Requesting icu4c@79 by name fails outright, because the runners only know
+        # icu4c@78 and below, so ask for 78 and let boost pull 79 itself.
         timeout-minutes: 20
         run: |
           brew install --force \
@@ -116,7 +118,7 @@ jobs:
             graphviz \
             node \
             pkgconf \
-            icu4c@79 \
+            icu4c@78 \
             miniupnpc \
             openssl@4 \
             opus \
@@ -151,8 +153,7 @@ jobs:
         env:
           APPLE_CODESIGN_IDENTITY: ${{ secrets.APPLE_CODESIGN_IDENTITY }}
         run: |
-          # Match the formula boost depends on, so the one ICU source build satisfies both.
-          icu4c_root="$(brew --prefix icu4c@79 2>/dev/null)"
+          icu4c_root="$(brew --prefix icu4c@78 2>/dev/null)"
           export CPPFLAGS="${CPPFLAGS:+${CPPFLAGS} }-I${icu4c_root}/include"
           export LDFLAGS="${LDFLAGS:+${LDFLAGS} }-L${icu4c_root}/lib"
           export LIBRARY_PATH="${icu4c_root}/lib${LIBRARY_PATH:+:${LIBRARY_PATH}}"
