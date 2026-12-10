@@ -331,7 +331,27 @@ consent prompt for directory ACLs, so the Web UI shows setup steps for correctin
     <tr>
         <td>Description</td>
         <td colspan="2">
-            Synchronize clipboard text between the macOS host and compatible streaming clients during a session.
+            Synchronize clipboard text and PNG images between the macOS host and compatible streaming
+            clients during a session.
+            <br><br>
+            <strong>Note:</strong> Clipboard sync rides on the private control packet 0x5508. Lumax
+            advertises it in the server feature flags and a client that implements the extension takes
+            part; a client without it never receives clipboard traffic. VoidLink carries it, while the
+            stock Moonlight clients for Windows, macOS, Linux and Android do not and will pair and
+            stream without exchanging clipboard content.
+            <br><br>
+            <strong>Note:</strong> The client's own feature flags cannot be used to decide this. They
+            arrive in a different bit space that carries FEC status, session id and DualSense haptics,
+            and no clipboard bit at all.
+            <br><br>
+            When sync looks broken, read the reason from the lumax log rather than the client: the offer
+            decision is recorded once per session, and every skipped copy is recorded as a
+            "Clipboard sync" line.
+            <br><br>
+            <strong>Note:</strong> An item larger than the 65500 byte frame a client accepts travels
+            out of band. The client uploads it over HTTPS and names the returned id in a reference
+            frame, which the host resolves from its in-memory store. The store holds at most 200 MiB and
+            each item survives 60 seconds, and nothing survives a restart.
         </td>
     </tr>
     <tr>

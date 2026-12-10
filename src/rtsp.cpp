@@ -23,6 +23,7 @@ extern "C" {
 #include <boost/bind.hpp>
 
 // local includes
+#include "clipboard_sync.h"
 #include "config.h"
 #include "globals.h"
 #include "input.h"
@@ -897,7 +898,7 @@ namespace rtsp_stream {
     auto caps = (uint32_t) platf::get_capabilities() | platf::platform_caps::bitrate_callback;
 #ifdef __APPLE__
     if (config::input.clipboard_sync) {
-      caps |= platf::platform_caps::clipboard_text;
+      caps |= platf::platform_caps::clipboard_text | platf::platform_caps::clipboard_image;
     }
 #endif
     ss << "a=x-ss-general.featureFlags:" << caps << std::endl;
@@ -1291,6 +1292,23 @@ namespace rtsp_stream {
       respond(sock, session, &option, 403, "Forbidden", req->sequenceNumber, {});
       return;
     }
+
+#ifdef __APPLE__
+    {
+      // Decide once per session and say why, so a report that clipboard sync does
+      // not work is answered from the log instead of from a later copy. The client
+      // flags are printed for triage only: they come from x-ml-general and carry no
+      // clipboard bit, so they cannot decide anything.
+      const auto offer = clipboard_sync::decide(config::input.clipboard_sync);
+      if (offer == clipboard_sync::offer_e::offered) {
+        BOOST_LOG(info) << "Clipboard sync is offered to this client"sv;
+      } else {
+        BOOST_LOG(info) << "Clipboard sync is not offered to this client: "sv << clipboard_sync::offer_name(offer)
+                        << " (client x-ml-general.featureFlags=0x"sv << std::hex << config.mlFeatureFlags
+                        << std::dec << ")"sv;
+      }
+    }
+#endif
 
     auto stream_session = stream::session::alloc(config, session);
     rtsp_server->insert(stream_session);

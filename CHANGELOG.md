@@ -10,6 +10,24 @@ a long release timeline.
 
 ## [Unreleased]
 
+### Added
+
+- Sync clipboard PNG images alongside text, and advertise the image capability bit so a capable client can carry images in both directions.
+- Resolve clipboard reference frames: a client uploads an item too large for one control-stream frame over `POST /clipboard/blob`, names the returned id in a reference frame, and the host reads it back from an in-memory store capped at 200 MiB with a 60 second per-item lifetime.
+- Notify through the menu bar when a clipboard item is too large to sync, instead of leaving the copy silently undone in the log alone.
+- Record the clipboard offer decision once per session with a fixed reason word, so a report that clipboard sync does not work is answered from the log without waiting for a copy, and summarise what a session moved when it ends.
+- Document which clients carry the `0x5508` clipboard extension, and add a troubleshooting entry that maps every `Clipboard sync` log line to its cause.
+
+### Fixed
+
+- Frame clipboard packets with the version 1 header clients validate instead of sending bare UTF-8, which previously made every host-to-client copy fail validation and be dropped. Inbound frames are now parsed, so a client no longer writes its ten header bytes into the macOS clipboard ahead of the payload.
+- Suppress clipboard echoes with a token history instead of a single change counter, so a client that hands back an item Lumax just sent it no longer starts another round.
+- Move the player indicator LEDs feedback packet off `0x5504`, the slot the shared client protocol reserves for microphone data, to `0x550F` so clients stop decoding it as audio.
+- Read clipboard images from TIFF as well as PNG. macOS and most applications store a copied picture as TIFF and rarely declare PNG, so asking for PNG alone reported no picture and the image never synced; the bytes are now re-encoded to PNG, which the wire format carries. The picture is also decided before text, so a clipboard holding both is no longer reduced to the text an application added as a fallback.
+- Stop gating clipboard sends on the client's feature flags. They arrive in `x-ml-general`, a different bit space where `0x04` means DualSense haptics PCM rather than clipboard text, and no client advertises clipboard there at all, so the check rejected every capable client. The host advertises in `x-ss-general` and a client filters on its own.
+- Stop the DMG layout script from hanging when no Finder can be started, by probing for a reachable Finder and falling back to CPack's default layout. This protects callers that reach cpack another way, such as driving `scripts/macos_build.sh` directly or through CI.
+- Gate `lumax-dmg.command` on the login keychain instead of the session name. It now signs one throwaway file before building and stops when that fails, naming the session only as context. Measured: a locked keychain made `codesign` return `errSecInternalComponent` on every file and packaging died on a dylib after the build had succeeded, while an unlocked keychain let the same background session sign, notarise and staple a full image. Reading the keychain cannot detect a lock, so the probe has to use the private key. `--unsigned` is allowed from any session.
+
 ## [1.0.2] - 2026-12-09
 
 ### Added

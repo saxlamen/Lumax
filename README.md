@@ -72,7 +72,7 @@ targets 15.0 anyway this costs nothing today, but it is why the requirement is s
 | Menu bar app | A native AppKit tray replacing the Qt one, so the app has no Qt runtime to carry. |
 | Capture path | Rewritten around an explicit session loop (`sc_capture_loop`) with a per-session display name override, which is what makes HDR and virtual display behaviour predictable across sessions. |
 | Encoding | A dedicated VideoToolbox encoder module, including dynamic bitrate. |
-| Clipboard | Bidirectional clipboard sync between host and client. |
+| Clipboard | Bidirectional clipboard sync between host and client, for text and PNG images. Needs a client that speaks the `0x5508` clipboard extension; see [Client support](#-client-support-voidlink). |
 | Gamepad descriptor | A choice of standard Xbox (Usage 0x05) or generic joystick (Usage 0x04) presentation. |
 | Virtual display lifecycle | Displays are reused across sessions and keep their scaling through rebuilds via a deterministic serial. |
 | Packaging | A DMG with a checkbox installer and selectable provisioning profiles, signed and notarised when a Developer ID identity is configured, and checked end to end after the build. |
@@ -95,10 +95,32 @@ What Lumax implements for it:
 | `useVdd` on session launch | Ask for a virtual display for that session instead of a physical one. |
 | `display_name` on session launch | Capture a named display rather than the one the host chooses. |
 | `change_bitrate` | Raise or lower the bitrate while a session is already running. |
-| Clipboard sync | Move text between host and client in both directions. |
+| Clipboard sync | Move text and PNG images between host and client in both directions. |
+| `POST /clipboard/blob` and `GET /clipboard/blob/{id}` | Carry an item too large for one control-stream frame: upload the bytes, then name the returned id in a reference frame. |
 
 These extend the protocol surface rather than changing it, so a client that never sends them is
 unaffected and any Moonlight client can still pair and stream.
+
+### Which clients carry the clipboard extension
+
+Clipboard sync is not part of the base Moonlight protocol: it rides on the private control
+packet `0x5508`. The host advertises it in `x-ss-general.featureFlags` and a client that
+understands the packet takes part, so a client with no support for `0x5508` simply never
+receives clipboard traffic and the host keeps sending. Note that the client's own
+`x-ml-general.featureFlags` is a different bit space and carries no clipboard bit at all,
+so it cannot be used to tell a capable client from one without support.
+
+| Client | Platforms | Clipboard sync |
+|---|---|---|
+| [VoidLink](https://github.com/ExecFox/VoidLink) | iOS, tvOS | Yes |
+| Moonlight | Windows, macOS, Linux, Android | No |
+| Moonlight forks built on stock `moonlight-common-c` | any | No |
+
+The stock Moonlight clients read the clipboard only for local `Ctrl`+`V` key injection, so a
+Windows or Android client will pair and stream normally but will never exchange clipboard
+content with a Mac. When clipboard sync looks broken, check `~/.config/lumax/lumax.log` for
+`Clipboard sync skipped` lines before suspecting the host: the reason is always recorded there.
+See [docs/troubleshooting.md](docs/troubleshooting.md) for the readings.
 
 ## 🖥️ Requirements
 
@@ -141,9 +163,13 @@ That configures, builds, packages and then verifies the DMG, leaving it on the d
 | `--dev` | Sign with an Apple Development profile, for testing Virtual HID locally. |
 | `--profile=X` | Choose a profile by name, file name or path. |
 
-Run it from a desktop session rather than over SSH. The last packaging step drives Finder through
-AppleScript to arrange the DMG window, and a background session has no interactive Finder to
-answer, so it waits forever.
+Signing needs the login keychain, so the script signs one throwaway file before it builds and stops
+when that fails. The session name is not the test: a background session signed and notarised a full
+image once the keychain was unlocked, and an earlier locked keychain made `codesign` return
+`errSecInternalComponent` for every file while packaging died on a dylib only after the build had
+succeeded. Reading the keychain does not detect this, because a locked keychain still answers read
+requests — only using the private key fails. To check the pipeline without signing, add `--unsigned`,
+which is allowed from any session and still lays out the DMG window.
 
 `scripts/macos_build.sh` is the layer underneath and can be driven directly.
 

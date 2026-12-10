@@ -25,6 +25,7 @@
 #include <Simple-Web-Server/server_http.hpp>
 
 // local includes
+#include "clipboard_blob_store.h"
 #include "config.h"
 #include "display_device.h"
 #include "file_handler.h"
@@ -1774,6 +1775,86 @@ namespace nvhttp {
     response->close_connection_after_response = true;
   }
 
+  /**
+   * @brief Store clipboard bytes a paired client could not fit in one frame.
+   * @details The client uploads the bytes here, then names the returned
+   * identifier in a clipboard reference frame during a session.
+   *
+   * @param response HTTPS response object.
+   * @param request HTTPS request object carrying the payload and the MIME header.
+   */
+  void clipboard_blob_upload(resp_https_t response, req_https_t request) {
+    print_req<SunshineHTTPS>(request);
+
+    SimpleWeb::CaseInsensitiveMultimap headers;
+    headers.emplace("Content-Type", "application/json");
+
+    const auto mime_header = request->header.find("X-Clipboard-Mime"s);
+    if (mime_header == std::end(request->header) || mime_header->second.empty()) {
+      response->write(SimpleWeb::StatusCode::client_error_bad_request, R"({"error":"missing_mime"})"sv, headers);
+      response->close_connection_after_response = true;
+      return;
+    }
+
+    std::ostringstream body;
+    body << request->content.rdbuf();
+    const std::string bytes = body.str();
+    if (bytes.size() > clipboard_blob_store::kMaxBlobBytes) {
+      response->write(SimpleWeb::StatusCode::client_error_payload_too_large, R"({"error":"too_large"})"sv, headers);
+      response->close_connection_after_response = true;
+      return;
+    }
+
+    std::vector<std::uint8_t> payload(bytes.begin(), bytes.end());
+    const auto result = clipboard_blob_store::put(std::move(payload), mime_header->second);
+    if (!result.ok) {
+      BOOST_LOG(warning) << "Clipboard blob upload rejected: "sv << result.err;
+      const nlohmann::json failure {{"error", result.err}};
+      response->write(SimpleWeb::StatusCode::client_error_bad_request, failure.dump(), headers);
+      response->close_connection_after_response = true;
+      return;
+    }
+
+    BOOST_LOG(info) << "Clipboard blob "sv << result.id << " stored ("sv << bytes.size() << " bytes, "sv
+                    << mime_header->second << ")"sv;
+
+    const nlohmann::json stored {
+      {"id", result.id},
+      {"size", bytes.size()},
+      {"expires_in", clipboard_blob_store::kBlobTtlSeconds},
+    };
+    response->write(SimpleWeb::StatusCode::success_ok, stored.dump(), headers);
+    response->close_connection_after_response = true;
+  }
+
+  /**
+   * @brief Read back clipboard bytes a reference frame named.
+   *
+   * @param response HTTPS response object.
+   * @param request HTTPS request object naming the blob in its path.
+   */
+  void clipboard_blob_get(resp_https_t response, req_https_t request) {
+    print_req<SunshineHTTPS>(request);
+
+    const std::string id = request->path_match.size() >= 2 ? request->path_match[1].str() : std::string {};
+    const auto blob = clipboard_blob_store::get(id);
+    if (!blob.found) {
+      response->write(SimpleWeb::StatusCode::client_error_not_found, R"({"error":"not_found"})"sv);
+      response->close_connection_after_response = true;
+      return;
+    }
+
+    SimpleWeb::CaseInsensitiveMultimap headers;
+    headers.emplace("Content-Type", blob.mime.empty() ? "application/octet-stream" : blob.mime);
+
+    response->write(
+      SimpleWeb::StatusCode::success_ok,
+      std::string_view {reinterpret_cast<const char *>(blob.bytes.data()), blob.bytes.size()},
+      headers
+    );
+    response->close_connection_after_response = true;
+  }
+
   void start() {
     platf::set_thread_name("nvhttp");
     auto shutdown_event = mail::man->event<bool>(mail::shutdown);
@@ -1877,6 +1958,8 @@ namespace nvhttp {
     https_server.resource["^/cancel$"]["GET"] = cancel;
     https_server.resource["^/bitrate$"]["GET"] = change_bitrate;
     https_server.resource["^/displays$"]["GET"] = get_displays;
+    https_server.resource["^/clipboard/blob$"]["POST"] = clipboard_blob_upload;
+    https_server.resource["^/clipboard/blob/([^/]+)$"]["GET"] = clipboard_blob_get;
 
     https_server.config.reuse_address = true;
     https_server.config.address = net::get_bind_address(address_family);

@@ -6,11 +6,14 @@
 
 // standard includes
 #include <bitset>
+#include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <mutex>
 #include <optional>
+#include <span>
 #include <string>
+#include <vector>
 
 // lib includes
 #include <boost/core/noncopyable.hpp>
@@ -430,6 +433,21 @@ namespace platf {
      * @return True on success.
      */
     bool write_text(std::string_view text);
+
+    /**
+     * @brief Read image bytes from the system clipboard.
+     *
+     * @return Image bytes when an image is present, otherwise nothing.
+     */
+    std::optional<std::vector<std::uint8_t>> read_image();
+
+    /**
+     * @brief Write image bytes to the system clipboard.
+     *
+     * @param image Image bytes in the format the platform clipboard stores.
+     * @return True on success.
+     */
+    bool write_image(std::span<const std::uint8_t> image);
   }  // namespace clipboard
 
   namespace platform_caps {
