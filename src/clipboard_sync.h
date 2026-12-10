@@ -26,6 +26,21 @@
 
 namespace clipboard_sync {
   /**
+   * @brief Enumerates clipboard exchanges counted for a streaming session.
+   *
+   * The summary written when a session ends reports these three, so an item
+   * carried over HTTP has to be counted here as well as over the control stream,
+   * or the summary reads as though nothing arrived. It lives here rather than
+   * beside the session because both the RTSP and nvhttp headers need it and
+   * neither can see the other's session type.
+   */
+  enum class clipboard_event_e : std::uint8_t {
+    inbound_applied,  ///< An item arrived from the client and reached the clipboard.
+    inbound_dropped,  ///< An item arrived from the client and was refused.
+    outbound_sent,  ///< An item left for the client.
+  };
+
+  /**
    * @brief Enumerates why clipboard sync was or was not offered to a session.
    *
    * The names are fixed lower-case words because they reach the log.

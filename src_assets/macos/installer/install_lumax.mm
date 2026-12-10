@@ -435,6 +435,38 @@ namespace {
   }
 
   /**
+   * @brief Report whether a mounted payload bundle can actually be read.
+   *
+   * A volume left mounted after its backing image was replaced still lists its
+   * files, so an existence check passes while every read fails with an I/O error.
+   * Reading one byte of the payload's Info.plist tells the two apart.
+   *
+   * @param payload_path Path to `.Lumax/Lumax.app` inside a mounted volume.
+   * @return True when the payload can be read.
+   */
+  BOOL is_readable_payload(NSString *const payload_path) {
+    NSString *const probe = [payload_path stringByAppendingPathComponent:@"Contents/Info.plist"];
+
+    NSFileHandle *const handle = [NSFileHandle fileHandleForReadingAtPath:probe];
+    if (!handle) {
+      return NO;
+    }
+
+    // Opening a stale mount succeeds while reading it fails, and the failure can
+    // arrive as an exception rather than as empty data.
+    BOOL readable = NO;
+    @try {
+      readable = ([handle readDataOfLength:1] != nil);
+    } @catch (__unused NSException *exception) {
+      readable = NO;
+    } @finally {
+      [handle closeFile];
+    }
+
+    return readable;
+  }
+
+  /**
    * @brief Locate the mounted disk image root containing `.Lumax/Lumax.app`.
    *
    * Falls back to scanning `/Volumes` when Gatekeeper runs the installer from an
@@ -453,6 +485,7 @@ namespace {
     }
 
     NSArray<NSString *> *const volumes = [fm contentsOfDirectoryAtPath:@"/Volumes" error:nil];
+    NSString *fallback = nil;
     for (NSString *entry in volumes) {
       NSString *const candidate_root = [@"/Volumes" stringByAppendingPathComponent:entry];
       NSString *const candidate_payload = [[candidate_root stringByAppendingPathComponent:kPayloadSubdir]
@@ -461,11 +494,29 @@ namespace {
         continue;
       }
       NSBundle *const payload_bundle = [NSBundle bundleWithPath:candidate_payload];
-      if ([payload_bundle.bundleIdentifier isEqualToString:kAppBundleId]) {
+      if (![payload_bundle.bundleIdentifier isEqualToString:kAppBundleId]) {
+        continue;
+      }
+
+      // A volume left mounted after its backing image was replaced still lists its
+      // files and still answers a bundle-identifier lookup, but every read fails
+      // with an I/O error. Copying from it reported Input/output error for each file
+      // and failed the whole install, so require a readable payload.
+      if (!is_readable_payload(candidate_payload)) {
+        continue;
+      }
+
+      // Prefer a volume whose backing image still exists: when two mounts are
+      // readable, the one whose image is gone is the stale one.
+      if (find_dmg_image_path(candidate_root) != nil) {
         return candidate_root;
       }
+      if (fallback == nil) {
+        fallback = candidate_root;
+      }
     }
-    return direct_root;
+
+    return fallback ?: direct_root;
   }
 
   /**

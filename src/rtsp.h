@@ -12,6 +12,7 @@
 #include <string>
 
 // local includes
+#include "clipboard_sync.h"
 #include "crypto.h"
 #include "thread_safe.h"
 
@@ -141,6 +142,18 @@ namespace rtsp_stream {
    * @return True when a session for that certificate is running.
    */
   bool has_running_session_for_cert(std::string_view cert);
+
+  /**
+   * @brief Count a clipboard exchange for the session owned by a certificate.
+   *
+   * HTTP clipboard endpoints hold a certificate rather than a session, so their
+   * exchanges are counted through it. Without this the summary a session writes
+   * misses every item carried over HTTP.
+   *
+   * @param cert Certificate of the client that exchanged the item.
+   * @param event Exchange to count.
+   */
+  void note_clipboard_by_cert(std::string_view cert, clipboard_sync::clipboard_event_e event);
 
   /**
    * @brief Record a client certificate as owning a running session.

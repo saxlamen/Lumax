@@ -2605,6 +2605,28 @@ namespace stream {
       return session.client_name;
     }
 
+#ifdef __APPLE__
+    /**
+     * @brief Count one clipboard exchange for this session.
+     *
+     * Both the control-stream handlers and the HTTP clipboard endpoints count
+     * through here, so the summary a session writes covers either path.
+     */
+    void note_clipboard(session_t &session, clipboard_sync::clipboard_event_e event) {
+      switch (event) {
+        case clipboard_sync::clipboard_event_e::inbound_applied:
+          session.clipboard.inbound_applied.fetch_add(1, std::memory_order_relaxed);
+          return;
+        case clipboard_sync::clipboard_event_e::inbound_dropped:
+          session.clipboard.inbound_dropped.fetch_add(1, std::memory_order_relaxed);
+          return;
+        case clipboard_sync::clipboard_event_e::outbound_sent:
+          session.clipboard.outbound_sent.fetch_add(1, std::memory_order_relaxed);
+          return;
+      }
+    }
+#endif
+
     /**
      * @brief Stop the active streaming session and prevent new packets from being queued.
      */
