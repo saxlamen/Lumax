@@ -1855,6 +1855,104 @@ namespace nvhttp {
     response->close_connection_after_response = true;
   }
 
+  /**
+   * @brief Build the plain-text response headers used by the clipboard actions.
+   *
+   * @return Header map declaring UTF-8 text.
+   */
+  SimpleWeb::CaseInsensitiveMultimap plain_text_headers() {
+    SimpleWeb::CaseInsensitiveMultimap headers;
+    headers.emplace("Content-Type", "text/plain; charset=utf-8");
+
+    return headers;
+  }
+
+  /**
+   * @brief Read the host clipboard for a client that exchanges it over HTTP.
+   *
+   * Artemis and other Apollo-protocol clients take the clipboard this way rather
+   * than over the control stream, so the answer is plain text. Only a client that
+   * is streaming is served, matching what those clients expect.
+   *
+   * @tparam T Server type supplying the request and response types.
+   * @param response Response to write.
+   * @param request Request carrying the type argument.
+   */
+  template<class T>
+  void actions_get_clipboard(
+    std::shared_ptr<typename SimpleWeb::ServerBase<T>::Response> response,
+    std::shared_ptr<typename SimpleWeb::ServerBase<T>::Request> request
+  ) {
+    print_req<T>(request);
+
+    const auto args = request->parse_query_string();
+    const auto type = args.find("type"s);
+    if (type == std::end(args) || type->second != "text"sv) {
+      response->write(SimpleWeb::StatusCode::client_error_bad_request, R"({"error":"unsupported_type"})"sv);
+      response->close_connection_after_response = true;
+      return;
+    }
+
+    if (!rtsp_stream::has_running_session_for_cert(last_verified_client_cert)) {
+      BOOST_LOG(debug) << "Clipboard read refused from a client that is not streaming"sv;
+      response->write(SimpleWeb::StatusCode::client_error_forbidden, R"({"error":"not_streaming"})"sv);
+      response->close_connection_after_response = true;
+      return;
+    }
+
+    const std::string text = platf::clipboard::read_text().value_or(std::string {});
+    BOOST_LOG(info) << "Clipboard served to client ("sv << text.size() << " bytes)"sv;
+
+    response->write(SimpleWeb::StatusCode::success_ok, text, plain_text_headers());
+    response->close_connection_after_response = true;
+  }
+
+  /**
+   * @brief Write the host clipboard from a client that exchanges it over HTTP.
+   *
+   * @tparam T Server type supplying the request and response types.
+   * @param response Response to write.
+   * @param request Request whose body carries the UTF-8 text.
+   */
+  template<class T>
+  void actions_set_clipboard(
+    std::shared_ptr<typename SimpleWeb::ServerBase<T>::Response> response,
+    std::shared_ptr<typename SimpleWeb::ServerBase<T>::Request> request
+  ) {
+    print_req<T>(request);
+
+    const auto args = request->parse_query_string();
+    const auto type = args.find("type"s);
+    if (type == std::end(args) || type->second != "text"sv) {
+      response->write(SimpleWeb::StatusCode::client_error_bad_request, R"({"error":"unsupported_type"})"sv);
+      response->close_connection_after_response = true;
+      return;
+    }
+
+    if (!rtsp_stream::has_running_session_for_cert(last_verified_client_cert)) {
+      BOOST_LOG(debug) << "Clipboard write refused from a client that is not streaming"sv;
+      response->write(SimpleWeb::StatusCode::client_error_forbidden, R"({"error":"not_streaming"})"sv);
+      response->close_connection_after_response = true;
+      return;
+    }
+
+    std::ostringstream body;
+    body << request->content.rdbuf();
+    const std::string text = body.str();
+
+    if (!platf::clipboard::write_text(text)) {
+      BOOST_LOG(warning) << "Clipboard write from client failed ("sv << text.size() << " bytes)"sv;
+      response->write(SimpleWeb::StatusCode::server_error_internal_server_error, R"({"error":"write_failed"})"sv);
+      response->close_connection_after_response = true;
+      return;
+    }
+
+    BOOST_LOG(info) << "Clipboard received "sv << text.size() << " bytes over HTTP"sv;
+
+    response->write(SimpleWeb::StatusCode::success_ok, R"({"ok":true})"sv, plain_text_headers());
+    response->close_connection_after_response = true;
+  }
+
   void start() {
     platf::set_thread_name("nvhttp");
     auto shutdown_event = mail::man->event<bool>(mail::shutdown);
@@ -1960,6 +2058,12 @@ namespace nvhttp {
     https_server.resource["^/displays$"]["GET"] = get_displays;
     https_server.resource["^/clipboard/blob$"]["POST"] = clipboard_blob_upload;
     https_server.resource["^/clipboard/blob/([^/]+)$"]["GET"] = clipboard_blob_get;
+    https_server.resource["^/actions/clipboard$"]["GET"] = [](auto resp, auto req) {
+      actions_get_clipboard<SunshineHTTPS>(resp, req);
+    };
+    https_server.resource["^/actions/clipboard$"]["POST"] = [](auto resp, auto req) {
+      actions_set_clipboard<SunshineHTTPS>(resp, req);
+    };
 
     https_server.config.reuse_address = true;
     https_server.config.address = net::get_bind_address(address_family);
@@ -2093,6 +2197,24 @@ namespace nvhttp {
       std::shared_ptr<typename SimpleWeb::ServerBase<SimpleWeb::HTTP>::Request> request
     ) {
       pair<SimpleWeb::HTTP>(std::move(response), std::move(request));
+    }
+
+    void actions_clipboard_get_http(
+      std::shared_ptr<typename SimpleWeb::ServerBase<SimpleWeb::HTTP>::Response> response,
+      std::shared_ptr<typename SimpleWeb::ServerBase<SimpleWeb::HTTP>::Request> request
+    ) {
+      actions_get_clipboard<SimpleWeb::HTTP>(std::move(response), std::move(request));
+    }
+
+    void actions_clipboard_set_http(
+      std::shared_ptr<typename SimpleWeb::ServerBase<SimpleWeb::HTTP>::Response> response,
+      std::shared_ptr<typename SimpleWeb::ServerBase<SimpleWeb::HTTP>::Request> request
+    ) {
+      actions_set_clipboard<SimpleWeb::HTTP>(std::move(response), std::move(request));
+    }
+
+    void set_verified_client_cert_for_testing(std::string cert) {
+      last_verified_client_cert = std::move(cert);
     }
 
     void reset_client_state() {

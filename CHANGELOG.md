@@ -14,6 +14,7 @@ a long release timeline.
 
 ### Added
 
+- Serve `GET /actions/clipboard?type=text` and `POST /actions/clipboard?type=text` on the nvhttp server so Artemis and other Apollo-protocol clients can exchange clipboard text with the host. Both answer `400` for any other type and `403` unless that client certificate owns a running session, because those clients sync only while streaming.
 - Sync clipboard PNG images alongside text, and advertise the image capability bit so a capable client can carry images in both directions.
 - Resolve clipboard reference frames: a client uploads an item too large for one control-stream frame over `POST /clipboard/blob`, names the returned id in a reference frame, and the host reads it back from an in-memory store capped at 200 MiB with a 60 second per-item lifetime.
 - Notify through the menu bar when a clipboard item is too large to sync, instead of leaving the copy silently undone in the log alone.

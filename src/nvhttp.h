@@ -418,6 +418,41 @@ namespace nvhttp {
     );
 
     /**
+     * @brief Dispatch a clipboard read through the production handler over plain HTTP.
+     *
+     * The production route sits on the HTTPS server, which demands a client
+     * certificate, so tests reach the same handler over plain HTTP instead.
+     *
+     * @param response HTTP response object to populate.
+     * @param request HTTP request data from the test client.
+     */
+    void actions_clipboard_get_http(
+      std::shared_ptr<typename SimpleWeb::ServerBase<SimpleWeb::HTTP>::Response> response,
+      std::shared_ptr<typename SimpleWeb::ServerBase<SimpleWeb::HTTP>::Request> request
+    );
+
+    /**
+     * @brief Dispatch a clipboard write through the production handler over plain HTTP.
+     *
+     * @param response HTTP response object to populate.
+     * @param request HTTP request data from the test client.
+     */
+    void actions_clipboard_set_http(
+      std::shared_ptr<typename SimpleWeb::ServerBase<SimpleWeb::HTTP>::Response> response,
+      std::shared_ptr<typename SimpleWeb::ServerBase<SimpleWeb::HTTP>::Request> request
+    );
+
+    /**
+     * @brief Set the certificate the production handler treats as verified.
+     *
+     * Plain-HTTP tests never complete a TLS handshake, so nothing populates the
+     * certificate the handlers read. This stands in for it.
+     *
+     * @param cert Certificate to report as verified.
+     */
+    void set_verified_client_cert_for_testing(std::string cert);
+
+    /**
      * @brief Clear in-memory paired-client records without changing persisted state.
      */
     void reset_client_state();
