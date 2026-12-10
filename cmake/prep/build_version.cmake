@@ -20,6 +20,9 @@ endif()
 # build paths below can use it; the generated lumax_version.h at the bottom of this file uses
 # the same value.
 set(LUMAX_VERSION_FILE "${CMAKE_SOURCE_DIR}/LUMAX_VERSION")
+# Reading the file below is not a configure dependency on its own, so bumping the version and
+# rebuilding left the previous value in the bundles. Register it so the next build reconfigures.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${LUMAX_VERSION_FILE}")
 if(EXISTS "${LUMAX_VERSION_FILE}")
     file(STRINGS "${LUMAX_VERSION_FILE}" LUMAX_VERSION_STR LIMIT_COUNT 1)
     string(STRIP "${LUMAX_VERSION_STR}" LUMAX_VERSION_STR)

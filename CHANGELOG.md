@@ -10,6 +10,8 @@ a long release timeline.
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-10
+
 ### Added
 
 - Sync clipboard PNG images alongside text, and advertise the image capability bit so a capable client can carry images in both directions.
