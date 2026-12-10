@@ -331,14 +331,15 @@ consent prompt for directory ACLs, so the Web UI shows setup steps for correctin
     <tr>
         <td>Description</td>
         <td colspan="2">
-            Synchronize clipboard text and PNG images between the macOS host and compatible streaming
-            clients during a session.
+            Synchronize clipboard text and PNG images between the macOS host and the client during a
+            session.
             <br><br>
-            <strong>Note:</strong> Clipboard sync rides on the private control packet 0x5508. Lumax
-            advertises it in the server feature flags and a client that implements the extension takes
-            part; a client without it never receives clipboard traffic. VoidLink carries it, while the
-            stock Moonlight clients for Windows, macOS, Linux and Android do not and will pair and
-            stream without exchanging clipboard content.
+            <strong>Note:</strong> <strong>VoidLink is the only client this works with.</strong>
+            Clipboard sync is not part of the base Moonlight protocol: it rides on the private control
+            packet 0x5508, so a client has to implement that packet to take part. Any other client would
+            need to implement it as well. The stock Moonlight clients for Windows, macOS, Linux and
+            Android do not, so they pair and stream normally and never exchange clipboard content;
+            pasting there returns whatever was already on that side.
             <br><br>
             <strong>Note:</strong> The client's own feature flags cannot be used to decide this. They
             arrive in a different bit space that carries FEC status, session id and DualSense haptics,

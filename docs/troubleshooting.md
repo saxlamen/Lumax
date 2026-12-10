@@ -105,11 +105,12 @@ virtual gamepads and that notice without affecting keyboard or mouse input. Reco
 a different emulated gamepad profile.
 
 ### Clipboard sync copies stale content
-Clipboard sync carries text and PNG images over the private control packet `0x5508`, and only a client
-that implements that extension takes part. Stock Moonlight clients read the clipboard only for local
-`Ctrl`+`V` key injection, so a Windows, macOS, Linux or Android client pairs and streams normally while
-never exchanging clipboard content: pasting then yields whatever was already on that side, which reads
-as "it copies something old".
+**Clipboard sync works with VoidLink only.** It is not part of the base Moonlight protocol: it rides on
+the private control packet `0x5508`, so a client has to implement that packet to take part. The stock
+Moonlight clients read the clipboard only for local `Ctrl`+`V` key injection, so a Windows, macOS, Linux
+or Android client pairs and streams normally while never exchanging clipboard content: pasting then yields
+whatever was already on that side, which reads as "it copies something old". Confirm the client before
+investigating the host.
 
 Confirm which case you are in by reading the reason Lumax records for every copy:
 
