@@ -18,6 +18,8 @@
 #include <fstream>
 #include <future>
 #include <memory>
+#include <mutex>
+#include <tuple>
 
 // platform includes
 #include <AppKit/AppKit.h>
@@ -29,6 +31,7 @@
 #include <fcntl.h>
 #include <Foundation/Foundation.h>
 #include <ifaddrs.h>
+#include <IOKit/pwr_mgt/IOPMLib.h>
 #include <mach-o/dyld.h>
 #include <net/if_dl.h>
 #include <objc/runtime.h>
@@ -895,6 +898,95 @@ namespace platf {
     if (!autostart_enabled() && set_autostart_enabled(true)) {
       BOOST_LOG(info) << "Enabled starting Lumax at login, which can be turned off in the login items of System Settings"sv;
     }
+  }
+
+  namespace {
+    /**
+     * @brief Access the mutex that serializes sleep-assertion state changes.
+     *
+     * The tray toggle runs on the main queue and the quit handler runs on a signal thread, so
+     * the assertion id is shared across threads.
+     *
+     * @return Mutex guarding the assertion id.
+     */
+    std::mutex &sleep_assertion_mutex() {
+      static std::mutex mutex;
+      return mutex;
+    }
+
+    /**
+     * @brief Access the held sleep-prevention assertion id.
+     *
+     * @return The assertion id, or zero when nothing is held.
+     */
+    IOPMAssertionID &sleep_assertion_id() {
+      static IOPMAssertionID id = 0;
+      return id;
+    }
+  }  // namespace
+
+  /**
+   * @brief Hold or release the assertion that keeps the system awake from idle sleep.
+   *
+   * @param enabled True to hold the assertion, false to release it.
+   * @return True when the requested state holds afterwards.
+   */
+  bool set_prevent_sleep(const bool enabled) {
+    const std::scoped_lock lock(sleep_assertion_mutex());
+    auto &id = sleep_assertion_id();
+
+    if (enabled) {
+      if (id != 0) {
+        return true;
+      }
+
+      IOPMAssertionID assertion = 0;
+      const auto result = IOPMAssertionCreateWithName(
+        kIOPMAssertionTypePreventUserIdleSystemSleep,
+        kIOPMAssertionLevelOn,
+        CFSTR(MACOS_APP_NAME),
+        &assertion
+      );
+
+      if (result != kIOReturnSuccess) {
+        BOOST_LOG(warning) << "IOPMAssertionCreateWithName failed with error " << result << "; the system may sleep while Lumax runs"sv;
+        return false;
+      }
+
+      id = assertion;
+      BOOST_LOG(info) << "Holding a sleep-prevention assertion while Lumax runs"sv;
+      return true;
+    }
+
+    if (id != 0) {
+      std::ignore = IOPMAssertionRelease(id);
+      id = 0;
+      BOOST_LOG(info) << "Released the sleep-prevention assertion"sv;
+    }
+
+    return true;
+  }
+
+  /**
+   * @brief Release the sleep-prevention assertion held by set_prevent_sleep().
+   */
+  void release_sleep_assertion() {
+    const std::scoped_lock lock(sleep_assertion_mutex());
+    auto &id = sleep_assertion_id();
+    if (id != 0) {
+      std::ignore = IOPMAssertionRelease(id);
+      id = 0;
+    }
+  }
+
+  /**
+   * @brief Whether the sleep-prevention assertion is currently held.
+   *
+   * @return True when this process holds the IOPM assertion against idle sleep.
+   */
+  bool sleep_assertion_held() {
+    const std::scoped_lock lock(sleep_assertion_mutex());
+    return sleep_assertion_id() != 0;
   }
 
   /**

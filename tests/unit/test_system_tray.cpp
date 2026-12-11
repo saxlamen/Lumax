@@ -5,7 +5,6 @@
 
 // test includes
 #include "../tests_common.h"
-
 #include "lumax_version.h"
 #if defined(SUNSHINE_TRAY) && SUNSHINE_TRAY >= 1
   #if defined(__linux__) || defined(__APPLE__) || defined(_WIN32)
@@ -42,8 +41,13 @@
 
   // local includes
   #include <src/config.h>
+  #include <src/file_handler.h>
   #include <src/system_tray.h>
   #include <src/thread_safe.h>
+  #include <src/utility.h>
+  #ifdef __APPLE__
+    #include <src/platform/macos/misc.h>
+  #endif
 
 namespace {
   using namespace std::chrono_literals;
@@ -155,6 +159,7 @@ namespace {
   #ifdef __APPLE__
       "Permissions",
       "Check for Updates",
+      "Prevent Sleep - On",
   #endif
       "-",
   #if defined(_WIN32) || defined(__APPLE__)
@@ -183,6 +188,10 @@ namespace {
     const auto *updates = menu_item(tray_data.menu, "Check for Updates");
     ASSERT_NE(updates, nullptr);
     EXPECT_NE(updates->cb, nullptr);
+
+    const auto *prevent_sleep = menu_item(tray_data.menu, "Prevent Sleep - On");
+    ASSERT_NE(prevent_sleep, nullptr);
+    EXPECT_NE(prevent_sleep->cb, nullptr);
   #endif
 
   #if defined(_WIN32) || defined(__APPLE__)
@@ -287,8 +296,11 @@ protected:
   void SetUp() override {
     original_controller_ = config::input.controller;
     original_gamepad_driver_ = config::input.gamepad_driver;
+    original_prevent_sleep_ = config::sunshine.prevent_sleep;
     config::input.controller = true;
     config::input.gamepad_driver = config::GAMEPAD_DRIVER_VIRTUALHID;
+    // The prevent-sleep label follows the setting, so every test sees the same known state.
+    config::sunshine.prevent_sleep = true;
     EXPECT_EQ(system_tray::end_tray(), 0);
   #ifndef _WIN32
     std::ignore = tray_loop(0);
@@ -320,6 +332,7 @@ protected:
     system_tray::reset_tray_data_for_testing();
     config::input.controller = original_controller_;
     config::input.gamepad_driver = std::move(original_gamepad_driver_);
+    config::sunshine.prevent_sleep = original_prevent_sleep_;
   }
 
   /**
@@ -340,6 +353,7 @@ protected:
 private:
   bool original_controller_ = false;  ///< Original gamepad input setting restored after each test.
   std::string original_gamepad_driver_;  ///< Original gamepad backend setting restored after each test.
+  bool original_prevent_sleep_ = true;  ///< Original sleep-prevention setting restored after each test.
 };
 
 TEST_F(SystemTrayTest, UpdatesAreIgnoredBeforeInitialization) {
@@ -516,7 +530,7 @@ TEST_F(SystemTrayTest, HidesThePermissionMenuAndLiftsStartAtLoginWhenEverythingI
   expected_labels.emplace_back(autostart->text);
   expected_labels.insert(
     expected_labels.end(),
-    {"Check for Updates", "-", "Virtual HID Broker", "-", "Support Lumax (Ko-fi)", "Restart", "Quit"}
+    {"Check for Updates", "Prevent Sleep - On", "-", "Virtual HID Broker", "-", "Support Lumax (Ko-fi)", "Restart", "Quit"}
   );
   EXPECT_EQ(menu_labels(tray_data.menu), expected_labels);
 }
@@ -532,6 +546,47 @@ TEST_F(SystemTrayTest, KeepsStartAtLoginInsideThePermissionMenuWhileTheSubmenuIs
   ASSERT_NE(permissions->submenu, nullptr);
   EXPECT_NE(menu_item_starting_with(permissions->submenu, "Start at login - "), nullptr);
   EXPECT_EQ(menu_item_starting_with(tray_data.menu, "Start at login - "), nullptr);
+}
+
+TEST_F(SystemTrayTest, PreventSleepToggleFlipsTheOptionPersistsItAndUpdatesTheLabel) {
+  const auto original_config_file = config::sunshine.config_file;
+  const std::filesystem::path config_file = std::filesystem::temp_directory_path() / "lumax_test_prevent_sleep.conf";
+  std::filesystem::remove(config_file);
+  config::sunshine.config_file = config_file.string();
+  const auto restore_config_file = util::fail_guard([&original_config_file]() {
+    config::sunshine.config_file = original_config_file;
+  });
+
+  ASSERT_EQ(file_handler::write_file(config_file.string().c_str(), "prevent_sleep = true\n"), 0);
+  config::sunshine.prevent_sleep = true;
+  ASSERT_TRUE(platf::set_prevent_sleep(true));
+  ASSERT_TRUE(platf::sleep_assertion_held());
+
+  // Turning the setting off releases the assertion, writes the configuration file, and the
+  // rebuilt menu label follows the new state.
+  system_tray::run_prevent_sleep_item_request_for_testing();
+
+  EXPECT_FALSE(config::sunshine.prevent_sleep);
+  EXPECT_FALSE(platf::sleep_assertion_held());
+  EXPECT_EQ(file_handler::read_file(config_file.string().c_str()), "prevent_sleep = false\n");
+
+  system_tray::rebuild_tray_menu_for_testing();
+  const auto &tray_data = system_tray::tray_data_for_testing();
+  const auto *item = menu_item_starting_with(tray_data.menu, "Prevent Sleep - ");
+  ASSERT_NE(item, nullptr);
+  EXPECT_STREQ(item->text, "Prevent Sleep - Off");
+  EXPECT_NE(item->cb, nullptr);
+
+  // Turning it back on holds the assertion again and restores the configuration file.
+  system_tray::run_prevent_sleep_item_request_for_testing();
+
+  EXPECT_TRUE(config::sunshine.prevent_sleep);
+  EXPECT_TRUE(platf::sleep_assertion_held());
+  EXPECT_EQ(file_handler::read_file(config_file.string().c_str()), "prevent_sleep = true\n");
+
+  std::ignore = platf::set_prevent_sleep(false);
+  EXPECT_FALSE(platf::sleep_assertion_held());
+  std::filesystem::remove(config_file);
 }
   #endif
 
@@ -552,6 +607,7 @@ TEST_F(SystemTrayTest, HidesTheVirtualHidBrokerWhenTheNativeGamepadPathWorks) {
     #ifdef __APPLE__
     "Permissions",
     "Check for Updates",
+    "Prevent Sleep - On",
     #endif
     "-",
     #ifdef _WIN32

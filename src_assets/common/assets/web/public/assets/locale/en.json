@@ -414,6 +414,8 @@
     "port_udp": "UDP",
     "port_warning": "Exposing the Web UI to the internet is a security risk! Proceed at your own risk!",
     "port_web_ui": "Web UI",
+    "prevent_sleep": "Prevent Sleep",
+    "prevent_sleep_desc": "Keep the system awake from idle sleep while Lumax runs, so a host that is idle between streams can still be reached",
     "qp": "Quantization Parameter",
     "qp_desc": "Some devices may not support Constant Bit Rate. For those devices, QP is used instead. Higher value means more compression, but less quality.",
     "qsv_coder": "QuickSync Coder (H264)",

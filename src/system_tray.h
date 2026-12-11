@@ -252,6 +252,17 @@ namespace system_tray {
    */
   void rebuild_tray_menu_for_testing();
 
+  #ifdef __APPLE__
+  /**
+   * @brief Run the prevent-sleep tray handler directly instead of through the main queue.
+   *
+   * The production click is forwarded to the main queue by the tray callback; a test drives the
+   * handler itself so the setting, the persisted configuration and the assertion can be checked
+   * without an event loop.
+   */
+  void run_prevent_sleep_item_request_for_testing();
+  #endif
+
   /**
    * @brief Resolve a tray resource path using the production platform logic.
    *

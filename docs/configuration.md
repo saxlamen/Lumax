@@ -300,6 +300,29 @@ consent prompt for directory ACLs, so the Web UI shows setup steps for correctin
     </tr>
 </table>
 
+### prevent_sleep
+
+<table>
+    <tr>
+        <td>Description</td>
+        <td colspan="2">
+            Keep the system awake from idle sleep while Lumax runs, so a host that is idle between streams can still be reached. The setting is held for the whole run rather than only during a session, and a sleep asked for from the menu bar still happens. The menu bar offers a Prevent Sleep toggle that writes the choice to this file. macOS only.
+        </td>
+    </tr>
+    <tr>
+        <td>Default</td>
+        <td colspan="2">@code{}
+            enabled
+            @endcode</td>
+    </tr>
+    <tr>
+        <td>Example</td>
+        <td colspan="2">@code{}
+            prevent_sleep = enabled
+            @endcode</td>
+    </tr>
+</table>
+
 ## Input
 
 ### controller

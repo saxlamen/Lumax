@@ -418,6 +418,7 @@ namespace config {
     std::string log_file;  ///< Path to the configured log file.
     bool notify_pre_releases;  ///< Notify users about pre-release updates.
     bool system_tray;  ///< Enable the system tray integration.
+    bool prevent_sleep;  ///< Keep the system awake from idle sleep while Lumax runs.
     std::vector<prep_cmd_t> prep_cmds;  ///< Preparation commands executed around application launch.
 
     // List of allowed origins for CSRF protection (e.g., "https://example.com,https://app.example.com")
@@ -501,4 +502,14 @@ namespace config {
    * @param show_cursor Whether to show the cursor in the captured stream.
    */
   void save_show_cursor(bool show_cursor);
+
+  /**
+   * @brief Save the `prevent_sleep` configuration option to the active configuration file.
+   *
+   * An existing setting is replaced in place, and a file without one gains the setting appended,
+   * so a runtime toggle survives a restart without disturbing the rest of the configuration.
+   *
+   * @param prevent_sleep Whether the system should be kept awake while Lumax runs.
+   */
+  void save_prevent_sleep(bool prevent_sleep);
 }  // namespace config

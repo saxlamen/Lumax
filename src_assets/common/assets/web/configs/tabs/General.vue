@@ -150,5 +150,13 @@ function removeCmd(index) {
               v-model="config.system_tray"
               default="true"
     ></Checkbox>
+
+    <!-- Prevent sleep -->
+    <Checkbox class="mb-3"
+              id="prevent_sleep"
+              locale-prefix="config"
+              v-model="config.prevent_sleep"
+              default="true"
+    ></Checkbox>
   </div>
 </template>

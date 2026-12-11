@@ -67,6 +67,13 @@ TEST(ConfigDefaultsTest, TreatsFp16SdrCapturesAsLinear) {
   EXPECT_FALSE(config::video.fp16_sdr_gamma_encoded);
 }
 
+/**
+ * @brief Verify the system stays awake from idle sleep unless the user turns it off.
+ */
+TEST(ConfigDefaultsTest, KeepsTheSystemAwakeByDefault) {
+  EXPECT_TRUE(config::sunshine.prevent_sleep);
+}
+
 TEST(ConfigDefaultsTest, PreservesAmdEncoderNumericDefaults) {
   EXPECT_EQ(config::video.amd.amd_usage_h264, 1);
   EXPECT_EQ(config::video.amd.amd_usage_hevc, 1);
@@ -221,6 +228,55 @@ TEST_F(ConfigPersistenceTest, ParsesFp16SdrGammaEncodedOption) {
 
   config::apply_config_for_test("fp16_sdr_gamma_encoded = disabled\n");
   EXPECT_FALSE(config::video.fp16_sdr_gamma_encoded);
+}
+
+/**
+ * @brief Verify the prevent-sleep option parses enabled and disabled values.
+ */
+TEST_F(ConfigPersistenceTest, ParsesPreventSleepOption) {
+  const auto apps_file = config_file().parent_path() / "sunshine_test_config_apps.json";
+  ASSERT_EQ(file_handler::write_file(apps_file.string().c_str(), "{}"), 0);
+  config::stream.file_apps = apps_file.string();
+
+  const auto original_prevent_sleep = config::sunshine.prevent_sleep;
+  const auto restore_prevent_sleep = util::fail_guard([original_prevent_sleep]() {
+    config::sunshine.prevent_sleep = original_prevent_sleep;
+  });
+
+  config::sunshine.prevent_sleep = true;
+  config::apply_config_for_test("prevent_sleep = false\n");
+  EXPECT_FALSE(config::sunshine.prevent_sleep);
+
+  config::sunshine.prevent_sleep = false;
+  config::apply_config_for_test("prevent_sleep = true\n");
+  EXPECT_TRUE(config::sunshine.prevent_sleep);
+}
+
+/**
+ * @brief Verify the prevent-sleep setting replaces an existing line or appends a missing one.
+ */
+TEST_F(ConfigPersistenceTest, SavesPreventSleepByReplacingOrAppending) {
+  ASSERT_EQ(file_handler::write_file(config_file().string().c_str(), "notify_pre_releases = false\nprevent_sleep = true\n"), 0);
+
+  config::save_prevent_sleep(false);
+  EXPECT_EQ(
+    file_handler::read_file(config_file().string().c_str()),
+    "notify_pre_releases = false\nprevent_sleep = false\n"
+  );
+
+  config::save_prevent_sleep(true);
+  EXPECT_EQ(
+    file_handler::read_file(config_file().string().c_str()),
+    "notify_pre_releases = false\nprevent_sleep = true\n"
+  );
+
+  // A file without the setting gains it appended, including when the last line has no newline.
+  ASSERT_EQ(file_handler::write_file(config_file().string().c_str(), "system_tray = true"), 0);
+  config::save_prevent_sleep(false);
+  EXPECT_EQ(
+    file_handler::read_file(config_file().string().c_str()),
+    "system_tray = true\nprevent_sleep = false\n"
+  );
 }
 
 /**
