@@ -52,18 +52,26 @@ jobs:
           merge-multiple: true
 
       - name: Fail early if the artifacts are not what this expects
+        env:
+          TAG: ${{ github.ref_name }}
         run: |
           set -eu
           found=$(ls -1 *.dmg 2>/dev/null || true)
           printf '%s\n' "${found:-<none>}"
           test -n "$found"
           test "$(printf '%s\n' "$found" | grep -c '\.dmg$')" -eq 2
+          # The tag becomes BUILD_VERSION and so the bundle version, while the tray tooltip and
+          # /api read the version file. A mismatch publishes a DMG that disagrees with what it
+          # reports about itself, and nothing else here would notice.
+          test "$(cat LUMAX_VERSION)" = "${TAG#v}"
 
       - name: Merge the per-architecture appcast items
         # generate_appcast refuses a directory holding both DMGs, so each CI job signed one item and
         # the two are combined here. arm64 goes first: Sparkle writes no hardwareRequirements on an
         # Intel build, which also matches Apple Silicon, and it breaks equal versions by taking the
         # first match.
+        env:
+          TAG: ${{ github.ref_name }}
         run: |
           set -eu
           python3 tools/macos-dmg/merge-appcast.py \
@@ -85,6 +93,15 @@ jobs:
             assert enclosure.get("sparkle:edSignature"), "an item is not signed"
           first = items[0].find(f"{{{NS}}}hardwareRequirements")
           assert first is not None and first.text == "arm64", "the arm64 item must come first"
+
+          import os
+
+          tag = os.environ["TAG"]
+          for item in items:
+            url = item.find("enclosure").get("url")
+            # latest/download moves when a later release replaces the asset, so an older client
+            # would download bytes it never saw signed. Only the tag path is immutable.
+            assert f"/download/{tag}/" in url, f"{url} is not the tag path for {tag}"
           PY
 
       # --generate-notes summarises merged pull requests and this repository has none, so it would
