@@ -979,7 +979,7 @@ namespace rtsp_stream {
     std::stringstream ss;
 
     // Tell the client about our supported features
-    auto caps = (uint32_t) platf::get_capabilities() | platf::platform_caps::bitrate_callback;
+    auto caps = (uint32_t) platf::get_capabilities() | platf::platform_caps::bitrate_callback | platf::platform_caps::controller_model;
 #ifdef __APPLE__
     if (config::input.clipboard_sync) {
       caps |= platf::platform_caps::clipboard_text | platf::platform_caps::clipboard_image;
