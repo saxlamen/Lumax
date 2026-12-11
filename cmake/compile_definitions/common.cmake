@@ -67,7 +67,8 @@ list(APPEND PLATFORM_TARGET_FILES
         "${CMAKE_SOURCE_DIR}/src/platform/virtualhid_input.h"
         "${CMAKE_SOURCE_DIR}/src/platform/virtualhid_input.cpp")
 
-# build libevdev before the libvirtualhid target when using the ExternalProject fallback
+# Build libevdev before the libvirtualhid target when using the ExternalProject fallback.
+# Nothing sets EXTERNAL_PROJECT_LIBEVDEV_USED on this fork, so the dependency is never added.
 if(EXTERNAL_PROJECT_LIBEVDEV_USED AND TARGET libvirtualhid)
     add_dependencies(libvirtualhid libevdev)
 endif()
