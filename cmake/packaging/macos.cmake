@@ -149,6 +149,35 @@ else()
                   \"\${_fw_dir}/*.dylib\"
                   \"\${_app}/Contents/PlugIns/*.dylib\"
               )
+
+              # Sparkle nests helper bundles inside its framework, and signing the framework
+              # directory without --deep leaves them ad-hoc. Notarization then rejects the archive
+              # with \"The binary is not signed with a valid Developer ID certificate\", so sign them
+              # before the framework seals over them. A GLOB_RECURSE with LIST_DIRECTORIES lists
+              # every directory, not just the bundles, so match the standard framework layout by
+              # depth instead. Versions/Current is a symlink to Versions/B, so a bundle can appear
+              # twice; signing it twice is harmless.
+              file(GLOB _nested_bundles
+                  \"\${_fw_dir}/*.framework/Versions/*/*.app\"
+                  \"\${_fw_dir}/*.framework/Versions/*/XPCServices/*.xpc\"
+              )
+              list(APPEND _sign_items \${_nested_bundles})
+
+              # Sparkle also ships loose helper executables beside its bundles, currently
+              # Versions/B/Autoupdate, which neither glob above reaches. Notarization rejects those
+              # too with \"The binary is not signed with a valid Developer ID certificate\", so sign
+              # every regular file at the version level as well. Directories are skipped because
+              # codesign would treat each as a bundle of its own; re-signing the framework binary
+              # that also matches Versions/B/Sparkle is harmless.
+              file(GLOB _version_level_items
+                  \"\${_fw_dir}/*.framework/Versions/*/*\"
+              )
+              foreach(candidate IN LISTS _version_level_items)
+                  if(NOT IS_DIRECTORY \"\${candidate}\")
+                      list(APPEND _sign_items \"\${candidate}\")
+                  endif()
+              endforeach()
+
               list(APPEND _sign_items \${_framework_items})
 
               foreach(item IN LISTS _sign_items)
