@@ -550,11 +550,11 @@ namespace system_tray {
       menu[index++] = {.text = "Permissions", .submenu = permission_menu.data()};
     }
 
-    menu[index++] = {.text = "Check for Updates", .cb = tray_check_for_updates_cb};
-
     auto &prevent_sleep_text = prevent_sleep_menu_text_storage();
     prevent_sleep_text = std::format("Prevent Sleep - {}", config::sunshine.prevent_sleep ? "On" : "Off");
     menu[index++] = {.text = prevent_sleep_text.c_str(), .cb = tray_prevent_sleep_item_cb};
+
+    menu[index++] = {.text = "Check for Updates", .cb = tray_check_for_updates_cb};
   #endif
 
     menu[index++] = {.text = "-"};
