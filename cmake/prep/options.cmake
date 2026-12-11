@@ -28,7 +28,6 @@ option(SUNSHINE_SYSTEM_WAYLAND_PROTOCOLS "Use system Wayland protocols instead o
 
 option(BOOST_USE_STATIC "Use static boost libraries." ON)
 
-option(CUDA_FAIL_ON_MISSING "Fail the build if CUDA is not found." ON)
 option(CUDA_INHERIT_COMPILE_OPTIONS
         "When building CUDA code, inherit compile options from the the main project. You may want to disable this if
         your IDE throws errors about unknown flags after running cmake." ON)
