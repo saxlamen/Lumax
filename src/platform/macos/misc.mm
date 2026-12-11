@@ -21,6 +21,7 @@
 
 // platform includes
 #include <AppKit/AppKit.h>
+#include <ApplicationServices/ApplicationServices.h>
 #include <arpa/inet.h>
 #include <AVFoundation/AVFoundation.h>
 #include <CoreGraphics/CoreGraphics.h>
@@ -48,6 +49,7 @@
 #include "src/entry_handler.h"
 #include "src/logging.h"
 #include "src/platform/common.h"
+#include "src/platform/macos/permissions.h"
 #include "src/platform/macos/updates.h"
 #include "virtual_display.h"
 
@@ -173,26 +175,43 @@ namespace platf {
     }
 
     /**
+     * @brief Ask macOS for screen-capture access through the one wrapper, then re-read the grant.
+     *
+     * @return True when capture is allowed after the request.
+     */
+    bool request_screen_capture_prompt() {
+      request_screen_capture_access();
+      return screen_recording_granted();
+    }
+
+    /**
+     * @brief Ask macOS for Accessibility through the one prompt, then re-read the trust state.
+     *
+     * @return True when the process is trusted after the request.
+     */
+    bool request_accessibility_prompt() {
+      request_accessibility();
+      return AXIsProcessTrusted() != 0;
+    }
+
+    /**
      * @brief Request screen capture access without repeating an earlier startup prompt.
      *
      * @param startup Whether this is an automatic startup request.
      * @return True when access exists or the request was opened.
      */
     bool request_screen_recording(bool startup) {
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wunguarded-availability-new"
-      return request_coregraphics_permission(startup, screen_recording_state_key, screen_recording_granted(), @"Privacy_ScreenCapture", CGRequestScreenCaptureAccess, false);
-#pragma clang diagnostic pop
+      return request_coregraphics_permission(startup, screen_recording_state_key, screen_recording_granted(), @"Privacy_ScreenCapture", request_screen_capture_prompt, false);
     }
 
     /**
-     * @brief Request Post Event access for libvirtualhid keyboard and mouse input.
+     * @brief Request Accessibility, which is what posting keyboard and mouse events needs.
      *
      * @param startup Whether this is an automatic startup request.
      * @return True when access exists or the request was opened.
      */
     bool request_input_post_event(bool startup) {
-      return request_coregraphics_permission(startup, input_post_event_state_key, CGPreflightPostEventAccess(), @"Privacy_Accessibility", CGRequestPostEventAccess, true);
+      return request_coregraphics_permission(startup, input_post_event_state_key, AXIsProcessTrusted() != 0, @"Privacy_Accessibility", request_accessibility_prompt, true);
     }
   }  // namespace
 
@@ -271,51 +290,57 @@ namespace platf {
         break;
     }
 
-    const auto screen_granted = screen_recording_granted();
-    const auto input_granted = CGPreflightPostEventAccess();
+    // The required permissions come from the checklist the startup guide and the tray read, so
+    // the Web UI cannot report a different requirement or a different answer for the same
+    // permission under a different name.
+    std::vector<permission_status_t> statuses = macos::required_permission_statuses();
+
+    // Record a grant in the request bookkeeping, so a later startup request does not ask again.
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
-    if (screen_granted) {
-      [defaults setInteger:2 forKey:screen_recording_state_key];
-    }
-    if (input_granted) {
-      [defaults setInteger:2 forKey:input_post_event_state_key];
+    for (const auto &permission : statuses) {
+      if (permission.status != "granted") {
+        continue;
+      }
+      if (permission.id == macos::permission_id::screen_recording) {
+        [defaults setInteger:2 forKey:screen_recording_state_key];
+      } else if (permission.id == macos::permission_id::input) {
+        [defaults setInteger:2 forKey:input_post_event_state_key];
+      }
     }
 
-    std::vector<permission_status_t> statuses {
-      {"screen_recording", screen_granted ? "granted" : "denied", true, true, true},
-      {"input", input_granted ? "granted" : "denied", config::input.keyboard || config::input.mouse, true, true},
-      {"microphone", microphone_status, !config::audio.sink.empty(), true, true},
-      {"system_audio", system_audio_status(), config::audio.sink.empty(), false, true},
-    };
+    // Everything past the required list is reported but not required, so it stays visible in
+    // the Web UI without joining the checklist a guide walks through.
+    statuses.push_back({std::string {macos::permission_id::microphone}, microphone_status, !config::audio.sink.empty(), true, true});
+    statuses.push_back({std::string {macos::permission_id::system_audio}, system_audio_status(), config::audio.sink.empty(), false, true});
     if (supports_local_network_privacy(static_cast<int>([[NSProcessInfo processInfo] operatingSystemVersion].majorVersion))) {
-      statuses.push_back({"local_network", "on_use", true, false, true});
+      statuses.push_back({std::string {macos::permission_id::local_network}, "on_use", true, false, true});
     }
-    statuses.push_back({"notifications", notification_status(), false, true, true});
+    statuses.push_back({std::string {macos::permission_id::notifications}, notification_status(), false, true, true});
     return statuses;
   }
 
   bool should_request_startup_permission(const permission_status_t &permission, bool notifications_enabled) {
-    if (permission.id == "notifications") {
+    if (permission.id == macos::permission_id::notifications) {
       return notifications_enabled && permission.status == "not_determined";
     }
     if (!permission.required) {
       return false;
     }
-    if (permission.id == "microphone") {
+    if (permission.id == macos::permission_id::microphone) {
       return permission.status == "not_determined" || permission.status == "denied";
     }
-    return (permission.id == "screen_recording" || permission.id == "input") &&
+    return (permission.id == macos::permission_id::screen_recording || permission.id == macos::permission_id::input) &&
            (permission.status == "not_determined" || permission.status == "denied");
   }
 
   bool request_permission(std::string_view id) {
-    if (id == "screen_recording") {
+    if (id == macos::permission_id::screen_recording) {
       return request_screen_recording(false);
     }
-    if (id == "input") {
+    if (id == macos::permission_id::input) {
       return request_input_post_event(false);
     }
-    if (id == "microphone") {
+    if (id == macos::permission_id::microphone) {
       const auto authorization = [AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeAudio];
       if (authorization == AVAuthorizationStatusNotDetermined) {
         [AVCaptureDevice requestAccessForMediaType:AVMediaTypeAudio completionHandler:^(BOOL) {}];
@@ -323,7 +348,7 @@ namespace platf {
       }
       return authorization == AVAuthorizationStatusAuthorized || open_privacy_settings(@"Privacy_Microphone");
     }
-    if (id == "notifications") {
+    if (id == macos::permission_id::notifications) {
       if (![[NSBundle mainBundle] bundleIdentifier]) {
         return false;
       }
@@ -334,14 +359,14 @@ namespace platf {
                                                                           completionHandler:^(BOOL, NSError *) {}];
       return true;
     }
-    if (id == "system_audio") {
+    if (id == macos::permission_id::system_audio) {
       const bool settings_opened = open_privacy_settings(@"Privacy_ScreenCapture");
       if (!request_system_audio_permission()) {
         BOOST_LOG(warning) << "System audio recording permission or tap setup is unavailable"sv;
       }
       return settings_opened;
     }
-    if (id == "local_network") {
+    if (id == macos::permission_id::local_network) {
       if (!supports_local_network_privacy(static_cast<int>([[NSProcessInfo processInfo] operatingSystemVersion].majorVersion))) {
         return false;
       }
@@ -352,7 +377,7 @@ namespace platf {
 
   void request_startup_permissions(bool notifications_enabled) {
     for (const auto &permission : get_permission_statuses()) {
-      if (permission.id == "screen_recording" || permission.id == "input") {
+      if (permission.id == macos::permission_id::screen_recording || permission.id == macos::permission_id::input) {
         // Screen Recording and Accessibility are already requested and guided before
         // tray initialization in platf::macos::ask_missing_permissions() /
         // guide_missing_permissions_on_first_run(); calling CGRequestScreenCaptureAccess()
@@ -697,6 +722,16 @@ namespace platf {
       CGRequestScreenCaptureAccess();
     }
 #pragma clang diagnostic pop
+  }
+
+  void request_accessibility() {
+    const void *keys[] {kAXTrustedCheckOptionPrompt};
+    const void *values[] {kCFBooleanTrue};
+    auto options = CFDictionaryCreate(nullptr, keys, values, 1, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+    if (options != nullptr) {
+      AXIsProcessTrustedWithOptions(options);
+      CFRelease(options);
+    }
   }
 
   namespace {
