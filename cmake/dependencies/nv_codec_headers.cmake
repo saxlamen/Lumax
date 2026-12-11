@@ -1,6 +1,9 @@
+# Locate the NV codec headers used by the legacy NVENC constants in config.cpp and video.cpp.
+# Only the 13.1 set is needed: the per-SDK 11.0/12.0/13.0 header sets existed solely for the
+# Windows NVENC implementation object libraries, which are gone.
 set(SUNSHINE_PREPARED_NV_CODEC_HEADERS "${FFMPEG_PREPARED_BINARIES}/include/ffnvcodec/nvEncodeAPI.h")
 
-if(WIN32 OR (NOT APPLE AND NOT EXISTS "${SUNSHINE_PREPARED_NV_CODEC_HEADERS}"))
+if(NOT APPLE AND NOT EXISTS "${SUNSHINE_PREPARED_NV_CODEC_HEADERS}")
     include("${CMAKE_MODULE_PATH}/dependencies/build_deps.cmake")
 endif()
 
@@ -19,16 +22,6 @@ if(NOT APPLE)
     endif()
 endif()
 unset(SUNSHINE_PREPARED_NV_CODEC_HEADERS)
-
-if(WIN32)
-    CPMGetPackage(nv_codec_headers_13)
-    CPMGetPackage(nv_codec_headers_11)
-    CPMGetPackage(nv_codec_headers_12)
-
-    set(NV_CODEC_HEADERS_11_INCLUDE_DIR "${nv_codec_headers_11_SOURCE_DIR}/include")
-    set(NV_CODEC_HEADERS_12_INCLUDE_DIR "${nv_codec_headers_12_SOURCE_DIR}/include")
-    set(NV_CODEC_HEADERS_13_INCLUDE_DIR "${nv_codec_headers_13_SOURCE_DIR}/include")
-endif()
 
 set(CPM_PACKAGE_LOCK_ENABLED "${SUNSHINE_CPM_PACKAGE_LOCK_ENABLED}")
 unset(SUNSHINE_CPM_PACKAGE_LOCK_ENABLED)
