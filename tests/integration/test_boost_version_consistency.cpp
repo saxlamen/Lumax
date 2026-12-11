@@ -100,7 +100,9 @@ TEST(BoostVersionConsistencyTest, CpmFallbackMatchesFlatpakSource) {
 
 TEST(BoostVersionConsistencyTest, SupportedBuildsInstallStaticSystemPackages) {
   const auto documentation = read_project_file("docs/building.md");
+#ifdef SUNSHINE_LINUX_BUILD_SCRIPT_FIXTURE_AVAILABLE
   const auto linux_script = read_project_file("scripts/linux_build.sh");
+#endif
 #ifdef SUNSHINE_ARCH_PKGBUILD_FIXTURE_AVAILABLE
   const auto arch_package = read_project_file("packaging/linux/Arch/PKGBUILD");
 #endif
@@ -113,6 +115,7 @@ TEST(BoostVersionConsistencyTest, SupportedBuildsInstallStaticSystemPackages) {
   );
 #endif
 
+#ifdef SUNSHINE_LINUX_BUILD_SCRIPT_FIXTURE_AVAILABLE
   EXPECT_NE(linux_script.find("'boost'"), std::string::npos);
   EXPECT_NE(linux_script.find("'boost-libs'"), std::string::npos);
   EXPECT_NE(linux_script.find("\"boost-devel\""), std::string::npos);
@@ -124,6 +127,7 @@ TEST(BoostVersionConsistencyTest, SupportedBuildsInstallStaticSystemPackages) {
   EXPECT_NE(linux_script.find("\"libicu-dev\""), std::string::npos);
   EXPECT_NE(linux_script.find("\"26.04\" | sort -V"), std::string::npos);
   EXPECT_NE(linux_script.find("version >= 44"), std::string::npos);
+#endif
 #ifdef SUNSHINE_ARCH_PKGBUILD_FIXTURE_AVAILABLE
   EXPECT_NE(arch_package.find("'boost'"), std::string::npos);
   EXPECT_NE(arch_package.find("'boost-libs'"), std::string::npos);

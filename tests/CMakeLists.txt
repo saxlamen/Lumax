@@ -228,6 +228,12 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/packaging/linux/Arch/PKGBUILD")
     list(APPEND TEST_DEFINITIONS SUNSHINE_ARCH_PKGBUILD_FIXTURE_AVAILABLE)
 endif()
 
+# The Linux build script is gone with the Linux platform, and the copy loop above tolerates a file
+# that is not there, so the test that reads it has to be told the same way.
+if(EXISTS "${CMAKE_SOURCE_DIR}/scripts/linux_build.sh")
+    list(APPEND TEST_DEFINITIONS SUNSHINE_LINUX_BUILD_SCRIPT_FIXTURE_AVAILABLE)
+endif()
+
 if(APPLE)
     list(APPEND INTEGRATION_TEST_FILES
         ".github/workflows/ci-macos.yml"
