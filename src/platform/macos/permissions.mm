@@ -44,26 +44,10 @@ namespace platf {
       constexpr std::string_view k_pane_accessibility {"x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"};
 
       /**
-       * @brief Ask macOS for Accessibility, which is what CGEvent posting needs.
-       *
-       * The prompt option both shows the dialog and registers this executable in
-       * the list, which is what makes the entry appear for the user to switch on.
-       */
-      void request_accessibility() {
-        const void *keys[] {kAXTrustedCheckOptionPrompt};
-        const void *values[] {kCFBooleanTrue};
-        auto options = CFDictionaryCreate(nullptr, keys, values, 1, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
-        if (options != nullptr) {
-          AXIsProcessTrustedWithOptions(options);
-          CFRelease(options);
-        }
-      }
-
-      /**
        * @brief One permission, described the same way for every output channel.
        */
       struct permission_t {
-        std::string key;  ///< Stable name written to `--report` files.
+        std::string id;  ///< Identifier from `permission_id`, also the `--report` name.
         std::string name;  ///< Short menu label, using the name macOS shows for it.
         std::string purpose;  ///< What Lumax needs this permission for.
         std::string pane;  ///< System Settings deep link for the matching list.
@@ -91,17 +75,19 @@ namespace platf {
        * list that may hold no entry for Lumax at all, and every such detour costs a
        * quit-and-reopen cycle, so the list stays as short as the measurements allow.
        *
-       *
-       * The `permissions` command, the tray menu and the web UI banner all read this
-       * same list, so a permission cannot be described in one place and forgotten in
-       * another - and the order is the order a guide walks through.
+       * This list is the only place that decides which permissions Lumax requires. The
+       * `permissions` command and the tray menu read it directly, and the status list the
+       * Web UI reads is built from it by required_permission_statuses(), so a permission
+       * cannot be required in one place and missing in another, and the two channels cannot
+       * name the same permission differently. The order here is the order a guide walks
+       * through.
        *
        * @return The permission list.
        */
       const std::vector<permission_t> &required_permissions() {
         static const std::vector<permission_t> permissions {
           permission_t {
-            "screen_capture",
+            std::string {permission_id::screen_recording},
             "Screen Recording",
             "capture the desktop for the video stream",
             std::string {k_pane_screen_capture},
@@ -116,7 +102,7 @@ namespace platf {
             }
           },
           permission_t {
-            "accessibility",
+            std::string {permission_id::input},
             "Accessibility",
             "post keyboard, mouse and scroll events",
             std::string {k_pane_accessibility},
@@ -125,7 +111,7 @@ namespace platf {
               return AXIsProcessTrusted() != 0;
             },
             [] {
-              request_accessibility();
+              platf::request_accessibility();
             }
           },
         };
@@ -225,7 +211,7 @@ namespace platf {
           continue;
         }
 
-        missing_key = entry.key;
+        missing_key = entry.id;
         missing_pane = entry.pane;
         break;
       }
@@ -265,15 +251,30 @@ namespace platf {
     std::vector<permission_state_t> permission_status() {
       std::vector<permission_state_t> status;
       for (const auto &entry : required_permissions()) {
-        status.push_back(permission_state_t {entry.key, entry.name, entry.purpose, entry.action, entry.pane, entry.granted()});
+        status.push_back(permission_state_t {entry.id, entry.name, entry.purpose, entry.action, entry.pane, entry.granted()});
       }
 
       return status;
     }
 
-    bool request_permission(const std::string &key, const bool prompt) {
+    std::vector<permission_status_t> required_permission_statuses() {
+      std::vector<permission_status_t> statuses;
       for (const auto &entry : required_permissions()) {
-        if (entry.key != key) {
+        statuses.push_back(permission_status_t {
+          entry.id,
+          entry.granted() ? "granted" : "denied",
+          true,  ///< Required: the list holds nothing but what Lumax requires.
+          true,  ///< Verifiable: both have a live preflight check.
+          true,  ///< Requestable: both can be asked for natively.
+        });
+      }
+
+      return statuses;
+    }
+
+    bool request_permission(const std::string &id, const bool prompt) {
+      for (const auto &entry : required_permissions()) {
+        if (entry.id != id) {
           continue;
         }
 
@@ -364,7 +365,7 @@ namespace platf {
           body += "active=" + active + "\n";
         }
         for (std::size_t x = 0; x < permissions.size(); ++x) {
-          body += permissions[x].key;
+          body += permissions[x].id;
           body += states[x] ? "=granted\n" : "=missing\n";
         }
         auto temp = report_path + ".tmp";
@@ -380,7 +381,7 @@ namespace platf {
         say("");
         say("macOS permissions for Lumax");
         for (std::size_t x = 0; x < permissions.size(); ++x) {
-          say(std::string {states[x] ? "  [ok]   " : "  [need] "} + permissions[x].key + " - " + permissions[x].purpose);
+          say(std::string {states[x] ? "  [ok]   " : "  [need] "} + permissions[x].id + " - " + permissions[x].purpose);
         }
       };
 
@@ -399,7 +400,7 @@ namespace platf {
             continue;
           }
           say("");
-          say("  " + permissions[x].key + ": " + permissions[x].action);
+          say("  " + permissions[x].id + ": " + permissions[x].action);
           say("    " + permissions[x].pane);
         }
         write_report(states);
@@ -418,7 +419,7 @@ namespace platf {
         }
 
         say("");
-        say("-- " + permissions[x].key + ": " + permissions[x].purpose);
+        say("-- " + permissions[x].id + ": " + permissions[x].purpose);
         say("   " + permissions[x].action);
         say("   " + permissions[x].pane);
 
@@ -429,7 +430,7 @@ namespace platf {
         while (!states[x] && std::chrono::steady_clock::now() < deadline) {
           std::this_thread::sleep_for(std::chrono::seconds {1});
           states = snapshot();
-          write_report(states, permissions[x].key);
+          write_report(states, permissions[x].id);
         }
 
         if (states[x]) {

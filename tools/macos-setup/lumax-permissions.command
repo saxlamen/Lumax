@@ -19,10 +19,10 @@ BREW="/opt/homebrew/opt/lumax/bin/lumax"
 REPORT="$(mktemp /tmp/lumax-permissions.XXXXXX)"
 trap 'rm -f "$REPORT" "$REPORT.tmp"' EXIT
 
-# Order and contents must match the keys in src/platform/macos/permissions.mm.
+# Order and contents must match the identifiers in src/platform/macos/permissions.mm.
 # This build injects with CGEventPost only (needs Accessibility); Input Monitoring is not
 # required. Do not add it back.
-KEYS=(screen_capture accessibility)
+KEYS=(screen_recording input)
 NAMES=(
   "屏幕录制      截取桌面画面（视频流）"
   "辅助功能      送出键盘、鼠标、滚动事件"

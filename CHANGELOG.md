@@ -10,6 +10,10 @@ a long release timeline.
 
 ## [Unreleased]
 
+### Changed
+
+- Name the macOS permissions the same way everywhere. The checklist that decides which permissions Lumax requires is now the one list the startup guide, the tray menu and the Web UI status list all read, and it uses the identifiers the Web UI already reports: `screen_recording` and `input` replace `screen_capture` and `accessibility` in the `--permissions` report. Accessibility is reported as required whenever the checklist requires it, rather than only when the configuration enables the keyboard or the mouse.
+
 ## [1.0.5] - 2026-12-11
 
 ### Added

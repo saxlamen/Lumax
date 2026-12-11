@@ -1,30 +1,62 @@
 /**
  * @file src/platform/macos/permissions.h
- * @brief Guided macOS permission checklist for the `permissions` command.
+ * @brief The macOS permissions Lumax requires, and the guide through them.
  */
 #pragma once
 
 // standard includes
 #include <string>
+#include <string_view>
 #include <vector>
+
+// local includes
+#include "src/platform/permissions.h"
 
 namespace platf {
   namespace macos {
     /**
+     * @brief Names the macOS permissions are addressed by, shared by every channel.
+     *
+     * These are the identifiers the Web UI already reports and the ones its localization
+     * catalog keys off (`troubleshooting.permission_<id>`), so the guide list, the tray menu
+     * and the Web UI status list name the same permission the same way instead of each
+     * inventing one for itself.
+     */
+    namespace permission_id {
+      inline constexpr std::string_view screen_recording {"screen_recording"};  ///< Screen & System Audio Recording.
+      inline constexpr std::string_view input {"input"};  ///< Accessibility, which posting events needs.
+      inline constexpr std::string_view microphone {"microphone"};  ///< Microphone capture.
+      inline constexpr std::string_view system_audio {"system_audio"};  ///< The Core Audio system tap.
+      inline constexpr std::string_view local_network {"local_network"};  ///< Local Network privacy.
+      inline constexpr std::string_view notifications {"notifications"};  ///< User notifications.
+    }  // namespace permission_id
+
+    /**
      * @brief One macOS permission as the user needs to see it.
      *
-     * Deliberately plain data (no callbacks): the web UI turns this straight into
-     * its onboarding banner, and a header full of `std::function` would make the
-     * platform boundary wider than it needs to be.
+     * Deliberately plain data (no callbacks): the tray turns this straight into its
+     * permission submenu, and a header full of `std::function` would make the platform
+     * boundary wider than it needs to be.
      */
     struct permission_state_t {
-      std::string key;  ///< Stable identifier, also the `--report` name.
+      std::string key;  ///< Identifier from `permission_id`, also the `--report` name.
       std::string name;  ///< Short label for a menu, matching the name macOS uses.
       std::string purpose;  ///< What Lumax needs the permission for.
       std::string action;  ///< What the user has to do, which is not always a switch.
       std::string pane;  ///< System Settings deep link for the matching list.
       bool granted;  ///< What macOS says right now.
     };
+
+    /**
+     * @brief The permissions Lumax requires, with their live state.
+     *
+     * This is the one list that answers which permissions Lumax requires: the startup guide
+     * and the tray menu read it, and the platform status list the Web UI reads is built from
+     * it, so the two cannot disagree about what is required or about the answer right now.
+     *
+     * @return One entry per required permission, in the order a guide walks through them.
+     */
+    std::vector<permission_status_t> required_permission_statuses();
 
     /**
      * @brief Ask macOS for the missing permissions that can be asked safely here.
@@ -67,7 +99,8 @@ namespace platf {
      * macOS shows its prompt only the first time a permission is requested, so this
      * also opens the pane: without it a user who already answered "Don't Allow" once
      *
-     * @param key A key from `permission_status()`; anything else is ignored.
+     * @param id An identifier from `permission_id`, as `permission_status()` reports it;
+     *           anything else is ignored.
      * @param prompt Whether to ask macOS as well, or only open the pane.
      *
      *             Callers inside the running server have to pass `false` for
@@ -79,9 +112,9 @@ namespace platf {
      *             asking Accessibility and Input Monitoring in-process was fine. The
      *             server already asks for Screen Recording on startup, so the entry is
      *             in the list by then, and the pane's "+" covers the rest.
-     * @return True when the key was recognized.
+     * @return True when the identifier was recognized.
      */
-    bool request_permission(const std::string &key, bool prompt = true);
+    bool request_permission(const std::string &id, bool prompt = true);
 
     /**
      * @brief Report and optionally request the macOS permissions Lumax needs.

@@ -164,6 +164,17 @@ namespace platf {
   void request_screen_capture_access();
 
   /**
+   * @brief Ask macOS for Accessibility, which is what posting events needs.
+   *
+   * The prompt option both shows the dialog and registers this executable in the Accessibility
+   * list, which is what makes the entry appear for the user to switch on. This is the one
+   * implementation behind the startup guide, the tray menu and the Web UI request, so none of
+   * them can drift from the others. Read the grant back with AXIsProcessTrusted() afterwards,
+   * because the user may dismiss the dialog or grant it later.
+   */
+  void request_accessibility();
+
+  /**
    * @brief Configuration directory used by releases before the rename to Lumax.
    *
    * @return The directory the previous release wrote to, derived from appdata() so that both
