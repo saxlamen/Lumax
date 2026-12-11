@@ -971,7 +971,6 @@ namespace confighttp {
    * @brief Get the favicon image.
    * @param response The HTTP response object.
    * @param request The HTTP request object.
-   * @todo combine function with getLumaxLogoImage and possibly getNodeModules
    * @todo use mime_types map
    */
   void getFaviconImage(const resp_https_t &response, const req_https_t &request) {
@@ -980,24 +979,6 @@ namespace confighttp {
     std::ifstream in(WEB_DIR "images/lumax.ico", std::ios::binary);
     SimpleWeb::CaseInsensitiveMultimap headers;
     headers.emplace("Content-Type", "image/x-icon");
-    headers.emplace("X-Frame-Options", "DENY");
-    headers.emplace("Content-Security-Policy", "frame-ancestors 'none';");
-    response->write(SimpleWeb::StatusCode::success_ok, in, headers);
-  }
-
-  /**
-   * @brief Get the Lumax logo image.
-   * @param response The HTTP response object.
-   * @param request The HTTP request object.
-   * @todo combine function with getFaviconImage and possibly getNodeModules
-   * @todo use mime_types map
-   */
-  void getLumaxLogoImage(const resp_https_t &response, const req_https_t &request) {
-    print_req(request);
-
-    std::ifstream in(WEB_DIR "images/logo-lumax-45.png", std::ios::binary);
-    SimpleWeb::CaseInsensitiveMultimap headers;
-    headers.emplace("Content-Type", "image/png");
     headers.emplace("X-Frame-Options", "DENY");
     headers.emplace("Content-Security-Policy", "frame-ancestors 'none';");
     response->write(SimpleWeb::StatusCode::success_ok, in, headers);
@@ -2637,7 +2618,6 @@ namespace confighttp {
 
     // static/dynamic resources
     server.resource["^/images/lumax.ico$"]["GET"] = getFaviconImage;
-    server.resource["^/images/logo-lumax-45.png$"]["GET"] = getLumaxLogoImage;
     server.resource["^/images/logo-lumax\\.svg$"]["GET"] = getLumaxLogoSvg;
     server.resource["^/assets\\/.+$"]["GET"] = getAsset;
 
