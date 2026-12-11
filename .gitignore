@@ -95,3 +95,6 @@ AGENTS.md
 
 # Harness state lives on this machine only
 .pi/
+
+# Working list lives on this machine only
+TODO.md
