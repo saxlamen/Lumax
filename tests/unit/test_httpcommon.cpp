@@ -9,6 +9,7 @@
 #include <curl/curl.h>
 
 // local includes
+#include <src/clipboard_blob_store.h>
 #include <src/httpcommon.h>
 
 struct UrlEscapeTest: BaseTest, testing::WithParamInterface<std::tuple<std::string, std::string>> {};
@@ -71,3 +72,10 @@ INSTANTIATE_TEST_SUITE_P(
     std::make_tuple(URL_2, "hello-redirect.txt")
   )
 );
+
+TEST(RequestStreambufSizeTest, AccommodatesTheLargestLegitimateBody) {
+  // A server buffers the whole request body before any handler can refuse it, so the cap has to
+  // leave room for the largest body the application accepts, which is one clipboard blob. Lowering
+  // the cap below that limit would make the largest accepted blob fail to arrive at all.
+  EXPECT_GT(http::max_request_streambuf_size, clipboard_blob_store::kMaxBlobBytes);
+}
