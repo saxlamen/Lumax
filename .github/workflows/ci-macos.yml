@@ -369,11 +369,14 @@ jobs:
           fi
 
       - name: Generate the Sparkle appcast item for this architecture
-        # generate_appcast signs an entry only when the bundle carries a matching SUPublicEDKey, and
-        # it refuses a directory holding both DMGs because it deduplicates on CFBundleVersion alone
-        # and ignores the architecture. Each job therefore signs its own item, and the release job
-        # merges them. The download prefix is the tag path rather than latest, because that path does
-        # not move when a later release replaces the asset.
+        # generate_appcast reads SUPublicEDKey from the first bundle it finds, and it skips hidden
+        # entries, so the application inside the DMG under .Lumax is invisible to it. What it sees
+        # instead is the installer, which carries no key, and it then writes an unsigned entry while
+        # reporting success. Sign a zip of the application itself, which is also the archive Sparkle
+        # replaces. It refuses a directory holding both DMGs because it deduplicates on
+        # CFBundleVersion alone and ignores the architecture, so each job signs its own item and the
+        # release job merges them. The download prefix is the tag path rather than latest, because that
+        # path does not move when a later release replaces the asset.
         if: ${{ inputs.publish_release }}
         env:
           TAG: ${{ github.ref_name }}
@@ -382,8 +385,16 @@ jobs:
         run: |
           set -eu
           printf '%s' "${SPARKLE_ED_PRIVATE_KEY}" | tr -d '\n\r' > "${RUNNER_TEMP}/ed_private_key"
-          mkdir -p "${RUNNER_TEMP}/sparkle"
-          cp "artifacts/Lumax-${MATRIX_NAME}.dmg" "${RUNNER_TEMP}/sparkle/"
+          mkdir -p "${RUNNER_TEMP}/sparkle" "${RUNNER_TEMP}/stage"
+          mount_point="${RUNNER_TEMP}/dmg"
+          mkdir -p "${mount_point}"
+          hdiutil attach -nobrowse -quiet -mountpoint "${mount_point}" \
+            "artifacts/Lumax-${MATRIX_NAME}.dmg"
+          ditto "${mount_point}/.Lumax/Lumax.app" "${RUNNER_TEMP}/stage/Lumax.app"
+          hdiutil detach "${mount_point}" -quiet
+          # generate_appcast treats every bundle in its input directory as a candidate, so the archive
+          # has to be the only thing there.
+          (cd "${RUNNER_TEMP}/stage" && zip -q -r -X "${RUNNER_TEMP}/sparkle/Lumax-${MATRIX_NAME}.zip" Lumax.app)
           build/_deps/sparkle-src/bin/generate_appcast \
             --ed-key-file "${RUNNER_TEMP}/ed_private_key" \
             --download-url-prefix "https://github.com/saxlamen/Lumax/releases/download/${TAG}/" \
