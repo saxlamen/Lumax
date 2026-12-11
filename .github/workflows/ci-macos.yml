@@ -408,6 +408,10 @@ jobs:
             --download-url-prefix "https://github.com/saxlamen/Lumax/releases/download/${TAG}/" \
             "${RUNNER_TEMP}/sparkle"
           cp "${RUNNER_TEMP}/sparkle/appcast.xml" "artifacts/appcast-${MATRIX_NAME}.xml"
+          # The enclosure names this archive, so it has to ship with the release. Leaving it in
+          # RUNNER_TEMP publishes a feed whose every download is a 404, which parses fine and only
+          # shows up when a client tries to install.
+          cp "${RUNNER_TEMP}/sparkle/Lumax-${MATRIX_NAME}.zip" "artifacts/Lumax-${MATRIX_NAME}.zip"
           rm -f "${RUNNER_TEMP}/ed_private_key"
 
       - name: Set artifact prefix
