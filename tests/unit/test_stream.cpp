@@ -8,6 +8,7 @@
 
 // standard includes
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <fstream>
 #include <functional>
@@ -24,18 +25,21 @@
 
 // local includes
 #include <src/audio.h>
+#include <src/config.h>
 #include <src/input.h>
 #include <src/mic_stream.h>
 #include <src/network.h>
 #include <src/platform/virtualhid_input.h>
 #include <src/rtsp.h>
 #include <src/stream.h>
+#include <src/utility.h>
 
 namespace stream {
   std::vector<uint8_t> concat_and_insert(uint64_t insert_size, uint64_t slice_size, const std::string_view &data1, const std::string_view &data2);
   std::optional<std::pair<std::uint16_t, std::string_view>> parse_control_packet(const ENetPacket &packet);
   bool test_receive_ping_endpoints(bool session_id_pings);
   bool test_receive_mic_thread(std::span<const std::uint8_t> opus_payload, mic_stream::consumer_t &consumer);
+  std::optional<std::pair<std::uint32_t, std::uint32_t>> test_accepted_peer_timeout();
 
   namespace fec {
     /**
@@ -175,6 +179,38 @@ TEST(StreamMicTests, ReceiveThreadDeliversDecodedFrames) {
   }
 
   EXPECT_TRUE(consumer.delivered >= 4) << "delivered " << consumer.delivered;
+}
+
+/**
+ * @brief The accepted control peer's ENet retry window is extended to ping_timeout but never shortened below
+ * ENet's default minimum and maximum.
+ */
+TEST(StreamControlTests, ConfiguresPeerTimeoutOnConnect) {
+  using namespace std::chrono_literals;
+  const auto original = config::stream.ping_timeout;
+  auto restore = util::fail_guard([original] {
+    config::stream.ping_timeout = original;
+  });
+
+  struct expected_t {
+    std::chrono::milliseconds ping_timeout;
+    std::uint32_t minimum;
+    std::uint32_t maximum;
+  };
+
+  for (const auto &[ping_timeout, minimum, maximum] : {
+         expected_t {1000ms, 5000, 30000},
+         expected_t {10000ms, 10000, 30000},
+         expected_t {45000ms, 45000, 45000},
+       }) {
+    SCOPED_TRACE(ping_timeout.count());
+    config::stream.ping_timeout = ping_timeout;
+    const auto timeout = stream::test_accepted_peer_timeout();
+    config::stream.ping_timeout = original;
+    ASSERT_TRUE(timeout.has_value());
+    EXPECT_EQ(timeout->first, minimum);
+    EXPECT_EQ(timeout->second, maximum);
+  }
 }
 
 TEST(ConcatAndInsertTests, ConcatNoInsertionTest) {
