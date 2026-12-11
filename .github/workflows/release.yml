@@ -60,6 +60,11 @@ jobs:
           printf '%s\n' "${found:-<none>}"
           test -n "$found"
           test "$(printf '%s\n' "$found" | grep -c '\.dmg$')" -eq 2
+          # Sparkle installs from the archive the enclosure names, so a missing zip is a feed that
+          # parses and publishes but hands every client a 404. Stop here rather than ship that.
+          zips=$(ls -1 *.zip 2>/dev/null || true)
+          printf '%s\n' "${zips:-<none>}"
+          test "$(printf '%s\n' "$zips" | grep -c '\.zip$')" -eq 2
           # The tag becomes BUILD_VERSION and so the bundle version, while the tray tooltip and
           # /api read the version file. A mismatch publishes a DMG that disagrees with what it
           # reports about itself, and nothing else here would notice.
@@ -126,7 +131,7 @@ jobs:
           grep -q '^### ' release-notes.md
           wc -l < release-notes.md
 
-      - name: Create the release and attach both DMGs and the feed
+      - name: Create the release and attach both DMGs, the archives and the feed
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
@@ -134,4 +139,6 @@ jobs:
           gh release create "$TAG" \
             --title "$TAG" \
             --notes-file release-notes.md \
-            Lumax-macOS-arm64.dmg Lumax-macOS-x86_64.dmg appcast.xml
+            Lumax-macOS-arm64.dmg Lumax-macOS-x86_64.dmg \
+            Lumax-macOS-arm64.zip Lumax-macOS-x86_64.zip \
+            appcast.xml
