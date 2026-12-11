@@ -17,6 +17,7 @@
 #include "logging.h"
 #include "network.h"
 #include "platform/common.h"
+#include "system_tray.h"
 
 #ifdef __APPLE__
   #include "platform/macos/permissions.h"
@@ -111,6 +112,38 @@ namespace lifetime {
     DebugBreak();
 #else
     std::raise(SIGTRAP);
+#endif
+  }
+
+  void handle_quit_signal(
+    task_pool_util::TaskPool::task_id_t &force_shutdown,
+    std::unique_ptr<platf::deinit_t> &display_device_deinit_guard,
+    const std::shared_ptr<safe::event_t<bool>> &shutdown_event,
+    bool tray_supported,
+    std::string_view origin
+  ) {
+    BOOST_LOG(info) << origin << " handler called"sv;
+
+    auto task = []() {
+      BOOST_LOG(fatal) << "3 seconds passed, yet Sunshine's still running: Forcing shutdown"sv;
+      logging::log_flush();
+      debug_trap();
+    };
+    force_shutdown = task_pool.pushDelayed(task, 3s).task_id;
+
+    // Break out of the main loop
+    shutdown_event->raise(true);
+
+    if (tray_supported && config::sunshine.system_tray) {
+      system_tray::end_tray();
+    }
+
+    display_device_deinit_guard = nullptr;
+
+#ifdef __APPLE__
+    // The process can end here without unwinding, so the deinit guard that destroys the virtual
+    // display never runs. Tear it down explicitly so the helper cannot outlive the app.
+    platf::virtual_display_destroy();
 #endif
   }
 

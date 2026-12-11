@@ -6,6 +6,7 @@
 
 // standard includes
 #include <atomic>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -113,6 +114,28 @@ namespace lifetime {
    * @brief Breaks into the debugger or terminates Sunshine if no debugger is attached.
    */
   void debug_trap();
+
+  /**
+   * @brief Handle a signal that requests Sunshine to quit.
+   *
+   * Queues the forced-shutdown task, raises the shutdown event, ends the tray when it is
+   * enabled, releases the display device guard and, on macOS, destroys the virtual display
+   * explicitly. Every exit path requested through macOS ends the process without unwinding,
+   * so the deinit guards never run and this handler performs the cleanup they would do.
+   *
+   * @param force_shutdown Receives the identifier of the queued forced-shutdown task.
+   * @param display_device_deinit_guard Display device guard released before the forced shutdown.
+   * @param shutdown_event Event that breaks out of the main thread's event loop.
+   * @param tray_supported Whether tray support is compiled into the executable.
+   * @param origin Name of the signal source, logged as `<origin> handler called`.
+   */
+  void handle_quit_signal(
+    task_pool_util::TaskPool::task_id_t &force_shutdown,
+    std::unique_ptr<platf::deinit_t> &display_device_deinit_guard,
+    const std::shared_ptr<safe::event_t<bool>> &shutdown_event,
+    bool tray_supported,
+    std::string_view origin
+  );
 
   /**
    * @brief Get the argv array passed to main().

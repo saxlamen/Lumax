@@ -184,6 +184,17 @@ add_executable(${PROJECT_NAME}
         ${TEST_SOURCES}
         ${SUNSHINE_SOURCES})
 
+# virtual_display.m spawns vd_helper from the directory beside the executable, so the test binary
+# needs its own copy of the helper to observe the quit handler tearing down a real child process.
+if(APPLE AND TARGET vd_helper)
+    add_dependencies(${PROJECT_NAME} vd_helper)
+    add_custom_command(TARGET ${PROJECT_NAME} POST_BUILD
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                    "$<TARGET_FILE:vd_helper>" "$<TARGET_FILE_DIR:${PROJECT_NAME}>/vd_helper"
+            COMMENT "Copying the virtual display helper beside the test binary"
+            VERBATIM)
+endif()
+
 # Copy integration-test fixtures to the build directory.
 # Preserve repository-relative paths for source and installed-test layouts.
 # Using configure_file ensures files are copied when they change between builds
