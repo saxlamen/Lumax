@@ -10,6 +10,22 @@ a long release timeline.
 
 ## [Unreleased]
 
+## [1.0.5] - 2026-12-11
+
+### Added
+
+- Update the application in place through Sparkle. The bundle carries the feed URL and the EdDSA public key, the updater checks that feed on a schedule, verifies the signature of every download, replaces the installed bundle, and relaunches. The private half of the signing key lives outside the repository, so publishing a build does not by itself allow anyone to sign an update that the installed application will accept.
+- Offer "Check for Updates" in the menu bar and name the running version in the menu bar tooltip. An update can arrive on a schedule the user did not choose, and neither the menu nor the tooltip said whether a newer build existed or which build was installed.
+
+### Changed
+
+- Bound a shutdown that never completes at three seconds rather than ten. A quit requested through macOS leaves the main thread inside AppKit's nested event loop, so the shutdown that was meant to finish there never does and the force-shutdown timer is what ends the process. Ten seconds made every such quit feel like a hang.
+
+### Fixed
+
+- Destroy the virtual display from the signal handlers instead of relying only on the deinit guard. Every exit path named above ends the process without unwinding, so the guard that destroys the display never runs and the helper process outlives the application it was started for.
+- Copy the Sparkle framework with `ditto` rather than `cmake -E copy_directory`. The latter dereferences the framework's symlinks and writes out each target as a directory, which triples the framework's size and leaves a bundle that no longer matches what was signed.
+
 ## [1.0.4] - 2026-12-10
 
 ### Added

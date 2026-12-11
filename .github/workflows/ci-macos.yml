@@ -368,6 +368,29 @@ jobs:
             echo "submission_id_${MATRIX_ARCH}=${submission_id}" >> "${GITHUB_OUTPUT}"
           fi
 
+      - name: Generate the Sparkle appcast item for this architecture
+        # generate_appcast signs an entry only when the bundle carries a matching SUPublicEDKey, and
+        # it refuses a directory holding both DMGs because it deduplicates on CFBundleVersion alone
+        # and ignores the architecture. Each job therefore signs its own item, and the release job
+        # merges them. The download prefix is the tag path rather than latest, because that path does
+        # not move when a later release replaces the asset.
+        if: ${{ inputs.publish_release }}
+        env:
+          TAG: ${{ github.ref_name }}
+          MATRIX_NAME: ${{ matrix.name }}
+          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+        run: |
+          set -eu
+          printf '%s' "${SPARKLE_ED_PRIVATE_KEY}" | tr -d '\n\r' > "${RUNNER_TEMP}/ed_private_key"
+          mkdir -p "${RUNNER_TEMP}/sparkle"
+          cp "artifacts/Lumax-${MATRIX_NAME}.dmg" "${RUNNER_TEMP}/sparkle/"
+          build/_deps/sparkle-src/bin/generate_appcast \
+            --ed-key-file "${RUNNER_TEMP}/ed_private_key" \
+            --download-url-prefix "https://github.com/saxlamen/Lumax/releases/download/${TAG}/" \
+            "${RUNNER_TEMP}/sparkle"
+          cp "${RUNNER_TEMP}/sparkle/appcast.xml" "artifacts/appcast-${MATRIX_NAME}.xml"
+          rm -f "${RUNNER_TEMP}/ed_private_key"
+
       - name: Set artifact prefix
         id: artifact_prefix
         # The DMG is the point of this job, so it has to be uploaded even when the test suite

@@ -75,6 +75,7 @@
   #include "confighttp.h"
   #include "display_device.h"
   #include "logging.h"
+  #include "lumax_version.h"
   #include "platform/common.h"
   #include "process.h"
   #include "src/entry_handler.h"
@@ -86,6 +87,7 @@
   #elif defined(__APPLE__)
     #include "platform/macos/misc.h"
     #include "platform/macos/permissions.h"
+    #include "platform/macos/updates.h"
 
     #include <dispatch/dispatch.h>
   #endif
@@ -189,6 +191,20 @@ namespace system_tray {
     BOOST_LOG(info) << "Opening Ko-fi support page from system tray"sv;
     platf::open_url(std::string {LUMAX_SUPPORT_URL});
   }
+
+#ifdef __APPLE__
+  /**
+   * @brief Ask Sparkle to look for an update now.
+   *
+   * Scheduled checks run on their own; this is for when the user asks.
+   *
+   * @param item Triggered tray menu item.
+   */
+  void tray_check_for_updates_cb([[maybe_unused]] struct tray_menu *item) {
+    BOOST_LOG(info) << "Checking for updates from system tray"sv;
+    platf::macos::check_for_updates();
+  }
+#endif
 
   #if defined(_WIN32) || defined(__APPLE__)
   void tray_virtualhid_license_cb([[maybe_unused]] struct tray_menu *item) {
@@ -388,7 +404,7 @@ namespace system_tray {
   // Tray menu
   static struct tray tray = {
     .icon = TRAY_ICON,
-    .tooltip = PROJECT_NAME,
+    .tooltip = PROJECT_NAME " " LUMAX_VERSION,
   #ifdef __APPLE__
     .cb = tray_native_menu_click_cb,
   #endif
@@ -398,6 +414,7 @@ namespace system_tray {
         {.text = "Open Lumax", .cb = tray_open_ui_cb},
   #ifdef __APPLE__
         {.text = "Permissions", .submenu = permission_menu.data()},
+        {.text = "Check for Updates", .cb = tray_check_for_updates_cb},
   #endif
         {.text = "-"},
   #if defined(_WIN32) || defined(__APPLE__)
@@ -508,7 +525,7 @@ namespace system_tray {
   void reset_tray_data_for_testing() {
     const std::scoped_lock lock(tray_state_mutex());
     tray.icon = tray.allIconPaths[0];
-    tray.tooltip = PROJECT_NAME;
+    tray.tooltip = PROJECT_NAME " " LUMAX_VERSION;
     tray.notification_icon = nullptr;
     tray.notification_text = nullptr;
     tray.notification_title = nullptr;
@@ -1135,7 +1152,7 @@ namespace system_tray {
     tray.notification_icon = tray.allIconPaths[0];
     tray.notification_title = "Application Stopped";
     tray.notification_text = msg.c_str();
-    tray.tooltip = PROJECT_NAME;
+    tray.tooltip = PROJECT_NAME " " LUMAX_VERSION;
     tray_update(&tray);
   }
 
@@ -1155,7 +1172,7 @@ namespace system_tray {
     tray.notification_title = "Incoming Pairing Request";
     tray.notification_text = "Click here to complete the pairing process";
     tray.notification_icon = tray.allIconPaths[1];
-    tray.tooltip = PROJECT_NAME;
+    tray.tooltip = PROJECT_NAME " " LUMAX_VERSION;
     tray.notification_cb = []() {
       launch_ui("/pin");
     };
