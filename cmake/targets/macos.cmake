@@ -57,3 +57,25 @@ endif()
 
 # Tell linker to dynamically load these symbols at runtime, in case they're unavailable:
 target_link_options(sunshine PRIVATE -Wl,-U,_CGPreflightScreenCaptureAccess -Wl,-U,_CGRequestScreenCaptureAccess)
+
+# Sparkle ships as a prebuilt framework, so it is copied into the bundle beside the executable and
+# loaded through @executable_path/../Frameworks. The copy target runs before the link so the linker
+# can find it, and the bundle signing step re-signs it with the Developer ID identity.
+if(SPARKLE_FRAMEWORK)
+    # ditto keeps the framework's symlinks. cmake -E copy_directory dereferences them, which
+    # stored the contents of Versions/B twice and nearly tripled the framework.
+    add_custom_target(sparkle_framework ALL
+            COMMAND "${CMAKE_COMMAND}" -E rm -rf "$<TARGET_FILE_DIR:sunshine>/../Frameworks/Sparkle.framework"
+            COMMAND /usr/bin/ditto "${SPARKLE_FRAMEWORK}"
+                    "$<TARGET_FILE_DIR:sunshine>/../Frameworks/Sparkle.framework"
+            COMMENT "Copying Sparkle.framework into the app bundle"
+            VERBATIM)
+
+    add_dependencies(sunshine sparkle_framework)
+
+    # Linking the framework by path lets the linker record its @rpath install name, and the rpath
+    # below points the executable at the copy inside the bundle. The plain signature matches the
+    # one targets/common.cmake already uses for this target.
+    target_link_libraries(sunshine "${SPARKLE_FRAMEWORK}")
+    target_link_options(sunshine PRIVATE "-Wl,-rpath,@executable_path/../Frameworks")
+endif()

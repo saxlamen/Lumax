@@ -146,4 +146,8 @@ endif()
 if(APPLE)
     include("${CMAKE_MODULE_PATH}/dependencies/unix.cmake")
     include("${CMAKE_MODULE_PATH}/dependencies/macos.cmake")
+    if(NOT SUNSHINE_BUILD_HOMEBREW)
+        # The bundle build carries the update framework; a Homebrew build is installed as files.
+        include("${CMAKE_MODULE_PATH}/dependencies/sparkle.cmake")
+    endif()
 endif()

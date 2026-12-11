@@ -13,6 +13,7 @@
 
 // platform includes
 #ifdef __APPLE__
+  #include "platform/common.h"
   #include "platform/macos/misc.h"
 
   #include <mach-o/dyld.h>
@@ -424,11 +425,11 @@ int main(int argc, char *argv[]) {
     BOOST_LOG(info) << "Interrupt handler called"sv;
 
     auto task = []() {
-      BOOST_LOG(fatal) << "10 seconds passed, yet Sunshine's still running: Forcing shutdown"sv;
+      BOOST_LOG(fatal) << "3 seconds passed, yet Sunshine's still running: Forcing shutdown"sv;
       logging::log_flush();
       lifetime::debug_trap();
     };
-    force_shutdown = task_pool.pushDelayed(task, 10s).task_id;
+    force_shutdown = task_pool.pushDelayed(task, 3s).task_id;
 
     // Break out of the main loop
     shutdown_event->raise(true);
@@ -438,17 +439,23 @@ int main(int argc, char *argv[]) {
     }
 
     display_device_deinit_guard = nullptr;
+
+#ifdef __APPLE__
+    // The process can end here without unwinding, so the deinit guard that destroys the virtual
+    // display never runs. Tear it down explicitly so the helper cannot outlive the app.
+    platf::virtual_display_destroy();
+#endif
   });
 
   on_signal(SIGTERM, [&force_shutdown, &display_device_deinit_guard, shutdown_event]() {
     BOOST_LOG(info) << "Terminate handler called"sv;
 
     auto task = []() {
-      BOOST_LOG(fatal) << "10 seconds passed, yet Sunshine's still running: Forcing shutdown"sv;
+      BOOST_LOG(fatal) << "3 seconds passed, yet Sunshine's still running: Forcing shutdown"sv;
       logging::log_flush();
       lifetime::debug_trap();
     };
-    force_shutdown = task_pool.pushDelayed(task, 10s).task_id;
+    force_shutdown = task_pool.pushDelayed(task, 3s).task_id;
 
     // Break out of the main loop
     shutdown_event->raise(true);
@@ -458,6 +465,12 @@ int main(int argc, char *argv[]) {
     }
 
     display_device_deinit_guard = nullptr;
+
+#ifdef __APPLE__
+    // The process can end here without unwinding, so the deinit guard that destroys the virtual
+    // display never runs. Tear it down explicitly so the helper cannot outlive the app.
+    platf::virtual_display_destroy();
+#endif
   });
 
 #ifdef _WIN32

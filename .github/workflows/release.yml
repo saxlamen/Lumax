@@ -59,6 +59,34 @@ jobs:
           test -n "$found"
           test "$(printf '%s\n' "$found" | grep -c '\.dmg$')" -eq 2
 
+      - name: Merge the per-architecture appcast items
+        # generate_appcast refuses a directory holding both DMGs, so each CI job signed one item and
+        # the two are combined here. arm64 goes first: Sparkle writes no hardwareRequirements on an
+        # Intel build, which also matches Apple Silicon, and it breaks equal versions by taking the
+        # first match.
+        run: |
+          set -eu
+          python3 tools/macos-dmg/merge-appcast.py \
+            --title "Lumax" \
+            -o appcast.xml \
+            appcast-macOS-arm64.xml \
+            appcast-macOS-x86_64.xml
+          # A feed that parses but lost an item would install the wrong build silently.
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+
+          NS = "http://www.andymatuschak.org/xml-namespaces/sparkle"
+          root = ET.parse("appcast.xml").getroot()
+          items = root.findall(f"./channel/item")
+          assert len(items) == 2, f"expected 2 items, found {len(items)}"
+          for item in items:
+            enclosure = item.find("enclosure")
+            assert enclosure is not None, "an item has no enclosure"
+            assert enclosure.get("sparkle:edSignature"), "an item is not signed"
+          first = items[0].find(f"{{{NS}}}hardwareRequirements")
+          assert first is not None and first.text == "arm64", "the arm64 item must come first"
+          PY
+
       # --generate-notes summarises merged pull requests and this repository has none, so it would
       # publish nothing worth reading while CHANGELOG.md already holds a written account of the
       # version. Take the notes from there instead.
@@ -79,7 +107,7 @@ jobs:
           grep -q '^### ' release-notes.md
           wc -l < release-notes.md
 
-      - name: Create the release and attach both DMGs
+      - name: Create the release and attach both DMGs and the feed
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
@@ -87,4 +115,4 @@ jobs:
           gh release create "$TAG" \
             --title "$TAG" \
             --notes-file release-notes.md \
-            Lumax-macOS-arm64.dmg Lumax-macOS-x86_64.dmg
+            Lumax-macOS-arm64.dmg Lumax-macOS-x86_64.dmg appcast.xml

@@ -286,6 +286,14 @@ if(GCOV_LINK_LIBRARY)
 endif()
 
 target_link_libraries(${PROJECT_NAME} ${TEST_LINK_LIBRARIES})
+
+# The platform sources compile the Sparkle updater into the test binary as well, so it links the
+# framework the same way the application does. There is no bundle to carry it, so the rpath points
+# at the downloaded framework instead.
+if(SPARKLE_FRAMEWORK)
+    target_link_libraries(${PROJECT_NAME} "${SPARKLE_FRAMEWORK}")
+    target_link_options(${PROJECT_NAME} PRIVATE "-Wl,-rpath,${sparkle_SOURCE_DIR}")
+endif()
 target_compile_definitions(${PROJECT_NAME} PUBLIC ${SUNSHINE_DEFINITIONS} ${TEST_DEFINITIONS})
 target_compile_options(${PROJECT_NAME} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:${SUNSHINE_COMPILE_OPTIONS}>;$<$<COMPILE_LANGUAGE:CUDA>:${SUNSHINE_COMPILE_OPTIONS_CUDA};-std=c++17>)  # cmake-lint: disable=C0301
 target_link_options(${PROJECT_NAME} PRIVATE ${SUNSHINE_LINK_OPTIONS})

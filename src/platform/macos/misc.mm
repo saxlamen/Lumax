@@ -48,6 +48,7 @@
 #include "src/entry_handler.h"
 #include "src/logging.h"
 #include "src/platform/common.h"
+#include "src/platform/macos/updates.h"
 #include "virtual_display.h"
 
 using namespace std::literals;
@@ -411,6 +412,10 @@ namespace platf {
   }
 
   std::unique_ptr<deinit_t> init() {
+    // Sparkle is started here so scheduled checks run without the user doing anything. The tray menu
+    // asks for an immediate check separately.
+    platf::macos::start_update_checks();
+
     if (!screen_recording_granted()) {
       BOOST_LOG(error) << "No screen capture permission!"sv;
       BOOST_LOG(error) << "Please activate Sunshine in System Settings -> Privacy & Security -> Screen & System Audio Recording"sv;
@@ -697,6 +702,10 @@ namespace platf {
   namespace {
     /**
      * @brief Answer a quit request from macOS by shutting the process down ourselves.
+     *
+     * The shutdown runs on this thread and the main loop finishes it, so NSTerminateNow is not used:
+     * it makes AppKit tear the application down underneath the loop. The force-shutdown timeout in
+     * main.cpp bounds how long a quit that never completes can hold on.
      *
      * @param self_ The delegate instance, which is Qt's.
      * @param app The application asking to terminate.

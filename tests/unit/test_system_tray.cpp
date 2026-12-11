@@ -5,6 +5,8 @@
 
 // test includes
 #include "../tests_common.h"
+
+#include "lumax_version.h"
 #if defined(SUNSHINE_TRAY) && SUNSHINE_TRAY >= 1
   #if defined(__linux__) || defined(__APPLE__) || defined(_WIN32)
     #include "notification_utils.h"
@@ -44,13 +46,16 @@
 namespace {
   using namespace std::chrono_literals;
 
-  // macOS inserts a Permissions submenu directly after the first tray entry, which shifts every
-  // index below it by one. The rest of the menu structure is the same on both platforms, so the
-  // shift is defined once here rather than re-derived at each use site.
+  // The tray tooltip carries the running version, so the expected text is built the same way.
+  constexpr auto kTooltip = PROJECT_NAME " " LUMAX_VERSION;
+
+  // macOS inserts a Permissions submenu and a Check for Updates item directly after the first tray
+  // entry, which shifts every index below them by two. The rest of the menu structure is the same on
+  // both platforms, so the shift is defined once here rather than re-derived at each use site.
   #ifdef __APPLE__
-  constexpr int kPermissionsShift = 1;
+  constexpr int kMacOsMenuShift = 2;
   #else
-  constexpr int kPermissionsShift = 0;
+  constexpr int kMacOsMenuShift = 0;
   #endif
 
   #ifndef _WIN32
@@ -100,29 +105,32 @@ namespace {
   #ifdef __APPLE__
     EXPECT_STREQ(tray_data.menu[1].text, "Permissions");
     ASSERT_NE(tray_data.menu[1].submenu, nullptr);
+
+    EXPECT_STREQ(tray_data.menu[2].text, "Check for Updates");
+    EXPECT_NE(tray_data.menu[2].cb, nullptr);
   #endif
-    EXPECT_STREQ(tray_data.menu[1 + kPermissionsShift].text, "-");
-    EXPECT_EQ(tray_data.menu[1 + kPermissionsShift].cb, nullptr);
+    EXPECT_STREQ(tray_data.menu[1 + kMacOsMenuShift].text, "-");
+    EXPECT_EQ(tray_data.menu[1 + kMacOsMenuShift].cb, nullptr);
 
   #if defined(_WIN32) || defined(__APPLE__)
-    EXPECT_STREQ(tray_data.menu[2 + kPermissionsShift].text, "Virtual HID Broker");
-    ASSERT_NE(tray_data.menu[2 + kPermissionsShift].submenu, nullptr);
-    EXPECT_STREQ(tray_data.menu[2 + kPermissionsShift].submenu[0].text, "Status: Checking");
-    EXPECT_EQ(tray_data.menu[2 + kPermissionsShift].submenu[0].disabled, 1);
-    EXPECT_STREQ(tray_data.menu[2 + kPermissionsShift].submenu[1].text, "-");
-    EXPECT_STREQ(tray_data.menu[2 + kPermissionsShift].submenu[2].text, "Get/Manage License");
-    EXPECT_NE(tray_data.menu[2 + kPermissionsShift].submenu[2].cb, nullptr);
-    EXPECT_STREQ(tray_data.menu[2 + kPermissionsShift].submenu[3].text, "Download Virtual HID Broker");
-    EXPECT_NE(tray_data.menu[2 + kPermissionsShift].submenu[3].cb, nullptr);
-    EXPECT_EQ(tray_data.menu[2 + kPermissionsShift].submenu[4].text, nullptr);
-    EXPECT_STREQ(tray_data.menu[3 + kPermissionsShift].text, "-");
-    EXPECT_STREQ(tray_data.menu[4 + kPermissionsShift].text, "Support Lumax (Ko-fi)");
-    EXPECT_NE(tray_data.menu[4 + kPermissionsShift].cb, nullptr);
-    EXPECT_STREQ(tray_data.menu[5 + kPermissionsShift].text, "Restart");
-    EXPECT_NE(tray_data.menu[5 + kPermissionsShift].cb, nullptr);
-    EXPECT_STREQ(tray_data.menu[6 + kPermissionsShift].text, "Quit");
-    EXPECT_NE(tray_data.menu[6 + kPermissionsShift].cb, nullptr);
-    EXPECT_EQ(tray_data.menu[7 + kPermissionsShift].text, nullptr);
+    EXPECT_STREQ(tray_data.menu[2 + kMacOsMenuShift].text, "Virtual HID Broker");
+    ASSERT_NE(tray_data.menu[2 + kMacOsMenuShift].submenu, nullptr);
+    EXPECT_STREQ(tray_data.menu[2 + kMacOsMenuShift].submenu[0].text, "Status: Checking");
+    EXPECT_EQ(tray_data.menu[2 + kMacOsMenuShift].submenu[0].disabled, 1);
+    EXPECT_STREQ(tray_data.menu[2 + kMacOsMenuShift].submenu[1].text, "-");
+    EXPECT_STREQ(tray_data.menu[2 + kMacOsMenuShift].submenu[2].text, "Get/Manage License");
+    EXPECT_NE(tray_data.menu[2 + kMacOsMenuShift].submenu[2].cb, nullptr);
+    EXPECT_STREQ(tray_data.menu[2 + kMacOsMenuShift].submenu[3].text, "Download Virtual HID Broker");
+    EXPECT_NE(tray_data.menu[2 + kMacOsMenuShift].submenu[3].cb, nullptr);
+    EXPECT_EQ(tray_data.menu[2 + kMacOsMenuShift].submenu[4].text, nullptr);
+    EXPECT_STREQ(tray_data.menu[3 + kMacOsMenuShift].text, "-");
+    EXPECT_STREQ(tray_data.menu[4 + kMacOsMenuShift].text, "Support Lumax (Ko-fi)");
+    EXPECT_NE(tray_data.menu[4 + kMacOsMenuShift].cb, nullptr);
+    EXPECT_STREQ(tray_data.menu[5 + kMacOsMenuShift].text, "Restart");
+    EXPECT_NE(tray_data.menu[5 + kMacOsMenuShift].cb, nullptr);
+    EXPECT_STREQ(tray_data.menu[6 + kMacOsMenuShift].text, "Quit");
+    EXPECT_NE(tray_data.menu[6 + kMacOsMenuShift].cb, nullptr);
+    EXPECT_EQ(tray_data.menu[7 + kMacOsMenuShift].text, nullptr);
   #else
     EXPECT_STREQ(tray_data.menu[1].text, "-");
     EXPECT_STREQ(tray_data.menu[2].text, "Support Lumax (Ko-fi)");
@@ -182,7 +190,7 @@ namespace {
    */
   #ifndef _WIN32
   void verify_state_transitions() {
-    verify_state(0, PROJECT_NAME, nullptr, nullptr, std::nullopt, false);
+    verify_state(0, kTooltip, nullptr, nullptr, std::nullopt, false);
 
     system_tray::update_tray_playing("Moonlight");
     verify_state(2, "Streaming started for Moonlight", "Stream Started", "Streaming started for Moonlight", 2, false);
@@ -191,10 +199,10 @@ namespace {
     verify_state(3, "Streaming paused for Moonlight", "Stream Paused", "Streaming paused for Moonlight", 3, false);
 
     system_tray::update_tray_stopped("Moonlight");
-    verify_state(0, PROJECT_NAME, "Application Stopped", "Application Moonlight successfully stopped", 0, false);
+    verify_state(0, kTooltip, "Application Stopped", "Application Moonlight successfully stopped", 0, false);
 
     system_tray::update_tray_require_pin();
-    verify_state(0, PROJECT_NAME, "Incoming Pairing Request", "Click here to complete the pairing process", 1, true);
+    verify_state(0, kTooltip, "Incoming Pairing Request", "Click here to complete the pairing process", 1, true);
   }
   #endif
 }  // namespace
@@ -268,7 +276,7 @@ TEST_F(SystemTrayTest, UpdatesAreIgnoredBeforeInitialization) {
 
   const auto &tray_data = system_tray::tray_data_for_testing();
   EXPECT_STREQ(tray_data.icon, tray_data.allIconPaths[0]);
-  EXPECT_STREQ(tray_data.tooltip, PROJECT_NAME);
+  EXPECT_STREQ(tray_data.tooltip, kTooltip);
   EXPECT_EQ(tray_data.notification_title, nullptr);
   EXPECT_EQ(tray_data.notification_text, nullptr);
   EXPECT_EQ(tray_data.notification_icon, nullptr);
@@ -346,7 +354,7 @@ TEST_F(SystemTrayTest, ShowsLicensedMacBrokerDetailsBeforeInitialization) {
 
   const auto &tray_data = system_tray::tray_data_for_testing();
   ASSERT_EQ(tray_data.iconPathCount, 5);
-  const auto *menu = tray_data.menu[2 + kPermissionsShift].submenu;
+  const auto *menu = tray_data.menu[2 + kMacOsMenuShift].submenu;
   ASSERT_NE(menu, nullptr);
   EXPECT_STREQ(menu[0].text, "Status: Licensed");
   EXPECT_STREQ(menu[1].text, "Plan: Yearly");
@@ -369,7 +377,7 @@ TEST_F(SystemTrayTest, ShowsMacBrokerLicenseAndAvailabilityWithOptionalStartupNo
   system_tray::update_tray_virtualhid_license(license, true);
 
   const auto &tray_data = system_tray::tray_data_for_testing();
-  const auto *menu = tray_data.menu[2 + kPermissionsShift].submenu;
+  const auto *menu = tray_data.menu[2 + kMacOsMenuShift].submenu;
   ASSERT_NE(menu, nullptr);
   EXPECT_STREQ(menu[0].text, "Status: Not Activated");
   EXPECT_STREQ(menu[1].text, "No license is active on this machine");
@@ -548,7 +556,7 @@ TEST_F(SystemTrayVisualTest, CapturesIconTooltipNotificationsAndMenu) {
   }
 
   verify_menu();
-  verify_state(0, PROJECT_NAME, nullptr, nullptr, std::nullopt, false);
+  verify_state(0, kTooltip, nullptr, nullptr, std::nullopt, false);
   EXPECT_TRUE(screenshot::capture("sunshine_tray_initial"));
 
   const int tooltip_position_result = tray_position_mouse_over_icon();
@@ -569,10 +577,10 @@ TEST_F(SystemTrayVisualTest, CapturesIconTooltipNotificationsAndMenu) {
   verify_state(3, "Streaming paused for Moonlight", "Stream Paused", "Streaming paused for Moonlight", 3, false);
   capture_notification("sunshine_tray_paused");
   system_tray::update_tray_stopped("Moonlight");
-  verify_state(0, PROJECT_NAME, "Application Stopped", "Application Moonlight successfully stopped", 0, false);
+  verify_state(0, kTooltip, "Application Stopped", "Application Moonlight successfully stopped", 0, false);
   capture_notification("sunshine_tray_stopped");
   system_tray::update_tray_require_pin();
-  verify_state(0, PROJECT_NAME, "Incoming Pairing Request", "Click here to complete the pairing process", 1, true);
+  verify_state(0, kTooltip, "Incoming Pairing Request", "Click here to complete the pairing process", 1, true);
   capture_notification("sunshine_tray_pairing_request");
 
   int menu_position_result = -1;
