@@ -171,7 +171,9 @@ measured answers in section 10. The checklist:
 5. Only then: an Lumax build with the switch on, measuring `Video: encode rate`,
    `Video: encoder output latency`, `Frame processing latency` and the queueDepth-8 question under
    10-bit HDR, at both 2560x1920 and 4K, because HDR at 4K is precisely the saturation case where
-   `vt_drain` matters.
+   waiting on the encoder costs frame rate: `src/platform/macos/vt_encoder.mm` submits one frame and
+   blocks on a condition variable until that frame's output callback fires, so a slower encoder stalls
+   the submission loop rather than queueing work behind it.
 
 ### Status of the checklist
 
@@ -189,12 +191,14 @@ still returns an sRGB-tagged picture, so switching the host display out of HDR i
 for the SDR path. The literal case, an HDR capture request against a display in SDR mode, has not
 been run because it needs BetterDisplay's HDR switch turned off.
 
-Item 5 is parked next to `vt_drain`, whose own 4K leg is unmeasured and tracked as V6a in
+Item 5 is parked next to the unmeasured 4K encoder leg, tracked as V6a in
 `docs/macos_latency_audit.md`. The two are the same question: canonical HDR capture is 10-bit 4K by
 construction, the HDR decisions deliberately avoid the extra Metal pass that would hide encoder cost,
-and a drain cadence that costs frame rate at 4K SDR costs it at 4K HDR too. Whoever picks HDR up
-should close V6a first. Note also that the probe captures at `SCDisplay.width` in points, 1280x960
-here rather than 2560x1920, so any latency run has to set the frame size explicitly.
+and an encoder that costs frame rate at 4K SDR costs it at 4K HDR too. Whoever picks HDR up should
+close V6a first, noting that V6a is written against a `vt_drain` cadence this branch does not have:
+the encode path here submits one frame and waits for it, so there is no cadence to choose, only the
+question of whether 4K saturates it. Note also that the probe captures at `SCDisplay.width` in points,
+1280x960 here rather than 2560x1920, so any latency run has to set the frame size explicitly.
 
 ## 8. Open questions
 
@@ -487,7 +491,9 @@ never mentions the option captures byte for byte what it captured before. It liv
 group of the configuration (`config::video.vt.capture_dynamic_range_macos`) because that is the tab the
 web UI and `docs/configuration.md` group it under; the config consistency test requires the option to
 appear in `src/config.cpp`, `config.html`, `docs/configuration.md` and `en.json`, and it appears in all
-four. There is no widget in the VideoToolbox tab, as with `vt_drain`, so it is edited in lumax.conf.
+four. The VideoToolbox tab does carry a widget for it, a `select` in
+`src_assets/common/assets/web/configs/tabs/encoders/VideotoolboxEncoder.vue` registered in
+`config_tabs.json`, so it can be set from the web UI as well as in lumax.conf.
 
 ### 11.2 The gates
 
@@ -736,10 +742,12 @@ logs no audio output latency, so that symptom is currently uninstrumented on bot
    since a dropped frame moves the picture relative to an audio clock that keeps running.
 7. The host was running AI inference with the GPU saturated during these observations, which was never
    ruled out and is the strongest remaining explanation: ScreenCaptureKit capture and VideoToolbox
-   encoding share that GPU, and `vt_drain` defaults to 1, one drain per submission, which makes the
-   submission loop wait for the encoder. Under contention that stall is not visible in the client's
-   "host processing latency" figure, but it does make frames arrive late enough for `Queue` pacing to
-   drop them. The test is the same content and the same client settings with the inference stopped, and
-   `sudo powermetrics --samplers tasks --show-process-gpu` to see who owns the GPU. If load is the cause,
-   `vt_drain = 0` trades latency for absorbing it, which is the right trade for watching video.
+   encoding share that GPU, and the encode path submits one frame and blocks until that frame comes
+   back, which makes the submission loop wait for the encoder. Under contention that stall is not
+   visible in the client's "host processing latency" figure, but it does make frames arrive late
+   enough for `Queue` pacing to drop them. The test is the same content and the same client settings
+   with the inference stopped, and `sudo powermetrics --samplers tasks --show-process-gpu` to see who
+   owns the GPU. If load is the cause, absorbing it would have to be a change to
+   `src/platform/macos/vt_encoder.mm` rather than a setting: the one-frame wait is fixed in the code,
+   so nothing in lumax.conf trades latency for absorption.
 

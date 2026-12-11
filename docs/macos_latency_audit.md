@@ -18,6 +18,14 @@ C 段是明確不該動的地方；D 段是要先補的量測；E 段是還沒�
 | Method | Read-only source audit (capture/encode, audio, input). No profiling runs, no instrumentation. |
 | Reproduce | `cmake -B cmake-build-macos -DBUILD_TESTS=ON` → `cmake --build cmake-build-macos --target lumax test_sunshine` → `./cmake-build-macos/tests/test_sunshine --gtest_filter='Macos*'` |
 
+> **Branch note, added 2026-12-12 while fixing dead references.** This audit was read on the pre-rebase
+> lineage: `ae2cd04b` and `3e8e1647` are not ancestors of today's `main`. macOS VideoToolbox is not
+> reached through FFmpeg on this branch: `src/video.cpp` selects a native encoder with empty option
+> tables, and `src/platform/macos/vt_encoder.mm` drives a `VTCompressionSession` directly, so
+> `frame_drain`, `vt_drain` and `third-party/ffmpeg-patches/` do not exist here. The findings below are
+> left exactly as measured at `ae2cd04b`; references to those three names are marked in place as not
+> applicable to this branch.
+
 ---
 
 ## A. Already optimal — do not spend review effort here
@@ -252,7 +260,7 @@ Fixed on `main` of this fork:
 | A2 whole-queue audio drop | this pass | `safe::queue_t::overflow_policy_e::drop_one_oldest` plus an overflow counter reported every 10 s. |
 | V2 idle re-delivery | this pass | ScreenCaptureKit status deliveries with no image are skipped and counted. |
 | N2 unconditional pixel-buffer lock | this pass | `requires_cpu_copy()` plus a lazy lock; measured offline in `tests/unit/platform/macos/test_pixel_buffer_lock.cpp`. |
-| V6 VideoToolbox frame accumulation | `3e8e1647` | A `frame_drain` encoder option in a patched FFmpeg drains completed frames every N submits, and `vt_drain` asks for one per submit. Requires the patched bundle, see `third-party/ffmpeg-patches/README.md`. |
+| V6 VideoToolbox frame accumulation | `3e8e1647` | A `frame_drain` encoder option in a patched FFmpeg drains completed frames every N submits, and `vt_drain` asks for one per submit. Requires the patched bundle, see `third-party/ffmpeg-patches/README.md`. *(Not applicable to this branch — see the branch note at the top.)* |
 
 Not changed, with the reasons below: I1, I2, I4, I5, I6, I7. Open performance work: V6a (the 4K leg of the drain trade-off, deferred) and I2.
 
@@ -301,6 +309,11 @@ above: `vtenc_q_pop(wait = 0)` takes at most one completed sample without waitin
 could never exceed one packet per submit and the depth ratcheted. `AV_CODEC_FLAG_LOW_DELAY` stayed
 configurable but is no longer the lever.
 
+*Not applicable to this branch:* none of `frame_drain`, `third-party/ffmpeg-patches/` or `3e8e1647`
+exists here, and macOS VideoToolbox does not go through FFmpeg on this branch. The same mechanism is
+answered by the synchronous wait in `src/platform/macos/vt_encoder.mm`, which submits one frame and
+blocks until its output callback fires. See the branch note at the top.
+
 Measured afterwards: `Video: encoder output latency` reads `0.00 frames` and `Frame processing
 latency` is about 9.0 ms on 2560x1920 HEVC 10-bit at 60 fps, with `Video: encode rate` at 60.00 fps.
 The offline dial (`scripts/vtprobe.m`, `4bc37484`) measures the whole trade-off at 3840x2160 10-bit:
@@ -309,6 +322,14 @@ fps, every three 48.9 ms at 59.3 fps. The improvement is not free, it converts l
 throughput, which is why the cadence is a knob and why V6a below is still open.
 
 ### V6a (open, deferred) — the 4K leg of the drain trade-off was never measured in a session
+
+> **Not applicable to this branch.** `vt_drain` does not exist here. `src/platform/macos/vt_encoder.mm`
+> submits one frame and waits on a condition variable for its output callback (`cv.wait_for(lock, 1s,
+> ...)`; on expiry it logs `VideoToolbox encode timed out` and returns no frame), so the caller never
+> has more than one submitted frame outstanding and there is no cadence to move from 1 to 2.
+> `kVTCompressionPropertyKey_AllowFrameReordering` is also false, so packets come back in submission
+> order. What survives of this item is the measurement question, not the knob: whether 4K saturates
+> that path. See the branch note at the top.
 
 `vt_drain` defaults to draining every submit. That default is safe where the encoder has headroom,
 which is the only regime measured live: 2560x1920 10-bit holds 60.00 fps at 9.0 ms of host latency.
