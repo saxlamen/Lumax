@@ -90,7 +90,9 @@ jobs:
           for item in items:
             enclosure = item.find("enclosure")
             assert enclosure is not None, "an item has no enclosure"
-            assert enclosure.get("sparkle:edSignature"), "an item is not signed"
+            # ElementTree stores a namespaced attribute under Clark notation, so the plain
+            # "sparkle:edSignature" lookup never matches and would report a signed item as unsigned.
+            assert enclosure.get(f"{{{NS}}}edSignature"), "an item is not signed"
           first = items[0].find(f"{{{NS}}}hardwareRequirements")
           assert first is not None and first.text == "arm64", "the arm64 item must come first"
 
