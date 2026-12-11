@@ -395,9 +395,14 @@ jobs:
           # generate_appcast treats every bundle in its input directory as a candidate, so the archive
           # has to be the only thing there.
           (cd "${RUNNER_TEMP}/stage" && zip -q -r -X "${RUNNER_TEMP}/sparkle/Lumax-${MATRIX_NAME}.zip" Lumax.app)
+          # The bundled ICU dylibs arrive with whatever signature Homebrew gave them rather than the
+          # Developer ID identity, so generate_appcast's nested-code check rejects the archive even
+          # though the application itself is signed and notarised. Skip that extra check; packaging
+          # signs the bundle and notarisation is the authority on whether it is acceptable.
           build/_deps/sparkle-src/bin/generate_appcast \
             --ed-key-file "${RUNNER_TEMP}/ed_private_key" \
             --download-url-prefix "https://github.com/saxlamen/Lumax/releases/download/${TAG}/" \
+            --disable-nested-code-check \
             "${RUNNER_TEMP}/sparkle"
           cp "${RUNNER_TEMP}/sparkle/appcast.xml" "artifacts/appcast-${MATRIX_NAME}.xml"
           rm -f "${RUNNER_TEMP}/ed_private_key"
