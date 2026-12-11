@@ -5,6 +5,9 @@
 // test includes
 #include "../tests_common.h"
 
+// standard includes
+#include <filesystem>
+
 // lib includes
 #include <curl/curl.h>
 
@@ -78,4 +81,20 @@ TEST(RequestStreambufSizeTest, AccommodatesTheLargestLegitimateBody) {
   // leave room for the largest body the application accepts, which is one clipboard blob. Lowering
   // the cap below that limit would make the largest accepted blob fail to arrive at all.
   EXPECT_GT(http::max_request_streambuf_size, clipboard_blob_store::kMaxBlobBytes);
+}
+
+TEST(SaveUserCredsTest, RestrictsTheFileToItsOwner) {
+  // The salt and the hash it protects share this file, so a group or other read bit would let any
+  // local account work offline against a single round of SHA-256.
+  const auto path = std::filesystem::temp_directory_path() / "lumax-test-credentials.json";
+  std::filesystem::remove(path);
+  ASSERT_EQ(http::save_user_creds(path.string(), "admin", "hunter2", false), 0);
+
+  const auto perms = std::filesystem::status(path).permissions();
+  EXPECT_TRUE((perms & std::filesystem::perms::owner_read) != std::filesystem::perms::none);
+  EXPECT_TRUE((perms & std::filesystem::perms::owner_write) != std::filesystem::perms::none);
+  EXPECT_TRUE((perms & std::filesystem::perms::group_read) == std::filesystem::perms::none);
+  EXPECT_TRUE((perms & std::filesystem::perms::others_read) == std::filesystem::perms::none);
+
+  std::filesystem::remove(path);
 }

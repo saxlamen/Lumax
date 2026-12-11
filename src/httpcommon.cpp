@@ -106,6 +106,14 @@ namespace http {
       return -1;
     }
 
+    // The salt and the hash it protects share this file, so anyone who can read it can work
+    // offline against a single round of SHA-256. Create it for the owner only.
+    std::error_code ec;
+    fs::permissions(file, fs::perms::owner_read | fs::perms::owner_write, fs::perm_options::replace, ec);
+    if (ec) {
+      BOOST_LOG(warning) << "Could not restrict the credentials file: "sv << ec.message();
+    }
+
     BOOST_LOG(info) << "New credentials have been created"sv;
     return 0;
   }
