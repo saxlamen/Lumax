@@ -192,7 +192,7 @@ namespace system_tray {
     platf::open_url(std::string {LUMAX_SUPPORT_URL});
   }
 
-#ifdef __APPLE__
+  #ifdef __APPLE__
   /**
    * @brief Ask Sparkle to look for an update now.
    *
@@ -320,6 +320,19 @@ namespace system_tray {
   }
 
   /**
+   * @brief Storage for the start-at-login menu label.
+   *
+   * The label carries the current setting, so it cannot be a literal, and the tray keeps a
+   * pointer to it while the menu is live.
+   *
+   * @return Persistent string storage backing the start-at-login tray label.
+   */
+  std::string &autostart_menu_text_storage() {
+    static std::string storage;
+    return storage;
+  }
+
+  /**
    * @brief Assign text and behavior to one permission submenu item.
    *
    * @tparam Callback Callback type accepted by the tray library.
@@ -401,6 +414,161 @@ namespace system_tray {
   void tray_autostart_item_request(void *context);
   #endif
 
+  #ifdef SUNSHINE_TESTS
+  /**
+   * @brief Conditions the tray menu is built from, as a test may choose them.
+   *
+   * The native gamepad probe caches its answer once per process and the permission checklist
+   * reads what System Settings holds for this machine, so neither can be driven from a test.
+   * An unset member means the production answer is used.
+   */
+  struct menu_condition_overrides_t {
+    std::optional<bool> native_gamepad_available;  ///< Reported native gamepad availability.
+    std::optional<bool> permissions_granted;  ///< Reported answer for every permission being granted.
+  };
+
+  /**
+   * @brief Access the storage backing the menu condition overrides.
+   *
+   * @return Persistent override storage shared by the menu builder and the tests.
+   */
+  menu_condition_overrides_t &menu_condition_overrides() {
+    static menu_condition_overrides_t overrides;
+    return overrides;
+  }
+  #endif
+
+  /**
+   * @brief Whether the native gamepad path can serve input without the Virtual HID Broker.
+   *
+   * macOS asks whether this process can create an IOHIDUserDevice; when it can, the broker and
+   * its licence are optional extras rather than requirements. Every other platform has no
+   * native path to fall back to, so the entry stays there.
+   *
+   * @return True when the broker submenu has nothing to offer.
+   */
+  bool native_gamepad_path_available() {
+  #ifdef SUNSHINE_TESTS
+    if (const auto override = menu_condition_overrides().native_gamepad_available; override.has_value()) {
+      return override.value();
+    }
+  #endif
+
+  #ifdef __APPLE__
+    return platf::native_gamepad_available();
+  #else
+    return false;
+  #endif
+  }
+
+  /**
+   * @brief Whether macOS has granted every permission Lumax needs.
+   *
+   * Named apart from platf::required_permissions_granted(), which answers the same question for a
+   * list a caller supplies rather than for the checklist this menu is built from.
+   *
+   * @return True when the permission checklist has nothing left to act on.
+   */
+  bool all_permissions_granted() {
+  #ifdef SUNSHINE_TESTS
+    if (const auto override = menu_condition_overrides().permissions_granted; override.has_value()) {
+      return override.value();
+    }
+  #endif
+
+  #ifdef __APPLE__
+    const auto status = platf::macos::permission_status();
+    if (status.empty()) {
+      return false;
+    }
+
+    for (const auto &permission : status) {
+      if (!permission.granted) {
+        return false;
+      }
+    }
+
+    return true;
+  #else
+    return false;
+  #endif
+  }
+
+  /**
+   * @brief Number of slots in the top-level tray menu storage.
+   *
+   * The longest layout is macOS with both optional submenus shown: nine entries and the empty
+   * entry that terminates them.
+   */
+  constexpr std::size_t TOP_LEVEL_MENU_CAPACITY = 10;
+
+  /**
+   * @brief Build the top-level tray menu from the conditions that apply right now.
+   *
+   * macOS drops the Permissions submenu once every required permission is granted and lifts the
+   * start-at-login entry to the top level, because that setting lives inside the submenu and
+   * would otherwise become unreachable. It also drops the Virtual HID Broker submenu when the
+   * native gamepad path works, which needs neither the broker nor a licence. Windows and Linux
+   * keep every entry they have always shown.
+   *
+   * Dropping a submenu drops the separator that followed it, so the menu never ends on a rule
+   * that separates nothing.
+   *
+   * Tray menu labels currently use the project's English source strings.
+   *
+   * @return The menu entries, terminated by an empty entry.
+   */
+  std::array<struct tray_menu, TOP_LEVEL_MENU_CAPACITY> initial_top_level_menu() {
+    std::array<struct tray_menu, TOP_LEVEL_MENU_CAPACITY> menu {};
+
+    std::size_t index = 0;
+    menu[index++] = {.text = "Open Lumax", .cb = tray_open_ui_cb};
+
+  #ifdef __APPLE__
+    if (all_permissions_granted()) {
+      auto &autostart_text = autostart_menu_text_storage();
+      autostart_text = std::format("Start at login - {}", platf::autostart_enabled() ? "On" : "Off");
+      menu[index++] = {.text = autostart_text.c_str(), .cb = tray_autostart_item_cb};
+    } else {
+      menu[index++] = {.text = "Permissions", .submenu = permission_menu.data()};
+    }
+
+    menu[index++] = {.text = "Check for Updates", .cb = tray_check_for_updates_cb};
+  #endif
+
+    menu[index++] = {.text = "-"};
+
+  #if defined(_WIN32) || defined(__APPLE__)
+    if (!native_gamepad_path_available()) {
+      menu[index++] = {.text = "Virtual HID Broker", .submenu = virtualhid_license_menu.data()};
+      menu[index++] = {.text = "-"};
+    }
+  #endif
+
+  // Currently display device settings are only supported on Windows
+  #ifdef _WIN32
+    menu[index++] = {.text = "Reset Display Device Config", .cb = tray_reset_display_device_config_cb};
+  #endif
+
+    menu[index++] = {.text = "Support Lumax (Ko-fi)", .cb = tray_support_cb};
+    menu[index++] = {.text = "Restart", .cb = tray_restart_cb};
+    menu[index++] = {.text = "Quit", .cb = tray_quit_cb};
+
+    return menu;
+  }
+
+  static auto top_level_menu = initial_top_level_menu();  ///< Top-level tray menu storage.
+
+  /**
+   * @brief Rebuild the stored top-level menu after the conditions it encodes change.
+   *
+   * The tray backend points at the individual entries while the menu is live, so the entries are
+   * replaced in place instead of the storage being reallocated.
+   */
+  void rebuild_top_level_menu() {
+    top_level_menu = initial_top_level_menu();
+  }
+
   // Tray menu
   static struct tray tray = {
     .icon = TRAY_ICON,
@@ -408,28 +576,7 @@ namespace system_tray {
   #ifdef __APPLE__
     .cb = tray_native_menu_click_cb,
   #endif
-    .menu =
-      (struct tray_menu[]) {
-        // Tray menu labels currently use the project's English source strings.
-        {.text = "Open Lumax", .cb = tray_open_ui_cb},
-  #ifdef __APPLE__
-        {.text = "Permissions", .submenu = permission_menu.data()},
-        {.text = "Check for Updates", .cb = tray_check_for_updates_cb},
-  #endif
-        {.text = "-"},
-  #if defined(_WIN32) || defined(__APPLE__)
-        {.text = "Virtual HID Broker", .submenu = virtualhid_license_menu.data()},
-        {.text = "-"},
-  #endif
-  // Currently display device settings are only supported on Windows
-  #ifdef _WIN32
-        {.text = "Reset Display Device Config", .cb = tray_reset_display_device_config_cb},
-  #endif
-        {.text = "Support Lumax (Ko-fi)", .cb = tray_support_cb},
-        {.text = "Restart", .cb = tray_restart_cb},
-        {.text = "Quit", .cb = tray_quit_cb},
-        {.text = nullptr}
-      },
+    .menu = top_level_menu.data(),
   #if defined(_WIN32) || defined(__APPLE__)
     .iconPathCount = 5,
     .allIconPaths = {TRAY_ICON, TRAY_ICON_LOCKED, TRAY_ICON_PLAYING, TRAY_ICON_PAUSING, TRAY_ICON_VIRTUALHID},
@@ -440,6 +587,22 @@ namespace system_tray {
   };
 
   #ifdef __APPLE__
+  /**
+   * @brief Republish the permission submenu and the top-level menu.
+   *
+   * Both encode state the user can change from the menu itself: the permission labels follow
+   * System Settings, and the start-at-login entry follows the setting it toggles. The top level
+   * is rebuilt rather than patched in place because hiding the Permissions submenu has to bring
+   * the start-at-login entry out with it.
+   *
+   * The caller holds the tray state mutex and has confirmed the tray is initialized.
+   */
+  void republish_tray_menus() {
+    fill_permission_menu(permission_menu);
+    rebuild_top_level_menu();
+    tray_update(&tray);
+  }
+
   /**
    * @brief Ask for the permission whose submenu item was clicked.
    *
@@ -457,8 +620,7 @@ namespace system_tray {
 
     const std::scoped_lock lock(tray_state_mutex());
     if (tray_initialized_state().load()) {
-      fill_permission_menu(permission_menu);
-      tray_update(&tray);
+      republish_tray_menus();
     }
   }
 
@@ -477,8 +639,7 @@ namespace system_tray {
 
     const std::scoped_lock lock(tray_state_mutex());
     if (tray_initialized_state().load()) {
-      fill_permission_menu(permission_menu);
-      tray_update(&tray);
+      republish_tray_menus();
     }
   }
 
@@ -522,8 +683,22 @@ namespace system_tray {
     return tray_initialized_state().load();
   }
 
+  void set_native_gamepad_available_for_testing(const std::optional<bool> available) {
+    menu_condition_overrides().native_gamepad_available = available;
+  }
+
+  void set_permissions_all_granted_for_testing(const std::optional<bool> granted) {
+    menu_condition_overrides().permissions_granted = granted;
+  }
+
+  void rebuild_tray_menu_for_testing() {
+    const std::scoped_lock lock(tray_state_mutex());
+    rebuild_top_level_menu();
+  }
+
   void reset_tray_data_for_testing() {
     const std::scoped_lock lock(tray_state_mutex());
+    menu_condition_overrides() = {};
     tray.icon = tray.allIconPaths[0];
     tray.tooltip = PROJECT_NAME " " LUMAX_VERSION;
     tray.notification_icon = nullptr;
@@ -535,6 +710,10 @@ namespace system_tray {
     virtualhid_driver_notification_text_storage().clear();
     virtualhid_license_menu = initial_virtualhid_license_menu();
     #endif
+    #ifdef __APPLE__
+    autostart_menu_text_storage().clear();
+    #endif
+    top_level_menu = initial_top_level_menu();
   }
   #endif
 
@@ -976,6 +1155,11 @@ namespace system_tray {
       if (stop_token.stop_requested()) {
         return 1;
       }
+
+      // The layout depends on the permission checklist and on whether the native gamepad path
+      // works, so it is rebuilt here instead of trusting whatever the menu held at load time.
+      rebuild_top_level_menu();
+
       if (tray_init(&tray) < 0) {
         BOOST_LOG(warning) << "Failed to create system tray"sv;
         return 1;

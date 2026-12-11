@@ -6,6 +6,7 @@
 
 // standard includes
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -223,6 +224,33 @@ namespace system_tray {
    * @brief Restore the persistent tray data to its initial state between tests.
    */
   void reset_tray_data_for_testing();
+
+  /**
+   * @brief Override whether the native gamepad path can serve input.
+   *
+   * The probe creates a throwaway HID device once per process and caches the answer, so a test
+   * cannot drive it and can only choose it. Unset means the production answer is used. The tray
+   * menu is not rebuilt by this call; use rebuild_tray_menu_for_testing() afterwards.
+   *
+   * @param available Reported availability, or no value to fall back to the probe.
+   */
+  void set_native_gamepad_available_for_testing(const std::optional<bool> available);
+
+  /**
+   * @brief Override whether every required macOS permission is granted.
+   *
+   * The real answer follows System Settings for this machine, so a test can only choose it.
+   * Unset means the live checklist is read. The tray menu is not rebuilt by this call; use
+   * rebuild_tray_menu_for_testing() afterwards.
+   *
+   * @param granted Reported answer, or no value to fall back to the live checklist.
+   */
+  void set_permissions_all_granted_for_testing(const std::optional<bool> granted);
+
+  /**
+   * @brief Rebuild the top-level tray menu from the conditions that apply right now.
+   */
+  void rebuild_tray_menu_for_testing();
 
   /**
    * @brief Resolve a tray resource path using the production platform logic.

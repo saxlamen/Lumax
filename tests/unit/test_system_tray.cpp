@@ -23,8 +23,10 @@
 #include <future>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <tuple>
+#include <vector>
 
 // Only test the system tray if it is enabled.
 #if defined(SUNSHINE_TRAY) && SUNSHINE_TRAY >= 1
@@ -49,14 +51,59 @@ namespace {
   // The tray tooltip carries the running version, so the expected text is built the same way.
   constexpr auto kTooltip = PROJECT_NAME " " LUMAX_VERSION;
 
-  // macOS inserts a Permissions submenu and a Check for Updates item directly after the first tray
-  // entry, which shifts every index below them by two. The rest of the menu structure is the same on
-  // both platforms, so the shift is defined once here rather than re-derived at each use site.
-  #ifdef __APPLE__
-  constexpr int kMacOsMenuShift = 2;
-  #else
-  constexpr int kMacOsMenuShift = 0;
-  #endif
+  // macOS chooses its layout at run time: the Permissions submenu disappears once every required
+  // permission is granted, and the Virtual HID Broker entry disappears once the native gamepad
+  // path works. Both move entries around, so these tests address items by label and compare the
+  // whole label sequence rather than counting indices.
+
+  /**
+   * @brief Collect the labels of a tray menu in order.
+   *
+   * @param menu Null-terminated menu.
+   * @return One entry per item, separators included.
+   */
+  std::vector<std::string> menu_labels(const struct tray_menu *menu) {
+    std::vector<std::string> labels;
+    for (const auto *item = menu; item != nullptr && item->text != nullptr; ++item) {
+      labels.emplace_back(item->text);
+    }
+    return labels;
+  }
+
+  /**
+   * @brief Find a tray menu item by its exact label.
+   *
+   * @param menu Null-terminated menu.
+   * @param text Label to look for.
+   * @return The matching item, or nullptr when the menu has none.
+   */
+  const struct tray_menu *menu_item(const struct tray_menu *menu, std::string_view text) {
+    for (const auto *item = menu; item != nullptr && item->text != nullptr; ++item) {
+      if (std::string_view {item->text} == text) {
+        return item;
+      }
+    }
+    return nullptr;
+  }
+
+  /**
+   * @brief Find the first tray menu item whose label starts with a prefix.
+   *
+   * The start-at-login label carries the setting it toggles, so a test matches its prefix rather
+   * than an exact string.
+   *
+   * @param menu Null-terminated menu.
+   * @param prefix Label prefix to match.
+   * @return The matching item, or nullptr when the menu has none.
+   */
+  const struct tray_menu *menu_item_starting_with(const struct tray_menu *menu, std::string_view prefix) {
+    for (const auto *item = menu; item != nullptr && item->text != nullptr; ++item) {
+      if (std::string_view {item->text}.starts_with(prefix)) {
+        return item;
+      }
+    }
+    return nullptr;
+  }
 
   #ifndef _WIN32
   /**
@@ -95,52 +142,74 @@ namespace {
 
   /**
    * @brief Verify the persistent menu exposed by Lumax.
+   *
+   * The fixture pins both conditions to the layout that still has something to act on: a
+   * permission to ask for, and a gamepad path that needs the broker.
    */
   void verify_menu() {
     const auto &tray_data = system_tray::tray_data_for_testing();
     ASSERT_NE(tray_data.menu, nullptr);
 
-    EXPECT_STREQ(tray_data.menu[0].text, "Open Lumax");
-    EXPECT_NE(tray_data.menu[0].cb, nullptr);
+    const std::vector<std::string> expected_labels {
+      "Open Lumax",
   #ifdef __APPLE__
-    EXPECT_STREQ(tray_data.menu[1].text, "Permissions");
-    ASSERT_NE(tray_data.menu[1].submenu, nullptr);
-
-    EXPECT_STREQ(tray_data.menu[2].text, "Check for Updates");
-    EXPECT_NE(tray_data.menu[2].cb, nullptr);
+      "Permissions",
+      "Check for Updates",
   #endif
-    EXPECT_STREQ(tray_data.menu[1 + kMacOsMenuShift].text, "-");
-    EXPECT_EQ(tray_data.menu[1 + kMacOsMenuShift].cb, nullptr);
+      "-",
+  #if defined(_WIN32) || defined(__APPLE__)
+      "Virtual HID Broker",
+      "-",
+  #endif
+  #ifdef _WIN32
+      "Reset Display Device Config",
+  #endif
+      "Support Lumax (Ko-fi)",
+      "Restart",
+      "Quit",
+    };
+    EXPECT_EQ(menu_labels(tray_data.menu), expected_labels);
+
+    const auto *open_item = menu_item(tray_data.menu, "Open Lumax");
+    ASSERT_NE(open_item, nullptr);
+    EXPECT_NE(open_item->cb, nullptr);
+
+  #ifdef __APPLE__
+    const auto *permissions = menu_item(tray_data.menu, "Permissions");
+    ASSERT_NE(permissions, nullptr);
+    ASSERT_NE(permissions->submenu, nullptr);
+    EXPECT_EQ(permissions->cb, nullptr);
+
+    const auto *updates = menu_item(tray_data.menu, "Check for Updates");
+    ASSERT_NE(updates, nullptr);
+    EXPECT_NE(updates->cb, nullptr);
+  #endif
 
   #if defined(_WIN32) || defined(__APPLE__)
-    EXPECT_STREQ(tray_data.menu[2 + kMacOsMenuShift].text, "Virtual HID Broker");
-    ASSERT_NE(tray_data.menu[2 + kMacOsMenuShift].submenu, nullptr);
-    EXPECT_STREQ(tray_data.menu[2 + kMacOsMenuShift].submenu[0].text, "Status: Checking");
-    EXPECT_EQ(tray_data.menu[2 + kMacOsMenuShift].submenu[0].disabled, 1);
-    EXPECT_STREQ(tray_data.menu[2 + kMacOsMenuShift].submenu[1].text, "-");
-    EXPECT_STREQ(tray_data.menu[2 + kMacOsMenuShift].submenu[2].text, "Get/Manage License");
-    EXPECT_NE(tray_data.menu[2 + kMacOsMenuShift].submenu[2].cb, nullptr);
-    EXPECT_STREQ(tray_data.menu[2 + kMacOsMenuShift].submenu[3].text, "Download Virtual HID Broker");
-    EXPECT_NE(tray_data.menu[2 + kMacOsMenuShift].submenu[3].cb, nullptr);
-    EXPECT_EQ(tray_data.menu[2 + kMacOsMenuShift].submenu[4].text, nullptr);
-    EXPECT_STREQ(tray_data.menu[3 + kMacOsMenuShift].text, "-");
-    EXPECT_STREQ(tray_data.menu[4 + kMacOsMenuShift].text, "Support Lumax (Ko-fi)");
-    EXPECT_NE(tray_data.menu[4 + kMacOsMenuShift].cb, nullptr);
-    EXPECT_STREQ(tray_data.menu[5 + kMacOsMenuShift].text, "Restart");
-    EXPECT_NE(tray_data.menu[5 + kMacOsMenuShift].cb, nullptr);
-    EXPECT_STREQ(tray_data.menu[6 + kMacOsMenuShift].text, "Quit");
-    EXPECT_NE(tray_data.menu[6 + kMacOsMenuShift].cb, nullptr);
-    EXPECT_EQ(tray_data.menu[7 + kMacOsMenuShift].text, nullptr);
-  #else
-    EXPECT_STREQ(tray_data.menu[1].text, "-");
-    EXPECT_STREQ(tray_data.menu[2].text, "Support Lumax (Ko-fi)");
-    EXPECT_NE(tray_data.menu[2].cb, nullptr);
-    EXPECT_STREQ(tray_data.menu[3].text, "Restart");
-    EXPECT_NE(tray_data.menu[3].cb, nullptr);
-    EXPECT_STREQ(tray_data.menu[4].text, "Quit");
-    EXPECT_NE(tray_data.menu[4].cb, nullptr);
-    EXPECT_EQ(tray_data.menu[5].text, nullptr);
+    const auto *broker = menu_item(tray_data.menu, "Virtual HID Broker");
+    ASSERT_NE(broker, nullptr);
+    ASSERT_NE(broker->submenu, nullptr);
+    EXPECT_STREQ(broker->submenu[0].text, "Status: Checking");
+    EXPECT_EQ(broker->submenu[0].disabled, 1);
+    EXPECT_STREQ(broker->submenu[1].text, "-");
+    EXPECT_STREQ(broker->submenu[2].text, "Get/Manage License");
+    EXPECT_NE(broker->submenu[2].cb, nullptr);
+    EXPECT_STREQ(broker->submenu[3].text, "Download Virtual HID Broker");
+    EXPECT_NE(broker->submenu[3].cb, nullptr);
+    EXPECT_EQ(broker->submenu[4].text, nullptr);
   #endif
+
+    const auto *support_item = menu_item(tray_data.menu, "Support Lumax (Ko-fi)");
+    ASSERT_NE(support_item, nullptr);
+    EXPECT_NE(support_item->cb, nullptr);
+
+    const auto *restart_item = menu_item(tray_data.menu, "Restart");
+    ASSERT_NE(restart_item, nullptr);
+    EXPECT_NE(restart_item->cb, nullptr);
+
+    const auto *quit_item = menu_item(tray_data.menu, "Quit");
+    ASSERT_NE(quit_item, nullptr);
+    EXPECT_NE(quit_item->cb, nullptr);
 
     // The upstream LizardByte donate menu was removed on purpose; keep it gone.
     for (const auto *item = tray_data.menu; item->text != nullptr; ++item) {
@@ -226,6 +295,14 @@ protected:
     std::ignore = tray_restore_mouse_position();
   #endif
     system_tray::reset_tray_data_for_testing();
+
+    // The layout is chosen by two conditions a test cannot observe: the native gamepad probe, which
+    // caches its answer once per process, and what System Settings holds for this machine. Pin
+    // both so every test sees the layout that still has something to act on, and let the layout
+    // tests choose their own.
+    system_tray::set_native_gamepad_available_for_testing(false);
+    system_tray::set_permissions_all_granted_for_testing(false);
+    system_tray::rebuild_tray_menu_for_testing();
   }
 
   /**
@@ -354,7 +431,9 @@ TEST_F(SystemTrayTest, ShowsLicensedMacBrokerDetailsBeforeInitialization) {
 
   const auto &tray_data = system_tray::tray_data_for_testing();
   ASSERT_EQ(tray_data.iconPathCount, 5);
-  const auto *menu = tray_data.menu[2 + kMacOsMenuShift].submenu;
+  const auto *broker = menu_item(tray_data.menu, "Virtual HID Broker");
+  ASSERT_NE(broker, nullptr);
+  const auto *menu = broker->submenu;
   ASSERT_NE(menu, nullptr);
   EXPECT_STREQ(menu[0].text, "Status: Licensed");
   EXPECT_STREQ(menu[1].text, "Plan: Yearly");
@@ -377,7 +456,9 @@ TEST_F(SystemTrayTest, ShowsMacBrokerLicenseAndAvailabilityWithOptionalStartupNo
   system_tray::update_tray_virtualhid_license(license, true);
 
   const auto &tray_data = system_tray::tray_data_for_testing();
-  const auto *menu = tray_data.menu[2 + kMacOsMenuShift].submenu;
+  const auto *broker = menu_item(tray_data.menu, "Virtual HID Broker");
+  ASSERT_NE(broker, nullptr);
+  const auto *menu = broker->submenu;
   ASSERT_NE(menu, nullptr);
   EXPECT_STREQ(menu[0].text, "Status: Not Activated");
   EXPECT_STREQ(menu[1].text, "No license is active on this machine");
@@ -412,6 +493,86 @@ TEST_F(SystemTrayTest, ShowsMacBrokerLicenseAndAvailabilityWithOptionalStartupNo
   config::input.controller = false;
   system_tray::update_tray_virtualhid_license(license, true);
   EXPECT_EQ(tray_data.notification_title, nullptr);
+}
+  #endif
+
+  #ifdef __APPLE__
+TEST_F(SystemTrayTest, HidesThePermissionMenuAndLiftsStartAtLoginWhenEverythingIsGranted) {
+  system_tray::set_permissions_all_granted_for_testing(true);
+  system_tray::rebuild_tray_menu_for_testing();
+
+  const auto &tray_data = system_tray::tray_data_for_testing();
+  ASSERT_NE(tray_data.menu, nullptr);
+
+  // The checklist has nothing left to act on, so the submenu is gone. Start at login lives inside
+  // it, so it moves to the top level rather than disappearing with the submenu.
+  EXPECT_EQ(menu_item(tray_data.menu, "Permissions"), nullptr);
+
+  const auto *autostart = menu_item_starting_with(tray_data.menu, "Start at login - ");
+  ASSERT_NE(autostart, nullptr);
+  EXPECT_NE(autostart->cb, nullptr);
+
+  std::vector<std::string> expected_labels {"Open Lumax"};
+  expected_labels.emplace_back(autostart->text);
+  expected_labels.insert(
+    expected_labels.end(),
+    {"Check for Updates", "-", "Virtual HID Broker", "-", "Support Lumax (Ko-fi)", "Restart", "Quit"}
+  );
+  EXPECT_EQ(menu_labels(tray_data.menu), expected_labels);
+}
+
+TEST_F(SystemTrayTest, KeepsStartAtLoginInsideThePermissionMenuWhileTheSubmenuIsShown) {
+  // The fixture leaves a permission missing, so the submenu stays and start at login must not be
+  // duplicated at the top level.
+  const auto &tray_data = system_tray::tray_data_for_testing();
+  ASSERT_NE(tray_data.menu, nullptr);
+
+  const auto *permissions = menu_item(tray_data.menu, "Permissions");
+  ASSERT_NE(permissions, nullptr);
+  ASSERT_NE(permissions->submenu, nullptr);
+  EXPECT_NE(menu_item_starting_with(permissions->submenu, "Start at login - "), nullptr);
+  EXPECT_EQ(menu_item_starting_with(tray_data.menu, "Start at login - "), nullptr);
+}
+  #endif
+
+  #if defined(_WIN32) || defined(__APPLE__)
+TEST_F(SystemTrayTest, HidesTheVirtualHidBrokerWhenTheNativeGamepadPathWorks) {
+  system_tray::set_native_gamepad_available_for_testing(true);
+  system_tray::rebuild_tray_menu_for_testing();
+
+  const auto &tray_data = system_tray::tray_data_for_testing();
+  ASSERT_NE(tray_data.menu, nullptr);
+
+  // The native path needs neither the broker nor a licence, so the entry goes. Its separator goes
+  // with it; the separator above the entry is the one that remains.
+  EXPECT_EQ(menu_item(tray_data.menu, "Virtual HID Broker"), nullptr);
+
+  const std::vector<std::string> expected_labels {
+    "Open Lumax",
+    #ifdef __APPLE__
+    "Permissions",
+    "Check for Updates",
+    #endif
+    "-",
+    #ifdef _WIN32
+    "Reset Display Device Config",
+    #endif
+    "Support Lumax (Ko-fi)",
+    "Restart",
+    "Quit",
+  };
+  EXPECT_EQ(menu_labels(tray_data.menu), expected_labels);
+}
+
+TEST_F(SystemTrayTest, RebuildsTheMenuWhenTheTrayIsCreated) {
+  // Change the condition while the tray is down and only then create it: the tray has to publish
+  // the layout the condition describes, not the one the menu held while the process loaded.
+  system_tray::set_native_gamepad_available_for_testing(true);
+  if (const int result = initialize_tray(); result != 0) {
+    GTEST_SKIP() << "System tray is unavailable in this environment (code " << result << ")";
+  }
+
+  EXPECT_EQ(menu_item(system_tray::tray_data_for_testing().menu, "Virtual HID Broker"), nullptr);
 }
   #endif
 
