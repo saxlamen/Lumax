@@ -333,6 +333,19 @@ namespace system_tray {
   }
 
   /**
+   * @brief Storage for the prevent-sleep menu label.
+   *
+   * The label carries the current setting, so it cannot be a literal, and the tray keeps a
+   * pointer to it while the menu is live.
+   *
+   * @return Persistent string storage backing the prevent-sleep tray label.
+   */
+  std::string &prevent_sleep_menu_text_storage() {
+    static std::string storage;
+    return storage;
+  }
+
+  /**
    * @brief Assign text and behavior to one permission submenu item.
    *
    * @tparam Callback Callback type accepted by the tray library.
@@ -361,6 +374,7 @@ namespace system_tray {
 
   void tray_permission_item_cb(struct tray_menu *item);
   void tray_autostart_item_cb(struct tray_menu *item);
+  void tray_prevent_sleep_item_cb(struct tray_menu *item);
 
   /**
    * @brief Fill a permission submenu from what macOS says right now.
@@ -497,10 +511,10 @@ namespace system_tray {
   /**
    * @brief Number of slots in the top-level tray menu storage.
    *
-   * The longest layout is macOS with both optional submenus shown: nine entries and the empty
+   * The longest layout is macOS with both optional submenus shown: ten entries and the empty
    * entry that terminates them.
    */
-  constexpr std::size_t TOP_LEVEL_MENU_CAPACITY = 10;
+  constexpr std::size_t TOP_LEVEL_MENU_CAPACITY = 11;
 
   /**
    * @brief Build the top-level tray menu from the conditions that apply right now.
@@ -510,6 +524,9 @@ namespace system_tray {
    * would otherwise become unreachable. It also drops the Virtual HID Broker submenu when the
    * native gamepad path works, which needs neither the broker nor a licence. Windows and Linux
    * keep every entry they have always shown.
+   *
+   * The prevent-sleep entry is a top-level setting rather than a permission, so it is shown in
+   * every macOS layout and follows the setting it toggles the way the start-at-login entry does.
    *
    * Dropping a submenu drops the separator that followed it, so the menu never ends on a rule
    * that separates nothing.
@@ -534,6 +551,10 @@ namespace system_tray {
     }
 
     menu[index++] = {.text = "Check for Updates", .cb = tray_check_for_updates_cb};
+
+    auto &prevent_sleep_text = prevent_sleep_menu_text_storage();
+    prevent_sleep_text = std::format("Prevent Sleep - {}", config::sunshine.prevent_sleep ? "On" : "Off");
+    menu[index++] = {.text = prevent_sleep_text.c_str(), .cb = tray_prevent_sleep_item_cb};
   #endif
 
     menu[index++] = {.text = "-"};
@@ -653,6 +674,41 @@ namespace system_tray {
   }
 
   /**
+   * @brief Turn sleep prevention on or off, then republish the menu label.
+   *
+   * The setting decides whether the sleep-prevention assertion is held, so toggling it applies or
+   * releases the assertion as well, and the new value is written to the configuration file so it
+   * survives a restart.
+   *
+   * @param context Unused.
+   */
+  void tray_prevent_sleep_item_request([[maybe_unused]] void *context) {
+    const bool was_enabled = config::sunshine.prevent_sleep;
+    BOOST_LOG(info) << "Toggling sleep prevention from the system tray: turning "sv << (was_enabled ? "off" : "on");
+
+    config::sunshine.prevent_sleep = !was_enabled;
+    config::save_prevent_sleep(config::sunshine.prevent_sleep);
+
+    if (!platf::set_prevent_sleep(config::sunshine.prevent_sleep)) {
+      BOOST_LOG(warning) << "macOS did not accept the sleep-prevention change"sv;
+    }
+
+    const std::scoped_lock lock(tray_state_mutex());
+    if (tray_initialized_state().load()) {
+      republish_tray_menus();
+    }
+  }
+
+  /**
+   * @brief Handle a click on the prevent-sleep item.
+   *
+   * @param item The clicked menu item.
+   */
+  void tray_prevent_sleep_item_cb([[maybe_unused]] struct tray_menu *item) {
+    dispatch_async_f(dispatch_get_main_queue(), nullptr, tray_prevent_sleep_item_request);
+  }
+
+  /**
    * @brief Handle a click on one of the permission submenu items.
    *
    * @param item The clicked submenu item.
@@ -696,6 +752,15 @@ namespace system_tray {
     rebuild_top_level_menu();
   }
 
+    #ifdef __APPLE__
+  /**
+   * @brief Run the prevent-sleep tray handler directly instead of through the main queue.
+   */
+  void run_prevent_sleep_item_request_for_testing() {
+    tray_prevent_sleep_item_request(nullptr);
+  }
+    #endif
+
   void reset_tray_data_for_testing() {
     const std::scoped_lock lock(tray_state_mutex());
     menu_condition_overrides() = {};
@@ -712,6 +777,7 @@ namespace system_tray {
     #endif
     #ifdef __APPLE__
     autostart_menu_text_storage().clear();
+    prevent_sleep_menu_text_storage().clear();
     #endif
     top_level_menu = initial_top_level_menu();
   }

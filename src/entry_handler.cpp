@@ -20,6 +20,7 @@
 #include "system_tray.h"
 
 #ifdef __APPLE__
+  #include "platform/macos/misc.h"
   #include "platform/macos/permissions.h"
 #endif
 
@@ -144,6 +145,10 @@ namespace lifetime {
     // The process can end here without unwinding, so the deinit guard that destroys the virtual
     // display never runs. Tear it down explicitly so the helper cannot outlive the app.
     platf::virtual_display_destroy();
+
+    // Release the sleep-prevention assertion for the same reason: the force-shutdown trap ends the
+    // process without unwinding, and the quit that asked for it should not leave the assertion held.
+    platf::release_sleep_assertion();
 #endif
   }
 

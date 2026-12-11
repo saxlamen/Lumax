@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <tuple>
 
 // platform includes
 #ifdef __APPLE__
@@ -292,6 +293,11 @@ int main(int argc, char *argv[]) {
   // Start at login is on for a new installation, once, so that a machine set up for streaming is
   // ready at the login window without anyone having to find the setting.
   platf::ensure_autostart_default();
+
+  // A host that sleeps mid-session cannot be reached at all, so the useful behaviour is to stay
+  // awake while Lumax runs rather than only while a session is active. The tray menu toggles the
+  // setting; set_prevent_sleep() reports and logs when macOS refuses the assertion.
+  std::ignore = platf::set_prevent_sleep(config::sunshine.prevent_sleep);
 #endif
 
   // Log publisher metadata

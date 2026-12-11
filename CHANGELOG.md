@@ -10,6 +10,10 @@ a long release timeline.
 
 ## [Unreleased]
 
+### Added
+
+- Keep the Mac awake while Lumax runs. A host that sleeps mid-session cannot be reached at all, so the new `prevent_sleep` option, on by default, holds a `PreventUserIdleSystemSleep` assertion for the whole run rather than only during a session; a sleep asked for from the menu bar still happens. The menu bar gains a `Prevent Sleep` toggle that flips the setting, applies or releases the assertion immediately, and writes the choice to the configuration file so it survives a restart.
+
 ### Changed
 
 - Name the macOS permissions the same way everywhere. The checklist that decides which permissions Lumax requires is now the one list the startup guide, the tray menu and the Web UI status list all read, and it uses the identifiers the Web UI already reports: `screen_recording` and `input` replace `screen_capture` and `accessibility` in the `--permissions` report. Accessibility is reported as required whenever the checklist requires it, rather than only when the configuration enables the keyboard or the mouse.

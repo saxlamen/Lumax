@@ -144,6 +144,34 @@ namespace platf {
   void ensure_autostart_default();
 
   /**
+   * @brief Hold or release the assertion that keeps the system awake from idle sleep.
+   *
+   * A host that sleeps mid-session cannot be reached at all, so the useful behaviour is to stay
+   * awake while Lumax runs rather than only while a session is active. The assertion prevents
+   * idle sleep for the whole process lifetime while the option is enabled; a sleep the user
+   * asks for from the menu bar still happens, and the display may still dim.
+   *
+   * @param enabled True to hold the assertion, false to release it.
+   * @return True when the requested state holds afterwards.
+   */
+  bool set_prevent_sleep(bool enabled);
+
+  /**
+   * @brief Release the sleep-prevention assertion held by set_prevent_sleep().
+   *
+   * Every exit path ends the process without unwinding, so the release cannot rely on a guard.
+   * Releasing when nothing is held, or releasing more than once, does nothing.
+   */
+  void release_sleep_assertion();
+
+  /**
+   * @brief Whether the sleep-prevention assertion is currently held.
+   *
+   * @return True when this process holds the IOPM assertion against idle sleep.
+   */
+  bool sleep_assertion_held();
+
+  /**
    * @brief Start answering the quit requests macOS sends before relaunching an application.
    *
    * System Settings asks for a quit right after granting a permission, then relaunches the app,

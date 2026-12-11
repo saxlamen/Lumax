@@ -892,6 +892,7 @@ namespace config {
     platf::appdata().string() + "/lumax.log",  // log file
     false,  // notify_pre_releases
     true,  // system_tray
+    true,  // prevent_sleep
     {},  // prep commands
     {},  // csrf_allowed_origins
   };
@@ -1944,6 +1945,7 @@ namespace config {
 
     bool_f(vars, "notify_pre_releases", sunshine.notify_pre_releases);
     bool_f(vars, "system_tray", sunshine.system_tray);
+    bool_f(vars, "prevent_sleep", sunshine.prevent_sleep);
 
     int port = sunshine.port;
     int_between_f(vars, "port"s, port, {1024 + nvhttp::PORT_HTTPS, 65535 - rtsp_stream::RTSP_SETUP_PORT});
@@ -2201,6 +2203,31 @@ namespace config {
     auto pos = content.find(search);
 
     std::string new_value = std::string(search) + (show_cursor ? "true" : "false");
+
+    if (pos != std::string::npos) {
+      auto line_end = content.find('\n', pos);
+      if (line_end == std::string::npos) {
+        line_end = content.size();
+      }
+      content.replace(pos, line_end - pos, new_value);
+    } else {
+      if (!content.empty() && content.back() != '\n') {
+        content += '\n';
+      }
+      content += new_value + '\n';
+    }
+
+    file_handler::write_file(path.c_str(), content);
+  }
+
+  void save_prevent_sleep(bool prevent_sleep) {
+    auto &path = sunshine.config_file;
+    auto content = file_handler::read_file(path.c_str());
+
+    std::string search = "prevent_sleep = ";
+    auto pos = content.find(search);
+
+    std::string new_value = std::string(search) + (prevent_sleep ? "true" : "false");
 
     if (pos != std::string::npos) {
       auto line_end = content.find('\n', pos);

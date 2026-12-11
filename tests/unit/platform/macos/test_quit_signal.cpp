@@ -4,8 +4,8 @@
  *
  * Every exit path requested through macOS ends the process without unwinding, so the SIGINT and
  * SIGTERM handlers must do their own cleanup: schedule the three-second force shutdown, raise the
- * shutdown event and destroy the virtual display helper explicitly. The tests drive
- * lifetime::handle_quit_signal() exactly as both handlers in main() do.
+ * shutdown event, destroy the virtual display helper explicitly, and release the sleep-prevention
+ * assertion. The tests drive lifetime::handle_quit_signal() exactly as both handlers in main() do.
  */
 // Only compile these tests on macOS
 #ifdef __APPLE__
@@ -19,6 +19,7 @@
   #include <memory>
   #include <string_view>
   #include <thread>
+  #include <tuple>
 
   // platform includes
   #include <libproc.h>
@@ -29,6 +30,7 @@
   // local includes
   #include <src/entry_handler.h>
   #include <src/globals.h>
+  #include <src/platform/macos/misc.h>
   #include <src/task_pool.h>
   #include <src/utility.h>
 
@@ -130,6 +132,29 @@ TEST(QuitSignalTest, QuitRequestKillsTheVirtualDisplayHelper) {
   EXPECT_TRUE(shutdown_event->peek());
   EXPECT_TRUE(wait_until_helper_gone(helper_pid)) << "The vd_helper outlived the quit request";
   EXPECT_EQ(platf::virtual_display_get_id(), 0u);
+
+  // Drop the queued force-shutdown task so it cannot fire during the rest of the suite.
+  task_pool.cancel(force_shutdown);
+}
+
+TEST(QuitSignalTest, QuitRequestReleasesTheSleepAssertion) {
+  ASSERT_TRUE(platf::set_prevent_sleep(true));
+  ASSERT_TRUE(platf::sleep_assertion_held());
+
+  // Releasing again on the failure paths keeps a failed assertion from holding the assertion for
+  // the rest of the suite.
+  auto assertion_cleanup_guard = util::fail_guard([] {
+    std::ignore = platf::set_prevent_sleep(false);
+  });
+
+  bool guard_destroyed = false;
+  std::unique_ptr<platf::deinit_t> display_device_deinit_guard = std::make_unique<recording_deinit_t>(guard_destroyed);
+  const auto shutdown_event = mail::man->event<bool>(mail::shutdown);
+  task_pool_util::TaskPool::task_id_t force_shutdown = nullptr;
+
+  lifetime::handle_quit_signal(force_shutdown, display_device_deinit_guard, shutdown_event, false, "Interrupt");
+
+  EXPECT_FALSE(platf::sleep_assertion_held());
 
   // Drop the queued force-shutdown task so it cannot fire during the rest of the suite.
   task_pool.cancel(force_shutdown);
