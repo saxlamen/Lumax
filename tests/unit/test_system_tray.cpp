@@ -158,8 +158,8 @@ namespace {
       "Open Lumax",
   #ifdef __APPLE__
       "Permissions",
-      "Check for Updates",
       "Prevent Sleep - On",
+      "Check for Updates",
   #endif
       "-",
   #if defined(_WIN32) || defined(__APPLE__)
@@ -530,7 +530,7 @@ TEST_F(SystemTrayTest, HidesThePermissionMenuAndLiftsStartAtLoginWhenEverythingI
   expected_labels.emplace_back(autostart->text);
   expected_labels.insert(
     expected_labels.end(),
-    {"Check for Updates", "Prevent Sleep - On", "-", "Virtual HID Broker", "-", "Support Lumax (Ko-fi)", "Restart", "Quit"}
+    {"Prevent Sleep - On", "Check for Updates", "-", "Virtual HID Broker", "-", "Support Lumax (Ko-fi)", "Restart", "Quit"}
   );
   EXPECT_EQ(menu_labels(tray_data.menu), expected_labels);
 }
@@ -606,8 +606,8 @@ TEST_F(SystemTrayTest, HidesTheVirtualHidBrokerWhenTheNativeGamepadPathWorks) {
     "Open Lumax",
     #ifdef __APPLE__
     "Permissions",
-    "Check for Updates",
     "Prevent Sleep - On",
+    "Check for Updates",
     #endif
     "-",
     #ifdef _WIN32
