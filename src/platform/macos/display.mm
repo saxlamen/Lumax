@@ -226,9 +226,13 @@ namespace platf {
        * @brief Wrap a capture controller.
        *
        * @param capture Controller owned by the display; it must outlive the adapter.
+       * @param expected_width Pixel width the display was built with.
+       * @param expected_height Pixel height the display was built with.
        */
-      explicit sc_frame_source_t(SCCapture *capture):
-          capture(capture) {
+      explicit sc_frame_source_t(SCCapture *capture, int expected_width, int expected_height):
+          capture(capture),
+          expected_width(expected_width),
+          expected_height(expected_height) {
       }
 
       ~sc_frame_source_t() override {
@@ -263,6 +267,10 @@ namespace platf {
         return capture.streamFailed;
       }
 
+      [[nodiscard]] bool geometry_changed() const override {
+        return !sckit::display_mode_matches(capture.displayID, expected_width, expected_height);
+      }
+
       CMSampleBufferRef copy_latest_sample_buffer() override {
         return [capture copyLatestSampleBuffer];
       }
@@ -284,6 +292,8 @@ namespace platf {
       }
 
       SCCapture *capture;  ///< Borrowed capture controller.
+      int expected_width {};  ///< Pixel width the pipeline expects for the captured display.
+      int expected_height {};  ///< Pixel height the pipeline expects for the captured display.
       dispatch_semaphore_t frame_signal {};  ///< Frame-arrival semaphore, retained while the stream runs.
     };
   }  // namespace
@@ -503,7 +513,7 @@ namespace platf {
     }
 
     capture_e capture(const push_captured_image_cb_t &push_captured_image_cb, const pull_free_image_cb_t &pull_free_image_cb, bool *cursor) override {
-      sc_frame_source_t source {sc_capture};
+      sc_frame_source_t source {sc_capture, width, height};
       auto &policy = sckit::backend_policy();
 
       const auto status = sckit::run_capture_loop(source, policy, push_captured_image_cb, pull_free_image_cb, process_frame, SCKIT_FRAME_POLL_INTERVAL, cursor);

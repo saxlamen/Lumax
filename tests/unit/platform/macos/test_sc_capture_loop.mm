@@ -14,6 +14,7 @@
   #include <vector>
 
   // platform includes
+  #import <CoreGraphics/CoreGraphics.h>
   #import <CoreMedia/CoreMedia.h>
   #import <CoreVideo/CoreVideo.h>
   #import <Foundation/Foundation.h>
@@ -73,6 +74,7 @@ namespace {
     int start_calls = 0;  ///< Number of start() calls.
     int stop_calls = 0;  ///< Number of stop() calls.
     int waits = 0;  ///< Number of wait_frame() calls.
+    int geometry_after_waits = -1;  ///< Report a geometry change once this many waits have happened; -1 never reports one.
 
     bool start() override {
       ++start_calls;
@@ -85,6 +87,10 @@ namespace {
 
     [[nodiscard]] bool stopped() const override {
       return !events.empty() && events.front() == event_e::stop;
+    }
+
+    [[nodiscard]] bool geometry_changed() const override {
+      return geometry_after_waits >= 0 && waits >= geometry_after_waits;
     }
 
     CMSampleBufferRef copy_latest_sample_buffer() override {
@@ -102,6 +108,37 @@ namespace {
   };
 
   /**
+   * @brief Source that never overrides geometry_changed().
+   *
+   * Drives the interface default, which reports no geometry change for sources that do not
+   * track the display mode.
+   */
+  class plain_frame_source_t: public platf::sckit::frame_source_t {
+  public:
+    bool handed_out_frame = false;  ///< Set once one frame has been taken.
+
+    bool start() override {
+      return true;
+    }
+
+    void wait_frame(std::chrono::nanoseconds) override {
+    }
+
+    [[nodiscard]] bool stopped() const override {
+      return handed_out_frame;
+    }
+
+    CMSampleBufferRef copy_latest_sample_buffer() override {
+      auto sample_buffer = make_sample_buffer();
+      handed_out_frame = true;
+      return sample_buffer;
+    }
+
+    void stop() override {
+    }
+  };
+
+  /**
    * @brief Fake pipeline recording what the loop pushes and controlling when it interrupts.
    */
   struct fake_pipeline_t {
@@ -114,11 +151,11 @@ namespace {
     /**
      * @brief Run the loop against this pipeline.
      *
-     * @param source Scripted stream.
+     * @param source Stream under test.
      * @param policy Backend policy under test.
      * @return Loop status.
      */
-    platf::capture_e run(fake_frame_source_t &source, platf::sckit::backend_policy_t &policy) {
+    platf::capture_e run(platf::sckit::frame_source_t &source, platf::sckit::backend_policy_t &policy) {
       return platf::sckit::run_capture_loop(
         source,
         policy,
@@ -167,6 +204,53 @@ TEST(SCCaptureLoop, UnexpectedStreamStopReturnsReinit) {
   EXPECT_EQ(source.stop_calls, 1);
   EXPECT_FALSE(policy.stream_start_failed());
   EXPECT_TRUE(policy.prefer_sckit(true));
+}
+
+TEST(SCCaptureLoop, DisplayGeometryChangeReturnsReinit) {
+  using event_e = fake_frame_source_t::event_e;
+  fake_frame_source_t source;
+  source.events = {event_e::frame, event_e::frame};
+  source.geometry_after_waits = 2;
+  platf::sckit::backend_policy_t policy;
+  fake_pipeline_t pipeline;
+
+  EXPECT_EQ(pipeline.run(source, policy), platf::capture_e::reinit);
+  EXPECT_EQ(pipeline.pushed, (std::vector<bool> {true}));
+  EXPECT_EQ(pipeline.processed, 1);
+  EXPECT_EQ(source.stop_calls, 1);
+  EXPECT_FALSE(policy.stream_start_failed());
+}
+
+TEST(SCCaptureLoop, GeometryChangeDefaultsToUnchanged) {
+  plain_frame_source_t source;
+  platf::sckit::backend_policy_t policy;
+  fake_pipeline_t pipeline;
+  pipeline.push_limit = 1;
+
+  EXPECT_EQ(pipeline.run(source, policy), platf::capture_e::ok);
+  EXPECT_EQ(pipeline.pushed, (std::vector<bool> {true}));
+}
+
+TEST(SCCaptureLoop, DisplayModeMatchesCurrentPixelSizeAndTreatsMissingModeAsUnchanged) {
+  CGDirectDisplayID displays[kMaxDisplays] {};
+  uint32_t count = 0;
+  ASSERT_EQ(CGGetActiveDisplayList(kMaxDisplays, displays, &count), kCGErrorSuccess);
+  if (count == 0) {
+    GTEST_SKIP() << "no active display";
+  }
+
+  CGDisplayModeRef mode = CGDisplayCopyDisplayMode(displays[0]);
+  ASSERT_NE(mode, nullptr);
+  const auto width = static_cast<int>(CGDisplayModeGetPixelWidth(mode));
+  const auto height = static_cast<int>(CGDisplayModeGetPixelHeight(mode));
+  CFRelease(mode);
+
+  EXPECT_TRUE(platf::sckit::display_mode_matches(displays[0], width, height));
+  EXPECT_FALSE(platf::sckit::display_mode_matches(displays[0], width + 1, height));
+  EXPECT_FALSE(platf::sckit::display_mode_matches(displays[0], width, height + 1));
+
+  // A display whose mode cannot be read must not look changed.
+  EXPECT_TRUE(platf::sckit::display_mode_matches(0, width, height));
 }
 
 TEST(SCCaptureLoop, PollTimeoutReportsRepeatFrame) {
