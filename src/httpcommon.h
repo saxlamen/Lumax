@@ -14,6 +14,17 @@
 namespace http {
 
   /**
+   * @brief Largest request body a server buffers before a handler runs.
+   *
+   * Simple-Web-Server defaults this to the maximum value of `std::size_t`, so without a cap the
+   * server reads a whole request body into memory before any handler can refuse it, and on the
+   * GameStream servers that happens before authentication. The largest body the application accepts
+   * legitimately is one clipboard blob, so this leaves room above that while bounding what a peer
+   * can make the server hold.
+   */
+  constexpr std::size_t max_request_streambuf_size = 64ULL * 1024 * 1024;
+
+  /**
    * @brief Initialize shared HTTP client state.
    *
    * @return 0 when HTTP state initializes successfully; nonzero on failure.

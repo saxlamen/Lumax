@@ -2624,6 +2624,7 @@ namespace confighttp {
     server.config.reuse_address = true;
     server.config.address = net::get_bind_address(address_family);
     server.config.port = port_https;
+    server.config.max_request_streambuf_size = http::max_request_streambuf_size;
 
     const auto display_addr = net::get_bind_address_url_host();
 

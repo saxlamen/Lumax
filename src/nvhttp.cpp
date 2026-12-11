@@ -2074,6 +2074,7 @@ namespace nvhttp {
     https_server.config.reuse_address = true;
     https_server.config.address = net::get_bind_address(address_family);
     https_server.config.port = port_https;
+    https_server.config.max_request_streambuf_size = http::max_request_streambuf_size;
 
     http_server.default_resource["GET"] = not_found<SimpleWeb::HTTP>;
     http_server.resource["^/serverinfo$"]["GET"] = serverinfo<SimpleWeb::HTTP>;
@@ -2084,6 +2085,7 @@ namespace nvhttp {
     http_server.config.reuse_address = true;
     http_server.config.address = net::get_bind_address(address_family);
     http_server.config.port = port_http;
+    http_server.config.max_request_streambuf_size = http::max_request_streambuf_size;
 
     auto accept_and_run = [&](auto *web_server) {
       try {
