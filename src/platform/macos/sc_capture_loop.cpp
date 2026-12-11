@@ -6,11 +6,38 @@
 #include <memory>
 #include <utility>
 
+// platform includes
+#include <CoreGraphics/CoreGraphics.h>
+
 // local includes
+#include "src/logging.h"
 #include "src/platform/macos/sc_capture_loop.h"
 #include "src/utility.h"
 
 namespace platf::sckit {
+  using namespace std::literals;
+
+  bool display_mode_matches(CGDirectDisplayID display_id, int expected_width, int expected_height) {
+    CGDisplayModeRef mode = CGDisplayCopyDisplayMode(display_id);
+    if (!mode) {
+      // The mode can be transiently unavailable while the window server reconfigures; treat an
+      // unreadable mode as unchanged and let the next iteration look again.
+      return true;
+    }
+
+    const auto actual_width = static_cast<int>(CGDisplayModeGetPixelWidth(mode));
+    const auto actual_height = static_cast<int>(CGDisplayModeGetPixelHeight(mode));
+    CFRelease(mode);
+
+    if (actual_width == expected_width && actual_height == expected_height) {
+      return true;
+    }
+
+    BOOST_LOG(info) << "macOS display mode changed to "sv << actual_width << 'x' << actual_height
+                    << " (expected "sv << expected_width << 'x' << expected_height << ')';
+    return false;
+  }
+
   void backend_policy_t::note_stream_start_failure() {
     _stream_start_failed = true;
   }
@@ -62,8 +89,14 @@ namespace platf::sckit {
       source.wait_frame(poll_interval);
 
       if (source.stopped()) {
-        // The stream died underneath us (display change, permission revoked, ...);
+        // The stream died underneath us (display removed or sleeping, permission revoked, ...);
         // only a display rebuild gets capture going again.
+        return capture_e::reinit;
+      }
+
+      if (source.geometry_changed()) {
+        // The display switched to a new mode, but the stream keeps running through a mode change,
+        // so only a display rebuild picks up the new geometry.
         return capture_e::reinit;
       }
 

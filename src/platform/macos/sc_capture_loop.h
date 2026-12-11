@@ -10,6 +10,7 @@
 #include <functional>
 
 // platform includes
+#include <CoreGraphics/CoreGraphics.h>
 #include <CoreMedia/CoreMedia.h>
 
 // local includes
@@ -59,8 +60,9 @@ namespace platf::sckit {
   /**
    * @brief Minimal view of an SCStream as seen by the capture loop.
    *
-   * The loop only needs to start and stop the stream, wait for and take the latest frame, and
-   * learn when the stream stopped on its own, so tests can drive it with a scripted source.
+   * The loop only needs to start and stop the stream, wait for and take the latest frame, learn
+   * when the stream stopped on its own, and learn when the captured display no longer matches the
+   * geometry the pipeline was built with, so tests can drive it with a scripted source.
    */
   class frame_source_t {
   public:
@@ -86,6 +88,19 @@ namespace platf::sckit {
      * @return `true` once the stream reported an unexpected stop.
      */
     [[nodiscard]] virtual bool stopped() const = 0;
+
+    /**
+     * @brief Check whether the captured display no longer matches the expected geometry.
+     *
+     * The stream keeps running through a display mode change, so the loop cannot rely on the
+     * stream stopping to notice a new resolution; sources that track the display mode override
+     * this to report the mismatch.
+     *
+     * @return `true` once the display geometry differs from the expected size.
+     */
+    [[nodiscard]] virtual bool geometry_changed() const {
+      return false;
+    }
 
     /**
      * @brief Take ownership of the most recent frame.
@@ -115,12 +130,28 @@ namespace platf::sckit {
   using process_frame_fn_t = std::function<bool(CMSampleBufferRef sample_buffer, img_t *img)>;
 
   /**
+   * @brief Check whether a display's current pixel size still matches the expected size.
+   *
+   * The refresh rate is deliberately not compared: the stream keeps running through a refresh
+   * change and no pipeline geometry depends on it, while a resolution change leaves the rebuilt
+   * display stale until the next reinitialization.
+   * @param display_id CoreGraphics identifier of the display to query.
+   * @param expected_width Pixel width the pipeline expects.
+   * @param expected_height Pixel height the pipeline expects.
+   * @return `true` when the mode matches the expected size or cannot be read. A mode that is
+   * transiently unavailable while the window server reconfigures counts as matching, so only an
+   * observed mismatch forces a rebuild.
+   */
+  bool display_mode_matches(CGDirectDisplayID display_id, int expected_width, int expected_height);
+
+  /**
    * @brief Run the ScreenCaptureKit capture loop until the pipeline interrupts it or the stream fails.
    *
    * Frames are pushed as they arrive; a poll interval without a frame is reported as a timeout so
-   * the pipeline can repeat the previous frame. A stream that fails to start or stops on its own
-   * yields `capture_e::reinit`, which makes the capture thread rebuild the display; a start failure
-   * also updates the backend policy, so that rebuild falls back to AVFoundation.
+   * the pipeline can repeat the previous frame. A stream that fails to start or stops on its own,
+   * or a display whose geometry changes underneath it, yields `capture_e::reinit`, which makes the
+   * capture thread rebuild the display; a start failure also updates the backend policy, so that
+   * rebuild falls back to AVFoundation.
    * @param source Stream to capture from; started here and stopped before returning unless the start failed.
    * @param policy Backend policy updated when the stream cannot be started.
    * @param push_captured_image_cb Pipeline callback receiving captured or repeated images.
