@@ -67,6 +67,13 @@
 using namespace std::literals;
 
 namespace confighttp {
+
+  /**
+   * The cover upload writes a decoded body whose length is a `std::size_t`, and `std::streamsize`
+   * is the widest count the stream accepts. Narrowing it to `int` first would turn any body above
+   * 2 GiB into a negative count, so the cast goes to `streamsize` and this records why.
+   */
+  static_assert(sizeof(std::streamsize) >= sizeof(std::size_t), "streamsize must hold any size()");
   namespace fs = std::filesystem;
 
   /**
@@ -1784,7 +1791,8 @@ namespace confighttp {
         auto data = SimpleWeb::Crypto::Base64::decode(input_tree.value("data", ""));
 
         std::ofstream imgfile(path);
-        imgfile.write(data.data(), static_cast<int>(data.size()));
+        // streamsize rather than int, so a body above 2 GiB is not narrowed into a negative count.
+        imgfile.write(data.data(), static_cast<std::streamsize>(data.size()));
       }
       output_tree["status"] = true;
       output_tree["path"] = path;
