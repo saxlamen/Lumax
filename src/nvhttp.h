@@ -443,6 +443,20 @@ namespace nvhttp {
     );
 
     /**
+     * @brief Store an uploaded clipboard blob.
+     *
+     * Exposed so a test can check that an oversized body is refused from its declared length
+     * before the server buffers it.
+     *
+     * @param response The HTTPS response object.
+     * @param request The HTTPS request object.
+     */
+    void clipboard_blob_upload_http(
+      std::shared_ptr<typename SimpleWeb::ServerBase<SimpleWeb::HTTP>::Response> response,
+      std::shared_ptr<typename SimpleWeb::ServerBase<SimpleWeb::HTTP>::Request> request
+    );
+
+    /**
      * @brief Set the certificate the production handler treats as verified.
      *
      * Plain-HTTP tests never complete a TLS handshake, so nothing populates the

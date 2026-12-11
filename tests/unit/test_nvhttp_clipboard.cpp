@@ -22,6 +22,7 @@
 #include <Simple-Web-Server/server_http.hpp>
 
 // local includes
+#include <src/clipboard_blob_store.h>
 #include <src/nvhttp.h>
 #include <src/platform/common.h>
 #include <src/rtsp.h>
@@ -59,6 +60,7 @@ namespace {
       server_->config.timeout_content = 5;
       server_->resource["^/actions/clipboard$"]["GET"] = nvhttp::test_support::actions_clipboard_get_http;
       server_->resource["^/actions/clipboard$"]["POST"] = nvhttp::test_support::actions_clipboard_set_http;
+      server_->resource["^/clipboard/blob$"]["POST"] = nvhttp::test_support::clipboard_blob_upload_http;
 
       server_thread_ = std::jthread([this]() {
         server_->start([this](const unsigned short assigned_port) {
@@ -172,3 +174,31 @@ namespace {
     EXPECT_EQ(*clipboard, "clipboard written over HTTP");
   }
 }  // namespace
+
+/**
+ * @brief Refuse an uploaded blob whose declared length exceeds the store's limit.
+ *
+ * The handler reads the body before it can measure it, so the declared length is checked first
+ * and the server never buffers more than one blob's worth.
+ */
+TEST_F(ClipboardActionsTest, UploadRefusesABodyLargerThanTheStore) {
+  const SimpleWeb::CaseInsensitiveMultimap headers {{"X-Clipboard-Mime", "image/png"}};
+  const std::string body(clipboard_blob_store::kMaxBlobBytes + 1ULL, 'x');
+  auto response = client_->request("POST", "/clipboard/blob", body, headers);
+  ASSERT_NE(response, nullptr);
+  EXPECT_EQ(response->status_code.substr(0, 3), "413");
+  EXPECT_NE(response->content.string().find("too_large"), std::string::npos);
+}
+
+/**
+ * @brief Accept a blob at the store's limit and hand back a readable id.
+ *
+ * The refusal above only means something if the boundary itself still works.
+ */
+TEST_F(ClipboardActionsTest, UploadAcceptsABodyAtTheStoreLimit) {
+  const SimpleWeb::CaseInsensitiveMultimap headers {{"X-Clipboard-Mime", "image/png"}};
+  const std::string body(clipboard_blob_store::kMaxBlobBytes, 'y');
+  auto response = client_->request("POST", "/clipboard/blob", body, headers);
+  ASSERT_NE(response, nullptr);
+  EXPECT_EQ(response->status_code.substr(0, 3), "200");
+}

@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cstdlib>
 #include <filesystem>
 #include <format>
 #include <mutex>
@@ -1783,8 +1784,12 @@ namespace nvhttp {
    * @param response HTTPS response object.
    * @param request HTTPS request object carrying the payload and the MIME header.
    */
-  void clipboard_blob_upload(resp_https_t response, req_https_t request) {
-    print_req<SunshineHTTPS>(request);
+  template<class T>
+  void clipboard_blob_upload(
+    std::shared_ptr<typename SimpleWeb::ServerBase<T>::Response> response,
+    std::shared_ptr<typename SimpleWeb::ServerBase<T>::Request> request
+  ) {
+    print_req<T>(request);
 
     SimpleWeb::CaseInsensitiveMultimap headers;
     headers.emplace("Content-Type", "application/json");
@@ -1794,6 +1799,17 @@ namespace nvhttp {
       response->write(SimpleWeb::StatusCode::client_error_bad_request, R"({"error":"missing_mime"})"sv, headers);
       response->close_connection_after_response = true;
       return;
+    }
+
+    // Refuse an oversized body from its declared length before buffering it. A chunked request
+    // declares no length, so the check after the read still has to stay.
+    if (const auto length_header = request->header.find("Content-Length"); length_header != std::end(request->header)) {
+      const auto declared = std::strtoull(length_header->second.c_str(), nullptr, 10);
+      if (declared > clipboard_blob_store::kMaxBlobBytes) {
+        response->write(SimpleWeb::StatusCode::client_error_payload_too_large, R"({"error":"too_large"})"sv, headers);
+        response->close_connection_after_response = true;
+        return;
+      }
     }
 
     std::ostringstream body;
@@ -2062,7 +2078,9 @@ namespace nvhttp {
     https_server.resource["^/cancel$"]["GET"] = cancel;
     https_server.resource["^/bitrate$"]["GET"] = change_bitrate;
     https_server.resource["^/displays$"]["GET"] = get_displays;
-    https_server.resource["^/clipboard/blob$"]["POST"] = clipboard_blob_upload;
+    https_server.resource["^/clipboard/blob$"]["POST"] = [](auto resp, auto req) {
+      clipboard_blob_upload<SunshineHTTPS>(std::move(resp), std::move(req));
+    };
     https_server.resource["^/clipboard/blob/([^/]+)$"]["GET"] = clipboard_blob_get;
     https_server.resource["^/actions/clipboard$"]["GET"] = [](auto resp, auto req) {
       actions_get_clipboard<SunshineHTTPS>(resp, req);
@@ -2219,6 +2237,13 @@ namespace nvhttp {
       std::shared_ptr<typename SimpleWeb::ServerBase<SimpleWeb::HTTP>::Request> request
     ) {
       actions_set_clipboard<SimpleWeb::HTTP>(std::move(response), std::move(request));
+    }
+
+    void clipboard_blob_upload_http(
+      std::shared_ptr<typename SimpleWeb::ServerBase<SimpleWeb::HTTP>::Response> response,
+      std::shared_ptr<typename SimpleWeb::ServerBase<SimpleWeb::HTTP>::Request> request
+    ) {
+      clipboard_blob_upload<SimpleWeb::HTTP>(std::move(response), std::move(request));
     }
 
     void set_verified_client_cert_for_testing(std::string cert) {
