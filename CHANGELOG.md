@@ -10,6 +10,8 @@ a long release timeline.
 
 ## [Unreleased]
 
+## [1.0.6] - 2026-12-11
+
 ### Added
 
 - Keep the Mac awake while Lumax runs. A host that sleeps mid-session cannot be reached at all, so the new `prevent_sleep` option, on by default, holds a `PreventUserIdleSystemSleep` assertion for the whole run rather than only during a session; a sleep asked for from the menu bar still happens. The menu bar gains a `Prevent Sleep` toggle that flips the setting, applies or releases the assertion immediately, and writes the choice to the configuration file so it survives a restart.
@@ -17,6 +19,17 @@ a long release timeline.
 ### Changed
 
 - Name the macOS permissions the same way everywhere. The checklist that decides which permissions Lumax requires is now the one list the startup guide, the tray menu and the Web UI status list all read, and it uses the identifiers the Web UI already reports: `screen_recording` and `input` replace `screen_capture` and `accessibility` in the `--permissions` report. Accessibility is reported as required whenever the checklist requires it, rather than only when the configuration enables the keyboard or the mouse.
+
+### Security
+
+- Keep the log and the credentials file to their owner. Both landed group and other readable under the default umask, and the log carries command lines, request paths and headers, client names and addresses, while the credentials file holds the salt next to the hash it protects, so any local account could work offline against a single round of SHA-256.
+- Refuse an oversized clipboard blob before buffering it. The handler read the whole body and only then compared it against the store's limit, so a peer could make the server hold more than one blob's worth before being told no.
+- Write a cover image with a count that survives a large body. Casting the decoded length to `int` turned any body above 2 GiB into a negative count.
+
+### Removed
+
+- Remove the NVENC encoder tree, which this fork cannot reach. It has no Windows build target, so the path was unreachable rather than merely unused, and one of its files compiled to an empty translation unit on macOS.
+- Drop the CMake branches that name files this fork does not carry, along with the NVENC implementation's object libraries.
 
 ## [1.0.5] - 2026-12-11
 
