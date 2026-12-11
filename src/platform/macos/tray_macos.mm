@@ -18,6 +18,9 @@
 // lib includes
 #include <tray.h>
 
+// local includes
+#include "src/logging.h"
+
 @interface LumaxTrayDelegate: NSObject <NSApplicationDelegate, UNUserNotificationCenterDelegate>
 - (void)menuItemClicked:(NSMenuItem *)sender;
 @end
@@ -98,6 +101,13 @@ namespace {
     }
 
     if (!image) {
+      // Falling back to the application icon is silent otherwise, so a bundle built from a stale web
+      // directory shows the wrong menu bar art and says nothing about it. Report the first failure.
+      static bool warned = false;
+      if (!warned) {
+        warned = true;
+        BOOST_LOG(warning) << "Tray icon " << icon_path << " could not be loaded; using the application icon";
+      }
       image = [[NSApp applicationIconImage] copy];
     }
     if (image) {
