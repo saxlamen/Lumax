@@ -11,6 +11,9 @@ CPMAddPackage(
         NAME sparkle
         VERSION 2.10.1
         URL "https://github.com/sparkle-project/Sparkle/releases/download/2.10.1/Sparkle-2.10.1.tar.xz"
+        # Sparkle signs every update this repository ships, so a changed or substituted archive
+        # would silently change what the installer verifies. Pin the bytes.
+        URL_HASH SHA256=1a856d2a9edb8e628de88121d7be04cf0e2167f8641650b78fca00b14244cf27
         DOWNLOAD_ONLY YES
 )
 
