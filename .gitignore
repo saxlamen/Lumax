@@ -92,3 +92,6 @@ tools/macos-dmg/notarytool-local.sh
 
 # Agent instructions live on this machine only
 AGENTS.md
+
+# Harness state lives on this machine only
+.pi/
