@@ -163,7 +163,9 @@ namespace stream {
     /**
      * @brief Snapshot every session the host currently holds.
      *
-     * Sessions are copied out under the control server lock and the lock is
+     * The broadcast is observed rather than referenced, so a host that is not streaming reports
+     * no sessions instead of starting and then stopping the broadcast workers to answer the
+     * question. Sessions are copied out under the control server lock and the lock is
      * released before the caller builds its response, so no other lock is held
      * across the copy.
      *

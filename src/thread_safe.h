@@ -738,6 +738,27 @@ namespace safe {
       return ptr_t {this};
     }
 
+    /**
+     * @brief Run a callable against the protected object while another holder keeps it alive.
+     *
+     * Unlike ref(), this neither constructs the object nor takes a reference on it, and the caller
+     * does not keep it alive either: the callable runs while the shared object is locked, so a
+     * concurrent release cannot destroy the object underneath it. Use it to read state that exists
+     * only while something else holds the object, so a caller that merely reports state cannot
+     * construct that object, and then tear it down, on its own thread.
+     *
+     * @param fc Callable receiving the protected object, skipped when no reference is held.
+     */
+    void observe(const std::function<void(element_type &)> &fc) {
+      std::lock_guard lg {_lock};
+
+      if (!_count) {
+        return;
+      }
+
+      fc(*reinterpret_cast<element_type *>(_object_buf.data()));
+    }
+
   private:
     construct_f _construct;
     destruct_f _destruct;

@@ -102,3 +102,59 @@ TEST(ThreadSafeQueue, RejectsItemsAfterStop) {
 
   EXPECT_FALSE(queue.raise(1));
 }
+
+/**
+ * @brief Observing shared storage skips an object nobody holds and reads one a reference keeps alive.
+ */
+TEST(ThreadSafeSharedObject, ObserveReadsAHeldObjectAndSkipsAnUnheldOne) {
+  int constructed {};
+  int destructed {};
+
+  safe::shared_t<int> shared {
+    [&constructed](int &value) {
+      value = 7;
+      ++constructed;
+
+      return 0;
+    },
+    [&destructed](int &) {
+      ++destructed;
+    }
+  };
+
+  bool observed_while_unheld {};
+  shared.observe([&observed_while_unheld](int &) {
+    observed_while_unheld = true;
+  });
+
+  EXPECT_FALSE(observed_while_unheld);
+  EXPECT_EQ(constructed, 0) << "Observing must not construct the object";
+
+  auto held = shared.ref();
+  ASSERT_TRUE(held);
+  EXPECT_EQ(*held.get(), 7);
+
+  int observed_value {};
+  shared.observe([&observed_value](int &value) {
+    observed_value = value;
+  });
+
+  EXPECT_EQ(observed_value, 7);
+  EXPECT_EQ(constructed, 1) << "Observing must not construct a second object";
+  EXPECT_EQ(destructed, 0);
+
+  held.release();
+
+  EXPECT_EQ(destructed, 1);
+
+  shared.observe([&observed_value](int &value) {
+    observed_value = value;
+  });
+
+  observed_value = 0;
+  shared.observe([&observed_value](int &value) {
+    observed_value = value;
+  });
+
+  EXPECT_EQ(observed_value, 0) << "The callable must be skipped once nothing holds the object";
+}

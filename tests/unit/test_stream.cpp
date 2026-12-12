@@ -284,6 +284,14 @@ TEST(SessionSnapshotTests, NamesEveryLifecycleState) {
   EXPECT_STREQ(stream::session::state_name(stream::session::state_e::STOPPING), "stopping");
 }
 
+// A host that is not streaming holds no broadcast context, so reporting sessions must answer
+// without starting the broadcast workers: taking a reference here would construct the context and
+// then join its workers when the report went away, blocking the caller on threads it does not own.
+TEST(SessionSnapshotTests, ReportsNoSessionsWhileTheHostIsNotStreaming) {
+  EXPECT_TRUE(stream::session::snapshots().empty());
+  EXPECT_TRUE(stream::session::snapshots().empty());
+}
+
 // Starting a session allocates platform input, which the global backend must own, so this test
 // installs the same fake backend the gamepad tests use rather than the live one.
 TEST(SessionSnapshotTests, ReportsThePeerAddressWhileTheSessionRuns) {

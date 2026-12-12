@@ -3087,20 +3087,21 @@ namespace stream {
     std::vector<session_snapshot_t> snapshots() {
       std::vector<session_snapshot_t> reported;
 
-      auto broadcast_ref = broadcast.ref();
-      if (!broadcast_ref) {
-        return reported;
-      }
+      // Observe the broadcast instead of taking a reference on it: a host that is not streaming
+      // holds no context, and constructing one here would start the broadcast workers and then
+      // join them again when this call's reference went away, so a report could block on threads
+      // the caller does not own. Copy each session out while the lock is held so no caller holds
+      // this lock across work that can block on another thread.
+      broadcast.observe([&reported](broadcast_ctx_t &ctx) {
+        auto lg = ctx.control_server._sessions.lock();
+        reported.reserve(ctx.control_server._sessions->size());
 
-      // Copy each session out while the lock is held and format after it is released, so no
-      // caller holds this lock across work that can block on another thread.
-      auto lg = broadcast_ref->control_server._sessions.lock();
-      reported.reserve(broadcast_ref->control_server._sessions->size());
-      for (auto *session_p : *broadcast_ref->control_server._sessions) {
-        if (session_p) {
-          reported.push_back(describe(*session_p));
+        for (auto *session_p : *ctx.control_server._sessions) {
+          if (session_p) {
+            reported.push_back(describe(*session_p));
+          }
         }
-      }
+      });
 
       return reported;
     }
