@@ -79,8 +79,7 @@ jobs:
       - id: probe
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
-          key: macos-15-arm64-brew-cache-v1-102a48bdf82d817a
-          restore-keys: macos-15-arm64-brew-cache-v1-
+          key: macos-15-arm64-brew-cache-v1-102a48bdf82d817a-4730cc45d4d9
           path: |
             /opt/homebrew/Cellar
             /opt/homebrew/opt
