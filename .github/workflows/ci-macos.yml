@@ -110,13 +110,15 @@ jobs:
         # mid-make. Requesting icu4c@79 by name fails outright, because the runners only know
         # icu4c@78 and below, so ask for 78 and let boost pull 79 itself.
         #
-        # cmake 4.5.1 and icu4c@79 publish arm64 and x86_64 Linux bottles only, so the Intel job
-        # compiles both from source on every run: measured over four attempts of run 48911425074,
-        # ICU took about six minutes, the xz upgrade about two, cmake's bootstrap about nine, and
-        # cmake's own make was still running when the step hit a twenty minute ceiling each time.
-        # Sixty minutes covers that work with headroom; the ceiling, not the code, caused the
-        # failures. arm64 pulls bottles and finishes the step in a couple of minutes.
-        timeout-minutes: 60
+        # Intel macOS bottles disappeared for the formulas this job needs. The run of 2026-12-11
+        # poured boost--1.92.0.sonoma and finished the step in two and a half minutes; the run of
+        # 2026-12-12 built the same set from source because boost 1.92.0_1, cmake 4.5.1 and
+        # icu4c@79 now ship arm64 and x86_64 Linux bottles only. Measured on run 48920832515 the
+        # source builds cost about eight minutes for ICU, twenty four for cmake and eighteen for
+        # boost, and the step was still working through graphviz when a sixty minute ceiling
+        # killed it. Two hours covers that work with room for a slower runner. The ceiling, not
+        # the code, caused those failures: arm64 pours bottles and clears the step in minutes.
+        timeout-minutes: 120
         run: |
           brew install --force \
             boost \
