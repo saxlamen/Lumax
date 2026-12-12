@@ -185,17 +185,20 @@ jobs:
         # here while three runs on 2026-12-11 succeeded. Rerunning for a better runner cannot
         # fix it, so the ceiling covers one cold build instead of buying a re-roll.
         #
-        # A cold build measured 42m12s and 46m51s (runs 48966651912 and 48960668542), so 75
-        # minutes is that plus headroom. A restored Cellar makes brew skip the work instead:
-        # the receipt brew reads lives inside the keg, so `brew install --force cmake` reported
-        # "already installed" in 1s on run 48971130674. --force only bypasses the keg-only and
-        # migration checks, so the flag stays and a hit costs seconds.
+        # A cold build has never finished here. Run 48926906063 reached its two hour ceiling,
+        # and run 48972972091 reached seventy five minutes with boost still compiling, after
+        # icu4c@79 (15m), cmake (32m), xz, lz4 and zstd had already cost 56m. Five hours is the
+        # first bound that can contain that, and the platform's six hour job limit is the outer
+        # one; tighten it once a cold run reports its real duration. A restored Cellar makes brew
+        # skip the work instead: the receipt brew reads lives inside the keg, so
+        # `brew install --force cmake` reported "already installed" in 1s on run 48971130674.
+        # --force only bypasses the keg-only and migration checks, so the flag stays.
         #
         # doxygen and graphviz came off this list because neither job builds documentation: both
         # matrix entries pass BUILD_DOCS=OFF, which is also what cmake/targets/common.cmake and the
         # lizardbyte-common, tray and libvirtualhid subprojects gate their doxyconfig subdirectory
         # on. Nothing in the build asks for doxygen or dot.
-        timeout-minutes: 75
+        timeout-minutes: 300
         env:
           # The closure the key step resolved, so the cached paths cover the dependencies too.
           BREW_CLOSURE: ${{ steps.brew_key.outputs.cache_formulae }}

@@ -12,7 +12,9 @@ permissions: {}
 # longer buys a different outcome: six consecutive draws compiled, and every run since 2026-12-12
 # failed at that step. The ceiling in ci-macos.yml now covers one cold build instead, which leaves
 # this workflow to retry a genuine failure, and the cache steps that surround the install are
-# named below so a cache-service failure is retried rather than handed to a human.
+# named below so a cache-service failure is retried rather than handed to a human. A cache miss
+# that SUCCEEDS gives this workflow nothing to retry, which is the point: the expensive run is
+# the one that fills the cache, and the next one is the cheap one.
 #
 # The bound is the run attempt, because a rerun replays the same run and increments run_attempt
 # (runs 48911425074, 48783509164 and 48807013603 reached attempts five, six and seven). A counter
@@ -30,10 +32,11 @@ on:
     types: [completed]
 
 env:
-  # A failed run is retried while its attempt number is below this, so three attempts run in
-  # total: the original one plus two retries. Raise it only together with the ceiling in
-  # ci-macos.yml, because each attempt costs up to that ceiling.
-  MAX_ATTEMPTS: '3'
+  # A failed run is retried while its attempt number is below this, so two attempts run in total:
+  # the original one plus one retry. Lower it together with the ceiling in ci-macos.yml, because
+  # each attempt costs up to that ceiling, and three attempts at five hours each is fifteen hours
+  # of runner time to draw the same runner twice.
+  MAX_ATTEMPTS: '2'
   # The steps a slow or unavailable cache can fail in. Anything else is a real failure, and
   # handing it another runner would only bury it.
   BREW_STEPS: 'Install dependencies|Restore the Homebrew cache|Resolve the Homebrew cache key'
