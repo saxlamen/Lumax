@@ -111,20 +111,25 @@ jobs:
         # icu4c@78 and below, so ask for 78 and let boost pull 79 itself.
         #
         # Intel macOS bottles disappeared for the formulas this job needs. The run of 2026-12-11
-        # poured boost--1.92.0.sonoma and finished the step in two and a half minutes; the run of
+        # poured boost--1.92.0.sonoma and finished the step in two and a half minutes; the runs of
         # 2026-12-12 built the same set from source because boost 1.92.0_1, cmake 4.5.1 and
         # icu4c@79 now ship arm64 and x86_64 Linux bottles only. Measured on run 48920832515 the
         # source builds cost about eight minutes for ICU, twenty four for cmake and eighteen for
-        # boost, and the step was still working through graphviz when a sixty minute ceiling
-        # killed it. Two hours covers that work with room for a slower runner. The ceiling, not
-        # the code, caused those failures: arm64 pours bottles and clears the step in minutes.
-        timeout-minutes: 120
+        # boost. arm64 pours bottles and clears the step in minutes; the ceiling is what the Intel
+        # job pays, so keep it wide enough for a slow runner rather than trimming the list further.
+        #
+        # doxygen and graphviz came off this list because neither job builds documentation: both
+        # matrix entries pass BUILD_DOCS=OFF, which is also what cmake/targets/common.cmake and the
+        # lizardbyte-common, tray and libvirtualhid subprojects gate their doxyconfig subdirectory
+        # on. Nothing in the build asks for doxygen or dot. On run 48926906063 their dependency
+        # chain, glib, cairo, pango, libvmaf, aom, dav1d, netpbm, gts, python@3.15 among them,
+        # was compiled for half an hour and then thrown away, and the step still timed out at two
+        # hours while building node.
+        timeout-minutes: 180
         run: |
           brew install --force \
             boost \
             cmake \
-            doxygen \
-            graphviz \
             node \
             pkgconf \
             icu4c@78 \
