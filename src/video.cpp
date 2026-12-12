@@ -33,6 +33,7 @@ extern "C" {
 #include "input.h"
 #include "logging.h"
 #include "nvenc/nvenc_encoder.h"
+#include "pipeline_perf.h"
 #include "platform/common.h"
 #include "sync.h"
 #include "video.h"
@@ -2797,14 +2798,29 @@ namespace video {
       }
 
       std::optional<std::chrono::steady_clock::time_point> frame_timestamp;
+      std::chrono::steady_clock::time_point taken {};  ///< When an encoder took the frame from the capture queue.
+      std::chrono::steady_clock::time_point converted {};  ///< When the encoder converted the captured image.
 
       // Encode at a minimum FPS to avoid image quality issues with static content
       if (!requested_idr_frame || images->peek()) {
         if (auto img = images->pop(max_frametime)) {
+          taken = std::chrono::steady_clock::now();
           frame_timestamp = img->frame_timestamp;
+
+          // Only a captured frame carries a capture timestamp; the blank frame encoded when the
+          // capture side is quiet is timed from nothing, so no stage is recorded for it.
+          if (frame_timestamp) {
+            pipeline_perf().record(pipeline_stage_e::CAPTURE_TO_ENCODE, taken - *frame_timestamp);
+          }
+
           if (session->convert(*img)) {
             BOOST_LOG(error) << "Could not convert image"sv;
             return;
+          }
+
+          converted = std::chrono::steady_clock::now();
+          if (frame_timestamp) {
+            pipeline_perf().record(pipeline_stage_e::CONVERT, converted - taken);
           }
         } else if (!images->running()) {
           break;
@@ -2828,6 +2844,10 @@ namespace video {
       if (encode(frame_nr++, *session, packets, channel_data, frame_timestamp)) {
         BOOST_LOG(error) << "Could not encode video packet"sv;
         return;
+      }
+
+      if (frame_timestamp) {
+        pipeline_perf().record(pipeline_stage_e::ENCODE, std::chrono::steady_clock::now() - converted);
       }
 
       session->request_normal_frame();
