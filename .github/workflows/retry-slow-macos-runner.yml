@@ -1,0 +1,104 @@
+---
+name: Retry slow macOS runners
+permissions: {}
+
+# Whether `Install dependencies` in ci-macos.yml pours bottles or compiles from source is a
+# property of the runner the job landed on: the good case finishes in under three minutes, and run
+# 48926906063 passed two hours on a bad one without finishing. The job cannot trade that runner
+# for a better one itself, because `gh run rerun` refuses a run whose status is still
+# in_progress and the job that would call it is by definition still running. Run 48943587647
+# proved it even with arm64 finished and one job left. This workflow is the caller from outside:
+# it starts after ci-macos.yml has settled, so the rerun is accepted, and `--failed` keeps every
+# job that already succeeded, so a good arm64 result survives.
+#
+# The bound is the run attempt, because a rerun replays the same run and increments run_attempt
+# (runs 48911425074, 48783509164 and 48807013603 reached attempts five, six and seven). A counter
+# in the workflow inputs cannot do this job alongside the attempt count: only a rerun preserves the
+# jobs that already succeeded, and a rerun replays the inputs its run was created with, so it has
+# nowhere to put a new value.
+#
+# Two limits worth knowing. This file fires only once it is on the default branch, because a
+# workflow_run trigger reads the workflow that lives there rather than the one that produced the
+# run. And a release reaches ci-macos.yml through workflow_call, whose child runs are not listed as
+# runs of that workflow, so a release may still need a manual rerun.
+on:
+  workflow_run:
+    workflows: ["CI-macOS"]
+    types: [completed]
+
+env:
+  # A failed run is retried while its attempt number is below this, so three attempts run in
+  # total: the original one plus two retries. Raise it only together with the ceiling in
+  # ci-macos.yml, because each attempt costs up to that ceiling.
+  MAX_ATTEMPTS: '3'
+
+jobs:
+  retry_failed_jobs:
+    name: Retry the jobs a slow runner failed
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Anything but a failed run has nothing to retry: a success is finished, a cancellation is a
+    # person stopping the run on purpose, and a skipped run never started.
+    if: ${{ github.event.workflow_run.conclusion == 'failure' }}
+    permissions:
+      # `gh run rerun` needs write access to actions, and a workflow_run workflow starts read-only.
+      actions: write
+    steps:
+      - name: Re-run the failed jobs on a different runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -eu
+
+          [[ -n "${RUN_ID}" ]] || { echo "The workflow_run payload carried no run id."; exit 1; }
+
+          # Read the run back from the API rather than trusting the payload fields: the bound has
+          # to come from the same source that increments it.
+          run=$(gh api "repos/${REPO}/actions/runs/${RUN_ID}")
+          name=$(jq -r '.name' <<<"${run}")
+          conclusion=$(jq -r '.conclusion // "none"' <<<"${run}")
+          attempt=$(jq -r '.run_attempt // "1"' <<<"${run}")
+
+          [[ "${name}" == "CI-macOS" ]] || { echo "${RUN_ID} belongs to ${name}; ignoring it."; exit 0; }
+          [[ "${conclusion}" == "failure" ]] || { echo "${RUN_ID} concluded ${conclusion}; nothing to retry."; exit 0; }
+
+          if [[ "${attempt}" -ge "${MAX_ATTEMPTS}" ]]; then
+            echo "Attempt ${attempt} of ${MAX_ATTEMPTS} already ran on run ${RUN_ID}; leaving it failed."
+            exit 0
+          fi
+
+          # Only a job that broke in Install dependencies is a slow-runner candidate. The upload,
+          # coverage and gcov steps run after the job has already failed and fail with it, so they
+          # say nothing about the cause. Anything else is a real failure, and handing it another
+          # runner would only bury it.
+          report=$(gh api "repos/${REPO}/actions/runs/${RUN_ID}/jobs?per_page=100" | jq -r '
+            ["Upload Artifacts", "Upload system tray screenshots", "Upload coverage artifact",
+             "Generate gcov report", "Set artifact prefix"] as $noise
+            | [.jobs[]
+               | select(.conclusion == "failure")
+               | {deps: any(.steps[]; .conclusion == "failure" and .name == "Install dependencies"),
+                  other: [.steps[] | select(.conclusion == "failure") | .name
+                          | select(. != "Install dependencies")
+                          | select(. as $s | $noise | index($s) | not)]}]
+            | {slow: map(select(.deps and (.other | length) == 0)) | length,
+               blocking: map(select(.deps and (.other | length) == 0 | not)) | length,
+               detail: map(.other | join(", ")) | join("; ")}
+            | "\(.slow)\t\(.blocking)\t\(.detail)"')
+          slow=$(cut -f1 <<<"${report}")
+          blocking=$(cut -f2 <<<"${report}")
+          detail=$(cut -f3 <<<"${report}")
+
+          if [[ "${blocking}" -ne 0 ]]; then
+            echo "Run ${RUN_ID} failed outside Install dependencies (${detail}); a human should look at it."
+            exit 0
+          fi
+          if [[ "${slow}" -eq 0 ]]; then
+            echo "No job of run ${RUN_ID} failed in Install dependencies; nothing to retry."
+            exit 0
+          fi
+
+          echo "Install dependencies failed on attempt ${attempt} of ${MAX_ATTEMPTS}."
+          echo "Asking GitHub for the failed jobs again, so the next attempt draws another runner."
+          gh run rerun "${RUN_ID}" --failed --repo "${REPO}"
