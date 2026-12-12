@@ -1082,6 +1082,8 @@ namespace rtsp_stream {
       port = net::map_port(stream::VIDEO_STREAM_PORT);
     } else if (type == "control"sv) {
       port = net::map_port(stream::CONTROL_PORT);
+    } else if (type == "mic"sv) {
+      port = net::map_port(stream::MIC_STREAM_PORT);
     } else {
       cmd_not_found(sock, session, std::move(req));
 

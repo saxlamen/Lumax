@@ -84,8 +84,12 @@ junit.xml
 .venv/
 venv/
 
-# macOS local provisioning profiles
+# macOS local provisioning profiles. The Developer ID profile is committed because CI
+# embeds it into the release bundle; without it the bundle ships no virtual HID
+# entitlement and the native gamepad path stops working after an update. The development
+# profile stays local because it belongs to this machine's signing setup.
 *.provisionprofile
+!src_assets/macos/profiles/Lumax-DeveloperID.provisionprofile
 
 # Local-only notarization credentials (plaintext app-specific password)
 tools/macos-dmg/notarytool-local.sh

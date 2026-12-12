@@ -242,6 +242,15 @@ jobs:
           MATRIX_NAME: ${{ matrix.name }}
           SHOULD_SIGN: ${{ inputs.publish_release }}
         run: |
+          # cmake/packaging/macos.cmake skips the profile and HID entitlements silently when
+          # either file is absent, so a missing profile publishes a bundle with no virtual HID
+          # entitlement and a native gamepad path that stops working after an update. Fail here
+          # rather than ship that.
+          if [[ "${SHOULD_SIGN}" == "true" && ! -f "${APPLE_PROVISION_PROFILE}" ]]; then
+            echo "Missing ${APPLE_PROVISION_PROFILE}; the bundle would ship without the virtual HID entitlement."
+            exit 1
+          fi
+
           # build DMG and sign everything (see cmake/packaging/macos.cmake)
           # The DragNDrop staging directory survives between runs on a local machine,
           # so start from an empty artifacts directory. Keep in sync with
