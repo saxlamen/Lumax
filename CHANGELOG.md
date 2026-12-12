@@ -10,6 +10,17 @@ a long release timeline.
 
 ## [Unreleased]
 
+## [1.0.7] - 2026-12-12
+
+### Fixed
+
+- **The virtual gamepad path stopped working after an update.** The Developer ID provisioning
+  profile was gitignored, so the path CI passed to the packaging step pointed at a file that did
+  not exist. The block that embeds the profile and the virtual HID entitlements skips silently when
+  either is absent, so the release bundle carried no `com.apple.developer.hid.virtual.device` while
+  a locally built app did. The profile is now committed, and the packaging step fails when signing
+  is requested and it is missing, because the previous failure mode was silent.
+
 ## [1.0.6] - 2026-12-11
 
 ### Added
