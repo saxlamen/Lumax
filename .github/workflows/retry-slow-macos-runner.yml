@@ -39,7 +39,11 @@ env:
   MAX_ATTEMPTS: '2'
   # The steps a slow or unavailable cache can fail in. Anything else is a real failure, and
   # handing it another runner would only bury it.
-  BREW_STEPS: 'Install dependencies|Restore the Homebrew cache|Resolve the Homebrew cache key'
+  BREW_STEPS: |
+    Install dependencies
+    Restore the Homebrew cache
+    Resolve the Homebrew cache key
+    Describe the Homebrew cache
 
 jobs:
   retry_failed_jobs:
@@ -85,7 +89,7 @@ jobs:
           report=$(gh api "repos/${REPO}/actions/runs/${RUN_ID}/jobs?per_page=100" | jq -r --arg brew "${BREW_STEPS}" '
             ["Upload Artifacts", "Upload system tray screenshots", "Upload coverage artifact",
              "Generate gcov report", "Set artifact prefix", "Save the Homebrew cache"] as $noise
-            | ($brew | split("|")) as $brew_steps
+            | ($brew | split("\n") | map(select(. != ""))) as $brew_steps
             | [.jobs[]
                | select(.conclusion == "failure")
                | {deps: any(.steps[]; .conclusion == "failure" and (.name as $s | $brew_steps | index($s))),
