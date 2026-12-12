@@ -20,6 +20,7 @@
 #include <string_view>
 #include <thread>
 #include <utility>
+#include <vector>
 
 // lib includes
 #include <Simple-Web-Server/client_https.hpp>
@@ -34,6 +35,7 @@
 #include <src/network.h>
 #include <src/nvhttp.h>
 #include <src/process.h>
+#include <src/stream.h>
 #include <src/utility.h>
 
 #ifdef SUNSHINE_BUILD_PORTAL
@@ -340,6 +342,7 @@ protected:
     server->resource["^/virtual-input-license-test$"]["POST"] = confighttp::updateVirtualInputLicense;
     server->resource["^/permissions-test$"]["GET"] = confighttp::getPermissions;
     server->resource["^/permissions-test$"]["POST"] = confighttp::requestPermission;
+    server->resource["^/sessions-test$"]["GET"] = confighttp::getSessions;
     server->resource["^/pairing-test$"]["DELETE"] = confighttp::cancelPairing;
     server->resource["^/pairing-test$"]["GET"] = confighttp::getPendingPairings;
     server->resource["^/pairing-test$"]["POST"] = confighttp::savePin;
@@ -573,6 +576,7 @@ INSTANTIATE_TEST_SUITE_P(
     endpoint_request_t {"BrowseDirectory", "GET", "/browse-test", ""},
     endpoint_request_t {"PairingList", "GET", "/pairing-test", ""},
     endpoint_request_t {"PortalTokenReset", "POST", "/portal-token-reset-test", ""},
+    endpoint_request_t {"Sessions", "GET", "/sessions-test", ""},
     endpoint_request_t {"VirtualInputStatus", "GET", "/virtual-input-status-test", ""},
     endpoint_request_t {"VirtualInputLicense", "GET", "/virtual-input-license-test", ""},
     endpoint_request_t {"VirtualInputLicenseUpdate", "POST", "/virtual-input-license-test", R"({"action":"validate"})"}
@@ -2260,5 +2264,106 @@ TEST_F(ConfigHttpTest, SaveAppOmitsNullOptionalFieldsAndPreservesConfiguredValue
     EXPECT_EQ(app.at("prep-cmd").at(0), (json {{"do", "prepare"}}));
     EXPECT_FALSE(app.at("prep-cmd").at(0).contains("undo"));
     EXPECT_FALSE(app.at("prep-cmd").at(0).contains("elevated"));
+  }
+}
+
+TEST(SessionsResponseTests, ReportsEveryFieldOfOneSession) {
+  const std::vector<stream::session_snapshot_t> snapshots {
+    stream::session_snapshot_t {
+      .client_name = "Living Room",
+      .address = "192.168.1.42",
+      .state = "running",
+      .width = 2560,
+      .height = 1440,
+      .framerate = 120,
+      .bitrate_kbps = 20000,
+      .hdr = true,
+      .host_audio = true,
+      .virtual_display = true,
+    },
+  };
+
+  const nlohmann::json expected {
+    {"status", true},
+    {"app", {{"name", "Desktop"}, {"running", true}}},
+    {"sessions", {nlohmann::json {
+                   {"client_name", "Living Room"},
+                   {"address", "192.168.1.42"},
+                   {"state", "running"},
+                   {"width", 2560},
+                   {"height", 1440},
+                   {"framerate", 120},
+                   {"bitrate_kbps", 20000},
+                   {"hdr", true},
+                   {"host_audio", true},
+                   {"virtual_display", true},
+                 }}},
+  };
+
+  EXPECT_EQ(confighttp::build_sessions_response(snapshots, "Desktop", true), expected);
+}
+
+TEST(SessionsResponseTests, ReportsAnUnsetVirtualDisplayOverrideAsNull) {
+  const std::vector<stream::session_snapshot_t> snapshots {
+    stream::session_snapshot_t {
+      .client_name = "",
+      .address = "10.0.0.8",
+      .state = "stopping",
+      .width = 1280,
+      .height = 720,
+      .framerate = 60,
+      .bitrate_kbps = 5000,
+      .hdr = false,
+      .host_audio = false,
+      .virtual_display = std::nullopt,
+    },
+  };
+
+  const auto response = confighttp::build_sessions_response(snapshots, "", false);
+
+  EXPECT_TRUE(response["status"]);
+  ASSERT_EQ(response["sessions"].size(), 1U);
+  const auto &session = response["sessions"][0];
+  EXPECT_EQ(session["state"], "stopping");
+  EXPECT_FALSE(session["hdr"]);
+  EXPECT_FALSE(session["host_audio"]);
+  EXPECT_TRUE(session.contains("virtual_display"));
+  EXPECT_TRUE(session["virtual_display"].is_null());
+}
+
+TEST(SessionsResponseTests, ReportsNoSessionsWhenTheHostStreamsNothing) {
+  EXPECT_EQ(confighttp::build_sessions_response({}, "", false), (nlohmann::json {
+                                                                  {"status", true},
+                                                                  {"app", {{"name", ""}, {"running", false}}},
+                                                                  {"sessions", nlohmann::json::array()},
+                                                                }));
+}
+
+TEST_F(ConfigHttpTest, SessionsEndpointReportsTheHostWideApplication) {
+  SimpleWeb::CaseInsensitiveMultimap headers;
+  headers.emplace("Authorization", create_auth_header("testuser", "testpass"));
+
+  const auto response = client->request("GET", "/sessions-test", "", headers);
+  ASSERT_EQ(response->status_code, "200 OK");
+
+  const auto body = nlohmann::json::parse(response->content.string());
+  EXPECT_TRUE(body.contains("status"));
+  EXPECT_TRUE(body.at("status"));
+
+  // The application belongs to the host rather than to one session, so other tests may
+  // have left it running; only the reported shape is fixed here.
+  ASSERT_TRUE(body.contains("app"));
+  const auto &app = body.at("app");
+  ASSERT_TRUE(app.contains("name"));
+  EXPECT_TRUE(app.at("name").is_string());
+  ASSERT_TRUE(app.contains("running"));
+  EXPECT_TRUE(app.at("running").is_boolean());
+
+  ASSERT_TRUE(body.contains("sessions"));
+  EXPECT_TRUE(body.at("sessions").is_array());
+  for (const auto &session : body.at("sessions")) {
+    for (const auto &field : {"client_name", "address", "state", "width", "height", "framerate", "bitrate_kbps", "hdr", "host_audio", "virtual_display"}) {
+      EXPECT_TRUE(session.contains(field)) << "Missing " << field;
+    }
   }
 }

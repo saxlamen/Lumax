@@ -10,6 +10,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <vector>
 
 // lib includes
 #include <libvirtualhid/license.hpp>
@@ -17,6 +18,7 @@
 #include <Simple-Web-Server/server_https.hpp>
 
 // local includes
+#include "stream.h"
 #include "thread_safe.h"
 
 /**
@@ -189,6 +191,27 @@ namespace confighttp {
    * @param request Authenticated, CSRF protected request.
    */
   void requestPermission(const resp_https_t &response, const req_https_t &request);
+
+  /**
+   * @brief Report the streams the host is running right now.
+   *
+   * @param response HTTPS response receiving the session snapshot.
+   * @param request Authenticated HTTPS request.
+   */
+  void getSessions(const resp_https_t &response, const req_https_t &request);
+
+  /**
+   * @brief Build the reported stream state from session snapshots.
+   *
+   * The application is host-wide state rather than per-session state, so it is
+   * reported once beside the sessions instead of repeated on every entry.
+   *
+   * @param snapshots One snapshot per session the host holds.
+   * @param app_name Name of the most recently launched application.
+   * @param app_running Whether that application is running now.
+   * @return Reported stream state as JSON.
+   */
+  nlohmann::json build_sessions_response(const std::vector<stream::session_snapshot_t> &snapshots, std::string_view app_name, bool app_running);
 
   void getVirtualInputLicense(const resp_https_t &response, const req_https_t &request);
 

@@ -5,7 +5,10 @@
 #pragma once
 
 // standard includes
+#include <optional>
+#include <string>
 #include <utility>
+#include <vector>
 
 // lib includes
 #include <boost/asio.hpp>
@@ -14,6 +17,9 @@
 #include "audio.h"
 #include "clipboard_sync.h"
 #include "crypto.h"
+// rtsp.h declares rtsp_stream::launch_session_t, which alloc() takes by reference, so this
+// header carries its own dependency instead of relying on the order callers include in.
+#include "rtsp.h"
 #include "video.h"
 
 namespace stream {
@@ -22,6 +28,26 @@ namespace stream {
   constexpr auto AUDIO_STREAM_PORT = 11;  ///< GameStream base-port offset used for the audio UDP stream.
 
   struct session_t;
+
+  /**
+   * @brief Read-only description of one streaming session.
+   *
+   * The snapshot copies the observable state out of the session so a caller on
+   * another thread never reads fields a stream worker owns, and never holds the
+   * lock protecting the session list while it formats a response.
+   */
+  struct session_snapshot_t {
+    std::string client_name;  ///< Friendly name of the paired client, empty when the client is unnamed.
+    std::string address;  ///< Peer address the session was launched from.
+    std::string state;  ///< Lifecycle state name: stopped, starting, running, or stopping.
+    int width;  ///< Negotiated video width in pixels.
+    int height;  ///< Negotiated video height in pixels.
+    int framerate;  ///< Negotiated video frame rate.
+    int bitrate_kbps;  ///< Requested video bitrate in kilobits per second.
+    bool hdr;  ///< Whether the client asked for HDR for this session.
+    bool host_audio;  ///< Whether the client asked to receive host audio.
+    std::optional<bool> virtual_display;  ///< Client-requested virtual display, empty when the client sent no override.
+  };
 
   /**
    * @brief Stream configuration shared by capture and network senders.
@@ -121,5 +147,27 @@ namespace stream {
      * @return True if at least one running session received the update.
      */
     bool change_bitrate(int bitrate_kbps);
+
+    /**
+     * @brief Copy the observable state of one session into a snapshot.
+     *
+     * Only fields written before the session is registered with the control
+     * server, or atomic, are read, so the copy is safe beside a running worker.
+     *
+     * @param session Active streaming or pairing session for the request.
+     * @return Snapshot of the session state the host reports.
+     */
+    session_snapshot_t describe(session_t &session);
+
+    /**
+     * @brief Snapshot every session the host currently holds.
+     *
+     * Sessions are copied out under the control server lock and the lock is
+     * released before the caller builds its response, so no other lock is held
+     * across the copy.
+     *
+     * @return One snapshot per session, in no particular order.
+     */
+    std::vector<session_snapshot_t> snapshots();
   }  // namespace session
 }  // namespace stream
