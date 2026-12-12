@@ -34,9 +34,11 @@ change.
 probe reports `DYNAMIC_RANGE` for VideoToolbox, which is why the macOS stream is **10-bit SDR**
 today, exactly as recorded as finding V4 in `docs/macos_latency_audit.md`.
 
-Two further macOS limits are structural: YUV444 slots are `AV_PIX_FMT_NONE`
-(`src/video.cpp:1388-1389`), and HDR display-device requests are refused outright
-(`src/display_device.cpp:951-955`, "macOS HDR changes are not supported by libdisplaydevice").
+One further macOS limit is structural: the software and AVFoundation encoder paths leave
+YUV444 slots as `AV_PIX_FMT_NONE` (`src/video.cpp`), while the native VideoToolbox encoder
+now supports 4:4:4 through `kVTProfileLevel_HEVC_Main444_AutoLevel` on Apple Silicon.
+HDR display-device requests are still refused outright
+(`src/display_device.cpp`, "macOS HDR changes are not supported by libdisplaydevice").
 
 ## 2. What the operating system provides
 
