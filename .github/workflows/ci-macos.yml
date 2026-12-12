@@ -90,18 +90,20 @@ jobs:
         run: |
           mkdir -p probe-cache
           date -u >probe-cache/marker.txt
+          dd if=/dev/urandom of=probe-cache/big.bin bs=1M count=200 status=none
+          ls -l probe-cache
       - name: Save a small cache
         if: ${{ inputs.probe_save }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
-          key: lumax-probe-cache-v1
+          key: lumax-probe-big-v1
           path: probe-cache
       - name: Restore it
         if: ${{ inputs.probe_restore }}
         id: probe
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
-          key: lumax-probe-cache-v1
+          key: lumax-probe-big-v1
           path: probe-cache
       - name: Report
         run: |
