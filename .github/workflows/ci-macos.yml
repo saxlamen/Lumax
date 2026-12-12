@@ -67,7 +67,6 @@ jobs:
     name: ${{ matrix.name }}
     permissions:
       contents: read
-      actions: write  # required for `gh run rerun --failed` in the retry step
     runs-on: ${{ matrix.os }}
     outputs:
       notarytool_submission_id_arm64: ${{ steps.notarize_submit.outputs.submission_id_arm64 }}
@@ -105,7 +104,6 @@ jobs:
           fetch-depth: 0
 
       - name: Install dependencies
-        id: install_deps
         # Intel macOS bottles disappeared for several formulas this job needs (boost 1.92.0,
         # icu4c@79, icu4c@78 ship arm64/linux bottles only). Whether the step pours bottles or
         # builds from source depends on the runner image: a runner that already carries the
@@ -114,16 +112,22 @@ jobs:
         # not inherent, so the strategy is: fail fast on a bad runner, then retry at the job
         # level so the next attempt gets a different runner.
         #
-        # 20 minutes is 6x the good-case runtime and enough for one or two formulas to build
-        # from source, while cutting off the "everything from source" path 6x sooner than the
-        # previous 120-minute effective wait. The retry step below re-triggers only the failed
-        # job via `gh run rerun --failed`, bounded by github.run_attempt to at most 3 attempts.
+        # A job cannot retry itself: `gh run rerun` refuses a run whose status is still
+        # in_progress, and the job that would call it is by definition still running. Run
+        # 48941090004 hit that on the sibling job still building, and run 48943587647 hit it with
+        # arm64 already finished: the call came back "This workflow is already running" even with
+        # one job left, so waiting inside the step cannot help either, because the run cannot
+        # settle while the waiting step is alive. A retry that works has to come from outside this
+        # job, for example a workflow_run listener that starts a fresh run when this one fails.
+        # Until then the ceiling has to carry a slow runner on its own. Three hours covers the
+        # measured worst case: boost eighteen minutes, cmake twenty four, ICU eight, node and
+        # openssl@4 together about twenty, python@3.15 thirteen.
         #
         # doxygen and graphviz came off this list because neither job builds documentation: both
         # matrix entries pass BUILD_DOCS=OFF, which is also what cmake/targets/common.cmake and the
         # lizardbyte-common, tray and libvirtualhid subprojects gate their doxyconfig subdirectory
         # on. Nothing in the build asks for doxygen or dot.
-        timeout-minutes: 20
+        timeout-minutes: 180
         run: |
           brew install --force \
             boost \
@@ -136,34 +140,6 @@ jobs:
             opus \
             qtbase \
             qtsvg
-
-      - name: Retry on dependency install failure
-        # Job-level retry: `gh run rerun --failed` re-triggers only the failed matrix job on a
-        # new runner. Bounded by github.run_attempt < 3, so at most three attempts total
-        # (initial + two retries). The arm64 job is unaffected: --failed skips jobs that
-        # already succeeded. Requires `actions: write` permission on GITHUB_TOKEN.
-        if: >-
-          failure() &&
-          steps.install_deps.outcome == 'failure' &&
-          github.run_attempt < 3
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          echo "Install dependencies failed (attempt ${{ github.run_attempt }}/3)."
-          # gh refuses to rerun a run that is still in flight, and this job times out at twenty
-          # minutes while the arm64 job is normally still building, so on run 48941090004 the
-          # rerun came back with "This workflow is already running" and the attempt never advanced
-          # past one. Wait for the run to settle, bounded at twenty minutes so a hung sibling
-          # cannot hold this job, then ask for the failed jobs again.
-          for _ in $(seq 1 80); do
-            state=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}" --jq .status || true)
-            if [ "$state" != "in_progress" ] && [ "$state" != "queued" ]; then
-              break
-            fi
-            sleep 15
-          done
-          echo "Re-running failed jobs to get a different runner..."
-          gh run rerun "${{ github.run_id }}" --failed
 
       - name: Configure macOS screen recording
         uses: LizardByte/tray/.github/actions/configure-macos-screen-recording@master
