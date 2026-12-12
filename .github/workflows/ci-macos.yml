@@ -97,19 +97,25 @@ jobs:
             : >"probe-cache/many/$((i / 100))/f$i"
           done
           find probe-cache -type f | wc -l
-      - name: Save a small cache
+      - name: Write an absolute path
+        if: ${{ inputs.probe_save }}
+        run: |
+          sudo mkdir -p /opt/probe-abs 2>/dev/null || mkdir -p /opt/probe-abs
+          date -u > /opt/probe-abs/marker.txt
+          ls -l /opt/probe-abs
+      - name: Save it
         if: ${{ inputs.probe_save }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
-          key: macos-15-arm64-brew-cache-v1-102a48bdf82d817a-manyfiles
-          path: probe-cache
+          key: lumax-probe-absolute-v1
+          path: /opt/probe-abs
       - name: Restore it
         if: ${{ inputs.probe_restore }}
         id: probe
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
-          key: macos-15-arm64-brew-cache-v1-102a48bdf82d817a-manyfiles
-          path: probe-cache
+          key: lumax-probe-absolute-v1
+          path: /opt/probe-abs
       - name: Report
         run: |
           cat probe-cache/marker.txt 2>/dev/null || echo "no marker"
