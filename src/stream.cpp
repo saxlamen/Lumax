@@ -1918,7 +1918,8 @@ namespace stream {
         if (now >= next_playout + 20ms) {
           // The receive thread fell behind: skip the missed frames instead of emitting a burst.
           const auto missed_frames = static_cast<std::size_t>(
-            std::chrono::duration_cast<std::chrono::milliseconds>(now - next_playout).count() / 20);
+            std::chrono::duration_cast<std::chrono::milliseconds>(now - next_playout).count() / 20
+          );
           mic_receiver.skip_playout_frames(missed_frames);
           next_playout += std::chrono::milliseconds {20 * missed_frames};
         }
@@ -1933,9 +1934,7 @@ namespace stream {
     };
 
     on_receive = [&](const boost::system::error_code &ec, size_t bytes) {
-      if (ec == asio::error::operation_aborted ||
-          ec == asio::error::bad_descriptor ||
-          ec == sys::errc::not_a_socket) {
+      if (ec == asio::error::operation_aborted || ec == asio::error::bad_descriptor || ec == sys::errc::not_a_socket) {
         // The socket was closed or the io_context stopped; the outer loop ends the thread.
         return;
       }
@@ -1944,8 +1943,7 @@ namespace stream {
         if (ec != sys::errc::connection_refused && ec != sys::errc::connection_reset && ec != asio::error::message_size) {
           BOOST_LOG(warning) << "Microphone receive error: "sv << ec.message();
         }
-      }
-      else if (bytes) {
+      } else if (bytes) {
         mic_receiver.ingest({reinterpret_cast<const std::uint8_t *>(buffer.data()), bytes});
       }
 
@@ -2022,6 +2020,68 @@ namespace stream {
     recvThread(ctx);
     observer.join();
     return matched;
+  }
+
+  /**
+   * @brief Exercise the production microphone receive thread with a real socket.
+   * @param opus_payload Opus packet bytes transmitted with fresh sequence numbers.
+   * @param consumer Consumer registered while the thread runs.
+   * @return True when the thread delivered at least four decoded frames.
+   */
+  bool test_receive_mic_thread(std::span<const std::uint8_t> opus_payload, mic_stream::consumer_t &consumer) {
+    broadcast_ctx_t ctx;
+    ctx.mic_sock.open(udp::v4());
+    ctx.mic_sock.bind(udp::endpoint {asio::ip::address_v4::loopback(), 0});
+
+    auto &receiver = mic_stream::host_receiver();
+    receiver.reset();
+    receiver.set_consumer(&consumer);
+    const auto clear_consumer = util::fail_guard([&receiver]() {
+      receiver.set_consumer(nullptr);
+    });
+
+    udp::socket sender {ctx.mic_io_context};
+    sender.open(udp::v4());
+    const auto endpoint = ctx.mic_sock.local_endpoint();
+
+    // Send twenty packets with fresh sequence numbers and contiguous timestamps so the
+    // timeline anchors once and plays them back to back.
+    for (std::uint16_t sequence = 0; sequence < 20; ++sequence) {
+      std::vector<std::uint8_t> datagram;
+      datagram.reserve(mic_stream::header_size + opus_payload.size());
+      datagram.push_back(0x80);
+      datagram.push_back(mic_stream::packet_type);
+
+      const auto sequence_le = util::endian::little<std::uint16_t>(sequence);
+      datagram.insert(datagram.end(), reinterpret_cast<const std::uint8_t *>(&sequence_le), reinterpret_cast<const std::uint8_t *>(&sequence_le) + sizeof(sequence_le));
+
+      const auto timestamp_le = util::endian::little<std::uint32_t>(static_cast<std::uint32_t>(sequence) * 20);
+      datagram.insert(datagram.end(), reinterpret_cast<const std::uint8_t *>(&timestamp_le), reinterpret_cast<const std::uint8_t *>(&timestamp_le) + sizeof(timestamp_le));
+
+      const auto ssrc_le = util::endian::little<std::uint32_t>(0x12345678u);
+      datagram.insert(datagram.end(), reinterpret_cast<const std::uint8_t *>(&ssrc_le), reinterpret_cast<const std::uint8_t *>(&ssrc_le) + sizeof(ssrc_le));
+
+      datagram.insert(datagram.end(), opus_payload.begin(), opus_payload.end());
+      sender.send_to(asio::buffer(datagram), endpoint);
+    }
+
+    auto shutdown = mail::man->event<bool>(mail::broadcast_shutdown);
+    shutdown->reset();
+    const auto reset_shutdown = util::fail_guard([&shutdown]() {
+      shutdown->reset();
+    });
+
+    // Let the playout timer run long enough to deliver every buffered packet.
+    std::jthread observer {[&]() {
+      std::this_thread::sleep_for(900ms);
+      shutdown->raise(true);
+      ctx.mic_io_context.stop();
+    }};
+
+    micRecvThread(ctx);
+    observer.join();
+
+    return receiver.take_stats().frames_delivered >= 4;
   }
 #endif
 
@@ -2525,8 +2585,7 @@ namespace stream {
     ctx.mic_sock.open(protocol, ec);
     if (ec) {
       BOOST_LOG(warning) << "Couldn't open socket for Microphone server: "sv << ec.message();
-    }
-    else {
+    } else {
       ctx.mic_sock.bind(udp::endpoint(bind_addr, net::map_port(MIC_STREAM_PORT)), ec);
       if (ec) {
         BOOST_LOG(warning) << "Couldn't bind Microphone server to port ["sv << net::map_port(MIC_STREAM_PORT) << "]: "sv << ec.message();

@@ -133,7 +133,8 @@ namespace mic_stream {
       packet_present ? static_cast<opus_int32>(size) : 0,
       samples.data(),
       static_cast<int>(packet_present ? max_packet_samples : frame_samples),
-      0);
+      0
+    );
 
     if (decoded < 0) {
       samples.clear();
@@ -204,7 +205,8 @@ namespace mic_stream {
       // than one packet plus one frame, so a wide packet can fill the buffer.
       const std::int64_t initial_offset = std::max<std::int64_t>(
         static_cast<std::int64_t>(jitter_buffer_frames) * static_cast<std::int64_t>(frame_samples),
-        static_cast<std::int64_t>(nb_samples) + static_cast<std::int64_t>(frame_samples));
+        static_cast<std::int64_t>(nb_samples) + static_cast<std::int64_t>(frame_samples)
+      );
       anchor_sample = next_playout_sample + initial_offset;
 
       expected_restart_sequence.reset();
@@ -316,8 +318,7 @@ namespace mic_stream {
         max_timestamp_ms = header.timestamp_ms;
         last_packet_duration_ms = nb_samples * 1000 / sample_rate;
         expected_restart_sequence.reset();
-      }
-      else {
+      } else {
         // An out-of-order packet that still fits before the playout position belongs to the current timeline,
         // so cancel any restart candidate an expired packet had established.
         expected_restart_sequence.reset();
@@ -328,8 +329,7 @@ namespace mic_stream {
         return false;
       }
 
-      if (overflow_window_start_sample >= 0 &&
-          next_playout_sample - overflow_window_start_sample > overflow_recovery_window_frames * static_cast<std::int64_t>(frame_samples)) {
+      if (overflow_window_start_sample >= 0 && next_playout_sample - overflow_window_start_sample > overflow_recovery_window_frames * static_cast<std::int64_t>(frame_samples)) {
         overflow_events = 0;
         overflow_window_start_sample = -1;
       }
@@ -337,10 +337,7 @@ namespace mic_stream {
       const bool overflow_window_active =
         overflow_window_start_sample >= 0 &&
         next_playout_sample - overflow_window_start_sample <= overflow_recovery_window_frames * static_cast<std::int64_t>(frame_samples);
-      if (overflow_events >= overflow_recovery_threshold &&
-          overflow_window_active &&
-          (last_reanchor_sample < 0 ||
-           next_playout_sample - last_reanchor_sample > overflow_reanchor_cooldown_frames * static_cast<std::int64_t>(frame_samples))) {
+      if (overflow_events >= overflow_recovery_threshold && overflow_window_active && (last_reanchor_sample < 0 || next_playout_sample - last_reanchor_sample > overflow_reanchor_cooldown_frames * static_cast<std::int64_t>(frame_samples))) {
         ++stats.reanchors;
         reset_timeline(header.sequence_number, header.timestamp_ms, nb_samples);
         last_reanchor_sample = next_playout_sample;
@@ -384,7 +381,8 @@ namespace mic_stream {
     const auto nb_samples = opus_packet_get_nb_samples(
       payload.data(),
       static_cast<opus_int32>(payload.size()),
-      static_cast<opus_int32>(sample_rate));
+      static_cast<opus_int32>(sample_rate)
+    );
     if (nb_samples <= 0 || nb_samples > static_cast<int>(max_packet_samples)) {
       ++impl.stats.rejected;
       return false;
@@ -434,14 +432,12 @@ namespace mic_stream {
         }
         impl.packets.erase(due);
         impl.consecutive_plc_frames = 0;
-      }
-      else if (impl.consecutive_plc_frames >= max_consecutive_plc_frames) {
+      } else if (impl.consecutive_plc_frames >= max_consecutive_plc_frames) {
         // A long silent period should not keep concealing; stop until a new packet re-arms the timeline.
         impl.decoder.reset();
         impl.playout_started = false;
         return false;
-      }
-      else {
+      } else {
         const auto count = impl.decoder.decode(nullptr, 0, impl.pending);
         if (count < 0) {
           ++impl.stats.decode_failures;
@@ -461,8 +457,7 @@ namespace mic_stream {
       consumer = impl.consumer.load(std::memory_order_acquire);
       if (consumer) {
         ++impl.stats.frames_delivered;
-      }
-      else {
+      } else {
         ++impl.stats.frames_discarded;
       }
     }

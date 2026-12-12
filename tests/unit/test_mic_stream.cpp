@@ -40,12 +40,10 @@ namespace {
       opus_encoder_destroy(encoder);
       if (bytes > 0) {
         packet.resize(static_cast<std::size_t>(bytes));
-      }
-      else {
+      } else {
         packet.clear();
       }
-    }
-    else if (encoder) {
+    } else if (encoder) {
       opus_encoder_destroy(encoder);
     }
 
@@ -120,31 +118,45 @@ namespace {
   };
 
   /**
-   * @brief Normalized correlation between two equal-length signals.
+   * @brief Best correlation between two signals over a lag sweep.
    *
-   * @param left First signal.
-   * @param right Second signal.
-   * @return Correlation in [-1, 1], or 0 for mismatched lengths or zero energy.
+   * Opus adds an algorithmic delay, so the decoded stream matches the source
+   * shifted by a few hundred samples. The sweep finds that shift; lags with
+   * too little overlap are skipped to avoid small-subset artifacts.
+   *
+   * @param left Reference signal.
+   * @param right Candidate signal.
+   * @param max_lag Largest absolute lag in samples to try.
+   * @param min_overlap Minimum overlapping samples a lag must keep to count.
+   * @return Highest correlation over the sweep, or 0 when nothing overlaps enough.
    */
-  double correlation(std::span<const std::int16_t> left, std::span<const std::int16_t> right) {
-    if (left.size() != right.size() || left.empty()) {
-      return 0.0;
+  double best_correlation(std::span<const std::int16_t> left, std::span<const std::int16_t> right, int max_lag, std::size_t min_overlap) {
+    double best = 0.0;
+    for (int lag = -max_lag; lag <= max_lag; ++lag) {
+      double left_sum = 0.0;
+      double right_sum = 0.0;
+      double cross_sum = 0.0;
+      std::size_t overlap = 0;
+      for (std::size_t index = 0; index < left.size(); ++index) {
+        const auto shifted = static_cast<std::int64_t>(index) + lag;
+        if (shifted < 0 || shifted >= static_cast<std::int64_t>(right.size())) {
+          continue;
+        }
+
+        left_sum += static_cast<double>(left[index]) * left[index];
+        right_sum += static_cast<double>(right[shifted]) * right[shifted];
+        cross_sum += static_cast<double>(left[index]) * right[shifted];
+        ++overlap;
+      }
+
+      if (overlap < min_overlap || left_sum == 0.0 || right_sum == 0.0) {
+        continue;
+      }
+
+      best = std::max(best, cross_sum / std::sqrt(left_sum * right_sum));
     }
 
-    double left_sum = 0.0;
-    double right_sum = 0.0;
-    double cross_sum = 0.0;
-    for (std::size_t index = 0; index < left.size(); ++index) {
-      left_sum += left[index] * left[index];
-      right_sum += right[index] * right[index];
-      cross_sum += static_cast<double>(left[index]) * right[index];
-    }
-
-    if (left_sum == 0.0 || right_sum == 0.0) {
-      return 0.0;
-    }
-
-    return cross_sum / std::sqrt(left_sum * right_sum);
+    return best;
   }
 }  // namespace
 
@@ -185,7 +197,7 @@ TEST(MicStreamHeaderTests, RejectsShortDatagramAndForeignPacketType) {
   const auto datagram = make_datagram(1, 20, payload);
 
   mic_stream::packet_header_t header;
-  EXPECT_FALSE(mic_stream::parse_packet_header({datagram.data(), datagram.size() - 1}, header));
+  EXPECT_FALSE(mic_stream::parse_packet_header({datagram.data(), 11}, header));
   EXPECT_FALSE(mic_stream::parse_packet_header({}, header));
 
   const auto foreign = make_datagram(1, 20, payload, 0x62);
@@ -208,8 +220,9 @@ TEST(MicStreamOpusTests, DecodesTwentyMillisecondPacketToMonoFrame) {
   ASSERT_EQ(decoded, 960);
   ASSERT_EQ(samples.size(), mic_stream::frame_samples);
 
-  // Opus VOIP at 64 kbps keeps a clean tone intact enough to correlate strongly.
-  EXPECT_GT(correlation(samples, pcm), 0.5);
+  // Opus VOIP at 64 kbps keeps a clean tone intact; the best-lag correlation
+  // absorbs the algorithmic delay of the decoder.
+  EXPECT_GT(best_correlation(pcm, samples, 1200, 600), 0.8);
 }
 
 /**
@@ -228,7 +241,11 @@ TEST(MicStreamOpusTests, DecodesSixtyMillisecondPacketTo48kRegardlessOfEncoderRa
   const int decoded = decoder.decode(packet.data(), packet.size(), samples);
   ASSERT_EQ(decoded, 2880);
   ASSERT_EQ(samples.size(), 2880u);
-  EXPECT_GT(correlation(samples, pcm), 0.5);
+
+  // The same tone resampled to the decoder's rate is the reference; the sample
+  // rates differ, so the expected signal is generated at 48 kHz.
+  const auto expected = sine_tone(48000, 2880, 1000.0);
+  EXPECT_GT(best_correlation(expected, samples, 2880, 1500), 0.8);
 }
 
 /**
@@ -306,7 +323,10 @@ TEST(MicStreamReceiverTests, DeliversFramesInSequenceOrder) {
     ASSERT_TRUE(receiver.ingest(make_datagram(sequence, sequence * 20, packet)));
   }
 
-  for (int tick = 0; tick < 9; ++tick) {
+  // The first two ticks fill the jitter buffer; the remaining five deliver the packets.
+  EXPECT_FALSE(receiver.run_playout());
+  EXPECT_FALSE(receiver.run_playout());
+  for (int tick = 0; tick < 5; ++tick) {
     EXPECT_TRUE(receiver.run_playout());
   }
 
@@ -317,9 +337,18 @@ TEST(MicStreamReceiverTests, DeliversFramesInSequenceOrder) {
     delivered.insert(delivered.end(), frame.begin(), frame.end());
   }
 
-  // The codec delay shifts the decoded stream slightly; the correlation stays high
-  // when the delivery order matches the send order and collapses when it does not.
-  EXPECT_GT(correlation(delivered, expected), 0.7);
+  // The codec delay shifts the decoded stream slightly; the best-lag correlation
+  // stays high when the delivery order matches the send order and drops when
+  // two delivered frames are swapped.
+  const auto in_order = best_correlation(expected, delivered, 1200, 3600);
+  std::vector<std::int16_t> swapped = delivered;
+  for (std::size_t index = 0; index < mic_stream::frame_samples; ++index) {
+    std::swap(swapped[index], swapped[mic_stream::frame_samples + index]);
+  }
+  const auto out_of_order = best_correlation(expected, swapped, 1200, 3600);
+
+  EXPECT_GT(in_order, 0.8);
+  EXPECT_GT(in_order, out_of_order);
 }
 
 /**

@@ -26,7 +26,9 @@ extern "C" {
 // local includes
 #include <src/audio.h>
 #include <src/config.h>
+#include <src/network.h>
 #include <src/rtsp.h>
+#include <src/stream.h>
 #include <src/video.h>
 
 /**
@@ -108,6 +110,14 @@ namespace rtsp_stream {
    * @param req Request to handle.
    */
   void cmd_play(rtsp_server_t *, boost::asio::ip::tcp::socket &sock, launch_session_t &session, msg_t &&req);
+
+  /**
+   * @brief Respond to SETUP through the common dispatcher signature.
+   * @param sock Connected client socket.
+   * @param session Launch session.
+   * @param req Parsed SETUP request.
+   */
+  void cmd_setup(rtsp_server_t *, boost::asio::ip::tcp::socket &sock, launch_session_t &session, msg_t &&req);
 }  // namespace rtsp_stream
 
 /**
@@ -282,4 +292,59 @@ TEST(RtspAnnounceTest, ValidatesH263PlusDimensionsAfterApplyingResolutionCap) {
     ASSERT_EQ(read_error, boost::asio::error::eof);
     EXPECT_TRUE(response.starts_with(std::format("RTSP/1.0 {} ", test_case.status))) << response;
   }
+}
+
+/**
+ * @brief SETUP for the microphone stream answers with the mapped microphone port.
+ */
+TEST(RtspSetupTest, MicrophoneSetupReturnsTheMappedMicrophonePort) {
+  using boost::asio::ip::tcp;
+  boost::asio::io_context io;
+  tcp::acceptor acceptor {io, {boost::asio::ip::address_v4::loopback(), 0}};
+  tcp::socket client {io};
+  client.connect(acceptor.local_endpoint());
+  auto server_socket = acceptor.accept();
+
+  auto message = std::format("SETUP rtsp://localhost:47623/gamestream?streamid=mic/0/0 RTSP/1.0\r\nCSeq: 7\r\n\r\n");
+  rtsp_stream::msg_t request {new RTSP_MESSAGE {}};
+  ASSERT_EQ(parseRtspMessage(request.get(), message.data(), message.size()), RTSP_ERROR_SUCCESS);
+
+  rtsp_stream::launch_session_t session {};
+  rtsp_stream::cmd_setup(nullptr, server_socket, session, std::move(request));
+  server_socket.shutdown(tcp::socket::shutdown_send);
+
+  std::string response;
+  boost::system::error_code read_error;
+  boost::asio::read(client, boost::asio::dynamic_buffer(response), read_error);
+
+  ASSERT_EQ(read_error, boost::asio::error::eof) << read_error.message();
+  EXPECT_TRUE(response.starts_with("RTSP/1.0 200 OK")) << response;
+  EXPECT_NE(response.find(std::format("server_port={}", net::map_port(stream::MIC_STREAM_PORT))), std::string::npos) << response;
+}
+
+/**
+ * @brief SETUP for an unknown stream type still answers 404, so the client coping path is unchanged.
+ */
+TEST(RtspSetupTest, UnknownStreamTypeStillAnswersNotFound) {
+  using boost::asio::ip::tcp;
+  boost::asio::io_context io;
+  tcp::acceptor acceptor {io, {boost::asio::ip::address_v4::loopback(), 0}};
+  tcp::socket client {io};
+  client.connect(acceptor.local_endpoint());
+  auto server_socket = acceptor.accept();
+
+  auto message = std::format("SETUP rtsp://localhost:47623/gamestream?streamid=bogus/0/0 RTSP/1.0\r\nCSeq: 8\r\n\r\n");
+  rtsp_stream::msg_t request {new RTSP_MESSAGE {}};
+  ASSERT_EQ(parseRtspMessage(request.get(), message.data(), message.size()), RTSP_ERROR_SUCCESS);
+
+  rtsp_stream::launch_session_t session {};
+  rtsp_stream::cmd_setup(nullptr, server_socket, session, std::move(request));
+  server_socket.shutdown(tcp::socket::shutdown_send);
+
+  std::string response;
+  boost::system::error_code read_error;
+  boost::asio::read(client, boost::asio::dynamic_buffer(response), read_error);
+
+  ASSERT_EQ(read_error, boost::asio::error::eof) << read_error.message();
+  EXPECT_TRUE(response.starts_with("RTSP/1.0 404 NOT FOUND")) << response;
 }
