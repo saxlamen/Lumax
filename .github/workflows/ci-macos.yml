@@ -97,25 +97,28 @@ jobs:
             : >"probe-cache/many/$((i / 100))/f$i"
           done
           find probe-cache -type f | wc -l
-      - name: Write an absolute path
+      - name: Write many named paths
         if: ${{ inputs.probe_save }}
         run: |
-          sudo mkdir -p /opt/probe-abs 2>/dev/null || mkdir -p /opt/probe-abs
-          date -u > /opt/probe-abs/marker.txt
-          ls -l /opt/probe-abs
+          for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30; do
+            mkdir -p "probe-cache/Cellar/icu4c@${n}" "probe-cache/opt/icu4c@${n}"
+            date -u > "probe-cache/Cellar/icu4c@${n}/INSTALL_RECEIPT.json"
+            ln -sfn "../Cellar/icu4c@${n}" "probe-cache/opt/icu4c@${n}"
+          done
+          find probe-cache | wc -l
       - name: Save it
         if: ${{ inputs.probe_save }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
-          key: lumax-probe-absolute-v1
-          path: /opt/probe-abs
+          key: lumax-probe-at-v1
+          path: probe-cache
       - name: Restore it
         if: ${{ inputs.probe_restore }}
         id: probe
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
-          key: lumax-probe-absolute-v1
-          path: /opt/probe-abs
+          key: lumax-probe-at-v1
+          path: probe-cache
       - name: Report
         run: |
           cat probe-cache/marker.txt 2>/dev/null || echo "no marker"
