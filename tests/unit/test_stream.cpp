@@ -12,17 +12,20 @@
 #include <fstream>
 #include <functional>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
 // lib includes
+#include <opus/opus.h>
 #include <rs.h>
 
 // local includes
 #include <src/audio.h>
 #include <src/input.h>
+#include <src/mic_stream.h>
 #include <src/network.h>
 #include <src/platform/virtualhid_input.h>
 #include <src/rtsp.h>
@@ -32,6 +35,7 @@ namespace stream {
   std::vector<uint8_t> concat_and_insert(uint64_t insert_size, uint64_t slice_size, const std::string_view &data1, const std::string_view &data2);
   std::optional<std::pair<std::uint16_t, std::string_view>> parse_control_packet(const ENetPacket &packet);
   bool test_receive_ping_endpoints(bool session_id_pings);
+  bool test_receive_mic_thread(std::span<const std::uint8_t> opus_payload, mic_stream::consumer_t &consumer);
 
   namespace fec {
     /**
@@ -123,6 +127,54 @@ TEST(StreamPingTests, KeepsSessionIdAudioAndVideoSenderEndpointsSeparate) {
   for (int attempt = 0; attempt < 20; ++attempt) {
     ASSERT_TRUE(stream::test_receive_ping_endpoints(true)) << "Attempt " << attempt;
   }
+}
+
+/**
+ * @brief The microphone receive thread decodes client packets and delivers frames to the consumer.
+ */
+TEST(StreamMicTests, ReceiveThreadDeliversDecodedFrames) {
+  // Encode one 20 ms mono packet at the client's settings; a square wave needs no math header.
+  std::vector<std::int16_t> pcm(960);
+  for (int index = 0; index < 960; ++index) {
+    pcm[index] = static_cast<std::int16_t>((index / 48) % 2 == 0 ? 20000 : -20000);
+  }
+
+  int create_error = OPUS_OK;
+  OpusEncoder *encoder = opus_encoder_create(48000, 1, OPUS_APPLICATION_VOIP, &create_error);
+  ASSERT_NE(encoder, nullptr);
+  const auto release_encoder = util::fail_guard([encoder]() {
+    opus_encoder_destroy(encoder);
+  });
+  opus_encoder_ctl(encoder, OPUS_SET_BITRATE(64000));
+  std::vector<std::uint8_t> packet(4000);
+  const int bytes = opus_encode(encoder, pcm.data(), 960, packet.data(), 4000);
+  ASSERT_GT(bytes, 0);
+  packet.resize(static_cast<std::size_t>(bytes));
+
+  class recording_consumer final: public mic_stream::consumer_t {
+  public:
+    /**
+     * @brief Count one delivered frame of the expected width.
+     * @param frame Mono 48 kHz samples delivered by the receive thread.
+     */
+    void on_audio_frame(std::span<const std::int16_t> frame) override {
+      if (frame.size() == mic_stream::frame_samples) {
+        ++delivered;
+      }
+    }
+
+    int delivered {0};  ///< Frames received with the expected width.
+  };
+
+  recording_consumer consumer;
+  for (int attempt = 0; attempt < 3; ++attempt) {
+    consumer.delivered = 0;
+    if (stream::test_receive_mic_thread(packet, consumer)) {
+      break;
+    }
+  }
+
+  EXPECT_TRUE(consumer.delivered >= 4) << "delivered " << consumer.delivered;
 }
 
 TEST(ConcatAndInsertTests, ConcatNoInsertionTest) {
