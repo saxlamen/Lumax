@@ -8,21 +8,6 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
-      cache_lookup_probe:
-        description: Run only the probe job.
-        required: false
-        type: boolean
-        default: false
-      probe_save:
-        description: Save the small probe cache.
-        required: false
-        type: boolean
-        default: false
-      probe_restore:
-        description: Restore the small probe cache.
-        required: false
-        type: boolean
-        default: false
       publish_release:
         description: Sign, notarise and staple the DMG. Needs the Apple secrets to be set.
         required: true
@@ -78,54 +63,7 @@ env:
   PYTHON_VERSION: '3.14'
 
 jobs:
-  cache_lookup_probe:
-    name: Cache lookup probe
-    if: ${{ inputs.cache_lookup_probe }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-    steps:
-      - name: Write the marker
-        run: |
-          mkdir -p probe-cache
-          date -u >probe-cache/marker.txt
-          dd if=/dev/urandom of=probe-cache/big.bin bs=1M count=200 status=none
-          mkdir -p probe-cache/many
-          for i in $(seq 1 20000); do
-            mkdir -p "probe-cache/many/$((i / 100))"
-            : >"probe-cache/many/$((i / 100))/f$i"
-          done
-          find probe-cache -type f | wc -l
-      - name: Write many named paths
-        if: ${{ inputs.probe_save }}
-        run: |
-          for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30; do
-            mkdir -p "probe-cache/Cellar/icu4c@${n}" "probe-cache/opt/icu4c@${n}"
-            date -u > "probe-cache/Cellar/icu4c@${n}/INSTALL_RECEIPT.json"
-            ln -sfn "../Cellar/icu4c@${n}" "probe-cache/opt/icu4c@${n}"
-          done
-          find probe-cache | wc -l
-      - name: Save it
-        if: ${{ inputs.probe_save }}
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
-        with:
-          key: lumax-probe-at-v1
-          path: probe-cache
-      - name: Restore it
-        if: ${{ inputs.probe_restore }}
-        id: probe
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
-        with:
-          key: lumax-probe-at-v1
-          path: probe-cache
-      - name: Report
-        run: |
-          cat probe-cache/marker.txt 2>/dev/null || echo "no marker"
-          echo "cache-hit=${{ steps.probe.outputs.cache-hit }}"
-
   build_dmg:
-    if: ${{ inputs.cache_lookup_probe != true }}
     name: ${{ matrix.name }}
     permissions:
       contents: read
@@ -136,7 +74,7 @@ jobs:
       BREW_FORMULAE: boost cmake node pkgconf icu4c@78 miniupnpc openssl@4 opus qtbase qtsvg
       # The architecture keeps the two Cellars apart, and the counter is bumped whenever the
       # layout of the cached paths changes.
-      BREW_CACHE_PREFIX: ${{ matrix.os }}-${{ matrix.arch }}-brew-cache-v1
+      BREW_CACHE_PREFIX: ${{ matrix.os }}-${{ matrix.arch }}-brew-cache-v2
       # Pinned so the versions the key resolved are the versions brew installs. An automatic
       # update between the two steps would install something the key never described.
       HOMEBREW_NO_AUTO_UPDATE: '1'
@@ -189,8 +127,10 @@ jobs:
           # below is therefore held as one name per line and handed to xargs, which keeps each
           # expansion quoted.
           to_lines() { printf '%s\n' "$1" | tr ' ' '\n' | sed '/^$/d'; }
-          # The dependency field carries a bare name or an object; both name a formula.
-          dependency_filter='[.formulae[] | (.dependencies // [])[] | (if type == "string" then . else .name end)] | unique | .[]'
+          # Both fields carry a bare name or an object; both name a formula. build_dependencies
+          # matters because a formula with no bottle is compiled, and the tools it compiles with
+          # are build dependencies rather than runtime ones.
+          dependency_filter='[.formulae[] | ((.dependencies // []) + (.build_dependencies // []))[] | (if type == "string" then . else .name end)] | unique | .[]'
           version_filter='.formulae[] | "\(.name)=\(.versions.stable // .versions.head // "unknown")"'
 
           requested="$(to_lines "${BREW_FORMULAE}")"
@@ -216,11 +156,16 @@ jobs:
             # Falling back to the previous key keeps a version bump from throwing away every
             # unchanged keg: brew then installs only what the restored Cellar does not have.
             echo "cache_restore_keys=${BREW_CACHE_PREFIX}-"
-            echo "cache_restore_paths<<EOF"
+            # The restore and the save steps must name the same paths. The cache service looks an
+            # entry up by a version hashed from the path list, so a narrow save list and a wider
+            # restore list can never meet: run 49021278459 saved 196 MB under the narrow list and
+            # the job forty four minutes later reported "Cache not found" for it, while a control
+            # cache that named one path in both steps was restored a minute after it was saved.
+            # The whole Cellar is cached rather than a list of formulae because brew installs
+            # beyond what the API declares: on Intel, node pulled llvm, z3 and python@3.15, and
+            # llvm alone ran longer than three hours in run 48980765547.
+            echo "cache_paths<<EOF"
             printf '%s/Cellar\n%s/opt\n' "${brew_root}" "${brew_root}"
-            echo "EOF"
-            echo "cache_formulae<<EOF"
-            printf '%s\n' "${formulae}"
             echo "EOF"
           } >>"${GITHUB_OUTPUT}"
 
@@ -230,14 +175,13 @@ jobs:
         # cached paths have to be subdirectories. Both of them are needed: the receipts brew
         # checks to skip work live inside the kegs in the Cellar, while `brew --prefix` resolves
         # through symlinks in the opt directory that a Cellar-only cache leaves behind, so the
-        # Configure step would find no ICU, OpenSSL or Qt root. Restoring the whole directory
-        # accepts whatever the save step stored, which is why the save step stays narrow.
+        # Configure step would find no ICU, OpenSSL or Qt root.
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         timeout-minutes: 20
         with:
           key: ${{ steps.brew_key.outputs.cache_key }}
           restore-keys: ${{ steps.brew_key.outputs.cache_restore_keys }}
-          path: ${{ steps.brew_key.outputs.cache_restore_paths }}
+          path: ${{ steps.brew_key.outputs.cache_paths }}
 
       - name: Install dependencies
         id: deps
@@ -297,13 +241,10 @@ jobs:
         if: ${{ !cancelled() }}
         timeout-minutes: 10
         env:
-          # The closure the key step resolved, so the cached paths cover the dependencies too.
-          BREW_CLOSURE: ${{ steps.brew_key.outputs.cache_formulae }}
           # The save key hangs the Cellar hash off this, so the two stay in step.
           BREW_PRIMARY_KEY: ${{ steps.brew_key.outputs.cache_key }}
         run: |
           set -eu
-          to_lines() { printf '%s\n' "$1" | tr ' ' '\n' | sed '/^$/d'; }
           brew_root="$(brew --prefix)"
           # Cellar entries are formula names, never paths with spaces.
           # shellcheck disable=SC2012
@@ -311,26 +252,9 @@ jobs:
           # shellcheck disable=SC2012
           current="$(ls -1 "${brew_root}/Cellar" | sed '/^$/d' | sort)"
 
-          # What brew added here is what the cache has to carry, so diff the Cellar rather than
-          # trusting a fixed dependency list. A dependency brew pulled in that the API closure did
-          # not name would otherwise be left out.
+          # A run that installed nothing has nothing new to write, and re-uploading the same
+          # archive on every hit would cost more than the restore saves.
           added="$(comm -13 <(printf '%s\n' "${before}") <(printf '%s\n' "${current}") || true)"
-          names="$(printf '%s\n%s\n' "$(to_lines "${BREW_FORMULAE}")" "$(to_lines "${BREW_CLOSURE}")" |
-            sed '/^$/d' | sort -u)"
-
-          # The keg carries the receipt brew reads to skip the work, and the opt symlink is what
-          # `brew --prefix` resolves through. They live outside each other, so neither one alone
-          # is enough for the Configure step.
-          paths=""
-          while IFS= read -r name; do
-            [[ -n "${name}" ]] || continue
-            if [[ -d "${brew_root}/Cellar/${name}" ]]; then
-              paths="${paths}${brew_root}/Cellar/${name}"$'\n'
-            fi
-            if [[ -L "${brew_root}/opt/${name}" ]]; then
-              paths="${paths}${brew_root}/opt/${name}"$'\n'
-            fi
-          done <<<"${names}"
 
           # The save key carries a hash of the Cellar this run produced. A run that finished more
           # of it than the last one writes an entry of its own, which the next run restores through
@@ -346,9 +270,6 @@ jobs:
           {
             echo "cache_changed=${changed}"
             echo "cache_save_key=${BREW_PRIMARY_KEY}-${cellar_state}"
-            echo "cache_paths<<EOF"
-            printf '%s' "${paths}"
-            echo "EOF"
           } >>"${GITHUB_OUTPUT}"
 
       - name: Save the Homebrew cache
@@ -357,14 +278,14 @@ jobs:
         # of compiles to a link conflict that way. Saving from its own step here also runs when
         # the install step hit its ceiling, which is what lets the Cellar accumulate.
         #
-        # Narrow on purpose: the formulae this job needs are about 743 MB unpacked, where the
-        # whole Cellar compresses to 2.32 GB, and the restore is what every later run pays.
-        if: ${{ !cancelled() && steps.brew_cache.outputs.cache_changed == 'true' && steps.brew_cache.outputs.cache_paths != '' }}
+        # The path list is the one the restore step used, because the cache service looks an entry
+        # up by a version hashed from it. See the key step.
+        if: ${{ !cancelled() && steps.brew_cache.outputs.cache_changed == 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
-        timeout-minutes: 15
+        timeout-minutes: 20
         with:
           key: ${{ steps.brew_cache.outputs.cache_save_key }}
-          path: ${{ steps.brew_cache.outputs.cache_paths }}
+          path: ${{ steps.brew_key.outputs.cache_paths }}
 
       - name: Configure macOS screen recording
         uses: LizardByte/tray/.github/actions/configure-macos-screen-recording@master
