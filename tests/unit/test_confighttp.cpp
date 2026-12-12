@@ -34,6 +34,7 @@
 #include <src/httpcommon.h>
 #include <src/network.h>
 #include <src/nvhttp.h>
+#include <src/pipeline_perf.h>
 #include <src/process.h>
 #include <src/stream.h>
 #include <src/utility.h>
@@ -2267,6 +2268,31 @@ TEST_F(ConfigHttpTest, SaveAppOmitsNullOptionalFieldsAndPreservesConfiguredValue
   }
 }
 
+namespace {
+  /**
+   * @brief Reported pipeline JSON for statistics that hold no samples.
+   *
+   * Tests that do not exercise the timings still have to account for the block the endpoint
+   * reports beside the sessions, so they compare against this instead of repeating its shape.
+   *
+   * @return Every stage reported with a zero duration and no samples.
+   */
+  nlohmann::json no_samples_pipeline() {
+    nlohmann::json pipeline = nlohmann::json::object();
+
+    for (std::size_t index = 0; index < video::pipeline_stage_count; ++index) {
+      pipeline[std::string(video::pipeline_stage_name(static_cast<video::pipeline_stage_e>(index)))] = {
+        {"min_ms", 0.0},
+        {"max_ms", 0.0},
+        {"avg_ms", 0.0},
+        {"samples", 0},
+      };
+    }
+
+    return pipeline;
+  }
+}  // namespace
+
 TEST(SessionsResponseTests, ReportsEveryFieldOfOneSession) {
   const std::vector<stream::session_snapshot_t> snapshots {
     stream::session_snapshot_t {
@@ -2286,6 +2312,7 @@ TEST(SessionsResponseTests, ReportsEveryFieldOfOneSession) {
   const nlohmann::json expected {
     {"status", true},
     {"app", {{"name", "Desktop"}, {"running", true}}},
+    {"pipeline", no_samples_pipeline()},
     {"sessions", {nlohmann::json {
                    {"client_name", "Living Room"},
                    {"address", "192.168.1.42"},
@@ -2300,7 +2327,7 @@ TEST(SessionsResponseTests, ReportsEveryFieldOfOneSession) {
                  }}},
   };
 
-  EXPECT_EQ(confighttp::build_sessions_response(snapshots, "Desktop", true), expected);
+  EXPECT_EQ(confighttp::build_sessions_response(snapshots, "Desktop", true, video::pipeline_stats_t {}), expected);
 }
 
 TEST(SessionsResponseTests, ReportsAnUnsetVirtualDisplayOverrideAsNull) {
@@ -2319,7 +2346,7 @@ TEST(SessionsResponseTests, ReportsAnUnsetVirtualDisplayOverrideAsNull) {
     },
   };
 
-  const auto response = confighttp::build_sessions_response(snapshots, "", false);
+  const auto response = confighttp::build_sessions_response(snapshots, "", false, video::pipeline_stats_t {});
 
   EXPECT_TRUE(response["status"]);
   ASSERT_EQ(response["sessions"].size(), 1U);
@@ -2332,14 +2359,61 @@ TEST(SessionsResponseTests, ReportsAnUnsetVirtualDisplayOverrideAsNull) {
 }
 
 TEST(SessionsResponseTests, ReportsNoSessionsWhenTheHostStreamsNothing) {
-  EXPECT_EQ(confighttp::build_sessions_response({}, "", false), (nlohmann::json {
-                                                                  {"status", true},
-                                                                  {"app", {{"name", ""}, {"running", false}}},
-                                                                  {"sessions", nlohmann::json::array()},
-                                                                }));
+  EXPECT_EQ(confighttp::build_sessions_response({}, "", false, video::pipeline_stats_t {}), (nlohmann::json {
+                                                                                              {"status", true},
+                                                                                              {"app", {{"name", ""}, {"running", false}}},
+                                                                                              {"pipeline", no_samples_pipeline()},
+                                                                                              {"sessions", nlohmann::json::array()},
+                                                                                            }));
 }
 
-TEST_F(ConfigHttpTest, SessionsEndpointReportsTheHostWideApplication) {
+TEST(SessionsResponseTests, ReportsThePipelineTimingsBesideTheSessions) {
+  video::pipeline_perf_t perf;
+  perf.record(video::pipeline_stage_e::ENCODE, 6ms);
+
+  const auto response = confighttp::build_sessions_response({}, "", false, perf.snapshot());
+
+  EXPECT_EQ(response.at("pipeline").at("encode"), (nlohmann::json {
+                                                    {"min_ms", 6.0},
+                                                    {"max_ms", 6.0},
+                                                    {"avg_ms", 6.0},
+                                                    {"samples", 1},
+                                                  }));
+  EXPECT_EQ(response.at("pipeline").at("convert").at("samples"), 0);
+}
+
+TEST(PipelineResponseTests, ReportsEveryStageWithItsAggregate) {
+  video::pipeline_perf_t perf;
+  perf.record(video::pipeline_stage_e::CAPTURE_TO_ENCODE, 2ms);
+  perf.record(video::pipeline_stage_e::CONVERT, 3ms);
+  perf.record(video::pipeline_stage_e::ENCODE, 8ms);
+  perf.record(video::pipeline_stage_e::CAPTURE_TO_BROADCAST, 14ms);
+
+  const nlohmann::json expected {
+    {"capture_to_encode", {{"min_ms", 2.0}, {"max_ms", 2.0}, {"avg_ms", 2.0}, {"samples", 1}}},
+    {"convert", {{"min_ms", 3.0}, {"max_ms", 3.0}, {"avg_ms", 3.0}, {"samples", 1}}},
+    {"encode", {{"min_ms", 8.0}, {"max_ms", 8.0}, {"avg_ms", 8.0}, {"samples", 1}}},
+    {"capture_to_broadcast", {{"min_ms", 14.0}, {"max_ms", 14.0}, {"avg_ms", 14.0}, {"samples", 1}}},
+  };
+
+  EXPECT_EQ(confighttp::build_pipeline_response(perf.snapshot()), expected);
+}
+
+TEST(PipelineResponseTests, ReportsAStageNothingMeasuredAsZero) {
+  const auto response = confighttp::build_pipeline_response(video::pipeline_stats_t {});
+
+  for (const auto &field : {"capture_to_encode", "convert", "encode", "capture_to_broadcast"}) {
+    ASSERT_TRUE(response.contains(field)) << "Missing " << field;
+
+    const auto &stage = response.at(field);
+    EXPECT_DOUBLE_EQ(stage.at("min_ms"), 0.0);
+    EXPECT_DOUBLE_EQ(stage.at("max_ms"), 0.0);
+    EXPECT_DOUBLE_EQ(stage.at("avg_ms"), 0.0);
+    EXPECT_EQ(stage.at("samples"), 0);
+  }
+}
+
+TEST_F(ConfigHttpTest, SessionsEndpointReportsTheHostWideApplicationAndPipelineTimings) {
   SimpleWeb::CaseInsensitiveMultimap headers;
   headers.emplace("Authorization", create_auth_header("testuser", "testpass"));
 
@@ -2358,6 +2432,17 @@ TEST_F(ConfigHttpTest, SessionsEndpointReportsTheHostWideApplication) {
   EXPECT_TRUE(app.at("name").is_string());
   ASSERT_TRUE(app.contains("running"));
   EXPECT_TRUE(app.at("running").is_boolean());
+
+  // The pipeline timings belong to the host as well, and no stream is guaranteed to be running,
+  // so only the reported shape is fixed here.
+  ASSERT_TRUE(body.contains("pipeline"));
+  for (const auto &field : {"capture_to_encode", "convert", "encode", "capture_to_broadcast"}) {
+    ASSERT_TRUE(body.at("pipeline").contains(field)) << "Missing " << field;
+
+    for (const auto &stat : {"min_ms", "max_ms", "avg_ms", "samples"}) {
+      EXPECT_TRUE(body.at("pipeline").at(field).contains(stat)) << "Missing " << field << '.' << stat;
+    }
+  }
 
   ASSERT_TRUE(body.contains("sessions"));
   EXPECT_TRUE(body.at("sessions").is_array());

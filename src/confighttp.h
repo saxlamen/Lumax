@@ -18,6 +18,7 @@
 #include <Simple-Web-Server/server_https.hpp>
 
 // local includes
+#include "pipeline_perf.h"
 #include "stream.h"
 #include "thread_safe.h"
 
@@ -203,15 +204,29 @@ namespace confighttp {
   /**
    * @brief Build the reported stream state from session snapshots.
    *
-   * The application is host-wide state rather than per-session state, so it is
-   * reported once beside the sessions instead of repeated on every entry.
+   * The application and the pipeline timings are host-wide state rather than per-session state,
+   * so each is reported once beside the sessions instead of repeated on every entry.
    *
    * @param snapshots One snapshot per session the host holds.
    * @param app_name Name of the most recently launched application.
    * @param app_running Whether that application is running now.
+   * @param pipeline_stats Min, max, and average of every pipeline stage.
    * @return Reported stream state as JSON.
    */
-  nlohmann::json build_sessions_response(const std::vector<stream::session_snapshot_t> &snapshots, std::string_view app_name, bool app_running);
+  nlohmann::json build_sessions_response(const std::vector<stream::session_snapshot_t> &snapshots, std::string_view app_name, bool app_running, const video::pipeline_stats_t &pipeline_stats);
+
+  /**
+   * @brief Build the reported per-stage timings of the frame pipeline.
+   *
+   * The timings are host-wide: every stream records into one aggregate that no stream resets, so
+   * the reported minimum and maximum are the extremes the host has seen and the sample count says
+   * how many frames the average covers. A stage nothing has been measured for reports a zero
+   * average with no samples.
+   *
+   * @param pipeline_stats Min, max, and average of every pipeline stage.
+   * @return Reported pipeline timings as JSON, keyed by stage name.
+   */
+  nlohmann::json build_pipeline_response(const video::pipeline_stats_t &pipeline_stats);
 
   void getVirtualInputLicense(const resp_https_t &response, const req_https_t &request);
 

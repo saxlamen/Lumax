@@ -56,6 +56,7 @@
 #include "lumax_version.h"
 #include "network.h"
 #include "nvhttp.h"
+#include "pipeline_perf.h"
 #include "platform/common.h"
 #include "platform/permissions.h"
 #include "process.h"
@@ -2202,7 +2203,9 @@ namespace confighttp {
    *
    * Each entry names the client, the address it launched from, its lifecycle state, and
    * what it negotiated, so a misbehaving stream can be diagnosed without reading the log.
-   * The application is host-wide state and is reported once beside the sessions.
+   * The application and the pipeline timings are host-wide state and are reported once beside
+   * the sessions. The timings split the interval between capture and fan-out into its stages,
+   * so a slow stream can be attributed to one part of the pipeline instead of only to a total.
    *
    * The route reads state only, so it authenticates like every other route and needs no CSRF
    * token: a forged cross-origin request changes nothing here, and a browser will not attach
@@ -2220,16 +2223,34 @@ namespace confighttp {
 
     print_req(request);
 
-    send_response(response, build_sessions_response(stream::session::snapshots(), proc::proc.get_last_run_app_name(), proc::proc.running() > 0));
+    send_response(response, build_sessions_response(stream::session::snapshots(), proc::proc.get_last_run_app_name(), proc::proc.running() > 0, video::pipeline_perf().snapshot()));
   }
 
-  nlohmann::json build_sessions_response(const std::vector<stream::session_snapshot_t> &snapshots, std::string_view app_name, bool app_running) {
+  nlohmann::json build_pipeline_response(const video::pipeline_stats_t &pipeline_stats) {
+    nlohmann::json output_tree;
+
+    for (std::size_t index = 0; index < video::pipeline_stage_count; ++index) {
+      const auto &stats = pipeline_stats[index];
+      output_tree[std::string(video::pipeline_stage_name(static_cast<video::pipeline_stage_e>(index)))] = {
+        {"min_ms", stats.min_ms},
+        {"max_ms", stats.max_ms},
+        {"avg_ms", stats.avg_ms},
+        {"samples", stats.samples},
+      };
+    }
+
+    return output_tree;
+  }
+
+  nlohmann::json build_sessions_response(const std::vector<stream::session_snapshot_t> &snapshots, std::string_view app_name, bool app_running, const video::pipeline_stats_t &pipeline_stats) {
     nlohmann::json output_tree;
     output_tree["status"] = true;
     output_tree["app"] = {
       {"name", app_name},
       {"running", app_running},
     };
+
+    output_tree["pipeline"] = build_pipeline_response(pipeline_stats);
 
     output_tree["sessions"] = nlohmann::json::array();
     for (const auto &snapshot : snapshots) {

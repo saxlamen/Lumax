@@ -34,6 +34,7 @@
 #include "input.h"
 #include "logging.h"
 #include "network.h"
+#include "pipeline_perf.h"
 #include "platform/common.h"
 #include "process.h"
 #include "stream.h"
@@ -1996,9 +1997,14 @@ namespace stream {
           return (uint16_t) std::clamp<decltype(duration_us)>((duration_us + 50) / 100, 0, std::numeric_limits<uint16_t>::max());
         };
 
-        uint16_t latency = duration_to_latency(std::chrono::steady_clock::now() - *packet->frame_timestamp);
+        const auto fanout_taken = std::chrono::steady_clock::now();
+        const auto capture_to_fanout = fanout_taken - *packet->frame_timestamp;
+
+        uint16_t latency = duration_to_latency(capture_to_fanout);
         frame_header.frame_processing_latency = latency;
         frame_processing_latency_logger.collect_and_log(latency / 10.);
+
+        video::pipeline_perf().record(video::pipeline_stage_e::CAPTURE_TO_BROADCAST, capture_to_fanout);
       } else {
         frame_header.frame_processing_latency = 0;
       }
