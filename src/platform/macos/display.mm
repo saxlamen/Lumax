@@ -59,8 +59,18 @@ namespace platf {
       return display_id;
     }
 
+    /**
+     * @brief Select the CoreVideo pixel format for the VideoToolbox capture pipeline.
+     *
+     * @param config Stream configuration including chroma sampling and bit depth.
+     * @param is_hdr Whether the display is currently in HDR mode.
+     * @return A CVPixelFormatType matching the requested chroma sampling and depth.
+     */
     OSType videotoolbox_pixel_format(const video::config_t &config, bool is_hdr = false) {
       const auto colorspace {video::colorspace_from_client_config(config, is_hdr)};
+      if (config.chromaSamplingType == 1) {
+        return colorspace.bit_depth == 10 ? kCVPixelFormatType_444YpCbCr10BiPlanarVideoRange : kCVPixelFormatType_444YpCbCr8BiPlanarVideoRange;
+      }
       return colorspace.bit_depth == 10 ? kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange : kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange;
     }
 

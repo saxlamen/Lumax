@@ -26,6 +26,12 @@
 #include "src/utility.h"
 #include "src/video.h"
 
+// Undocumented profile-level constants exported by VideoToolbox.framework but absent from the
+// public SDK headers. They enable HEVC 4:4:4 encoding on Apple Silicon hardware.
+extern CFStringRef kVTProfileLevel_HEVC_Main444_AutoLevel;
+extern CFStringRef kVTProfileLevel_HEVC_Main44410_AutoLevel;
+extern CFStringRef kVTProfileLevel_H264_High444Predictive_AutoLevel;
+
 namespace {
   using namespace std::literals;
 
@@ -92,9 +98,13 @@ namespace {
 
       CFStringRef profile;
       if (codec == kCMVideoCodecType_HEVC) {
-        profile = colorspace.bit_depth == 10 ? kVTProfileLevel_HEVC_Main10_AutoLevel : kVTProfileLevel_HEVC_Main_AutoLevel;
+        if (config.chromaSamplingType == 1) {
+          profile = colorspace.bit_depth == 10 ? kVTProfileLevel_HEVC_Main44410_AutoLevel : kVTProfileLevel_HEVC_Main444_AutoLevel;
+        } else {
+          profile = colorspace.bit_depth == 10 ? kVTProfileLevel_HEVC_Main10_AutoLevel : kVTProfileLevel_HEVC_Main_AutoLevel;
+        }
       } else {
-        profile = kVTProfileLevel_H264_High_AutoLevel;
+        profile = config.chromaSamplingType == 1 ? kVTProfileLevel_H264_High444Predictive_AutoLevel : kVTProfileLevel_H264_High_AutoLevel;
       }
       if (!set_property(kVTCompressionPropertyKey_ProfileLevel, profile, "ProfileLevel"sv) && colorspace.bit_depth == 10) {
         // 10-bit output without the Main10 profile would be broken
@@ -459,7 +469,22 @@ namespace {
     int init(platf::pix_fmt_e pix_fmt, platf::vt::resolution_fn_t resolution_fn, const platf::vt::pixel_format_fn_t &pixel_format_fn) {
       this->resolution_fn = std::move(resolution_fn);
       // Must happen before capture starts; the capture backend snapshots it when the stream is created
-      pixel_format_fn(pix_fmt == platf::pix_fmt_e::p010 ? kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange : kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange);
+      OSType cv_fmt;
+      switch (pix_fmt) {
+        case platf::pix_fmt_e::p010:
+          cv_fmt = kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange;
+          break;
+        case platf::pix_fmt_e::yuv444p16:
+          cv_fmt = kCVPixelFormatType_444YpCbCr10BiPlanarVideoRange;
+          break;
+        case platf::pix_fmt_e::yuv444p:
+          cv_fmt = kCVPixelFormatType_444YpCbCr8BiPlanarVideoRange;
+          break;
+        default:
+          cv_fmt = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange;
+          break;
+      }
+      pixel_format_fn(cv_fmt);
       return 0;
     }
 
@@ -655,7 +680,7 @@ namespace platf::vt {
   }
 
   std::unique_ptr<vt_encode_device_t> make_encode_device(pix_fmt_e pix_fmt, resolution_fn_t resolution_fn, const pixel_format_fn_t &pixel_format_fn) {
-    if (pix_fmt != pix_fmt_e::nv12 && pix_fmt != pix_fmt_e::p010) {
+    if (pix_fmt != pix_fmt_e::nv12 && pix_fmt != pix_fmt_e::p010 && pix_fmt != pix_fmt_e::yuv444p && pix_fmt != pix_fmt_e::yuv444p16) {
       BOOST_LOG(error) << "Unsupported pixel format for the VideoToolbox encoder"sv;
       return nullptr;
     }

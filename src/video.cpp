@@ -1570,8 +1570,8 @@ namespace video {
       platf::mem_type_e::videotoolbox,
       platf::pix_fmt_e::nv12,
       platf::pix_fmt_e::p010,
-      platf::pix_fmt_e::unknown,
-      platf::pix_fmt_e::unknown
+      platf::pix_fmt_e::yuv444p,
+      platf::pix_fmt_e::yuv444p16
     ),
     {
       // Common options
@@ -1608,7 +1608,7 @@ namespace video {
     },
     {},  // MPEG-2
     {},  // H.263+
-    PARALLEL_ENCODING
+    PARALLEL_ENCODING | YUV444_SUPPORT
   };
 #endif
 

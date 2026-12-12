@@ -316,4 +316,33 @@ TEST(VTEncoder, OtherCodecsAndInvalidSizesAreNotCapped) {
   EXPECT_EQ(platf::vt::expected_frame_rate(kCMVideoCodecType_HEVC, 3840, 2160, 120), 120);
   EXPECT_EQ(platf::vt::expected_frame_rate(kCMVideoCodecType_H264, 0, 2160, 120), 120);
 }
+
+TEST(VTEncoder, MakeEncodeDeviceAcceptsYuv444Formats) {
+  int received_format = 0;
+  auto resolution_fn = [](int, int) {
+  };
+  auto pixel_format_fn = [&received_format](int fmt) {
+    received_format = fmt;
+  };
+
+  // yuv444p (8-bit 4:4:4) should map to kCVPixelFormatType_444YpCbCr8BiPlanarVideoRange
+  auto dev_8 = platf::vt::make_encode_device(platf::pix_fmt_e::yuv444p, resolution_fn, pixel_format_fn);
+  EXPECT_NE(dev_8, nullptr);
+  EXPECT_EQ(received_format, static_cast<int>(kCVPixelFormatType_444YpCbCr8BiPlanarVideoRange));
+
+  // yuv444p16 (10-bit 4:4:4) should map to kCVPixelFormatType_444YpCbCr10BiPlanarVideoRange
+  received_format = 0;
+  auto dev_10 = platf::vt::make_encode_device(platf::pix_fmt_e::yuv444p16, resolution_fn, pixel_format_fn);
+  EXPECT_NE(dev_10, nullptr);
+  EXPECT_EQ(received_format, static_cast<int>(kCVPixelFormatType_444YpCbCr10BiPlanarVideoRange));
+}
+
+TEST(VTEncoder, MakeEncodeDeviceRejectsUnknownFormat) {
+  auto resolution_fn = [](int, int) {
+  };
+  auto pixel_format_fn = [](int) {
+  };
+  auto dev = platf::vt::make_encode_device(platf::pix_fmt_e::unknown, resolution_fn, pixel_format_fn);
+  EXPECT_EQ(dev, nullptr);
+}
 #endif
