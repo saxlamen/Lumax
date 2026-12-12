@@ -183,57 +183,78 @@ jobs:
         # icu4c@79, icu4c@78 ship arm64/linux bottles only). That is a policy change, not a
         # runner lottery: six consecutive draws compiled, and every run since 2026-12-12 failed
         # here while three runs on 2026-12-11 succeeded. Rerunning for a better runner cannot
-        # fix it, so the ceiling covers one cold build instead of buying a re-roll.
+        # fix it, so the ceiling buys time for the compile instead.
         #
-        # A cold build has never finished here. Run 48926906063 reached its two hour ceiling,
-        # and run 48972972091 reached seventy five minutes with boost still compiling, after
-        # icu4c@79 (15m), cmake (32m), xz, lz4 and zstd had already cost 56m. Five hours is the
-        # first bound that can contain that, and the platform's six hour job limit is the outer
-        # one; tighten it once a cold run reports its real duration. A restored Cellar makes brew
-        # skip the work instead: the receipt brew reads lives inside the keg, so
-        # `brew install --force cmake` reported "already installed" in 1s on run 48971130674.
-        # --force only bypasses the keg-only and migration checks, so the flag stays.
+        # Five hours, and it is still not enough for a cold Cellar. Run 48980765547 spent 1h39m on
+        # icu4c@79, cmake, boost, openssl@4, python@3.15, z3 and the small ones, then started llvm
+        # for node and was still inside it at 300 minutes; run 48926906063 reached two hours before
+        # the same. No job on a hosted runner outlives six hours, so one run cannot build the cold
+        # Cellar at all and the cache has to accumulate instead: the save step keys on the Cellar
+        # the run produced, so a run that finished more of it than the last one leaves an entry
+        # the next run restores and continues from. brew restarts a formula it was killed inside,
+        # so the granularity is the formula, not the file.
+        #
+        # A restored Cellar makes brew skip the work instead: the receipt brew reads lives inside
+        # the keg, so `brew install --force cmake` reported "already installed" in 1s on run
+        # 48971130674. --force only bypasses the keg-only and migration checks, so it stays.
         #
         # doxygen and graphviz came off this list because neither job builds documentation: both
         # matrix entries pass BUILD_DOCS=OFF, which is also what cmake/targets/common.cmake and the
         # lizardbyte-common, tray and libvirtualhid subprojects gate their doxyconfig subdirectory
         # on. Nothing in the build asks for doxygen or dot.
         timeout-minutes: 300
-        env:
-          # The closure the key step resolved, so the cached paths cover the dependencies too.
-          BREW_CLOSURE: ${{ steps.brew_key.outputs.cache_formulae }}
         run: |
           set -eu
-          # The runner's bash is 3.2: no mapfile, and `read -a` keeps one line only. Lists are
-          # held as one name per line and handed to xargs, which keeps each expansion quoted.
           to_lines() { printf '%s\n' "$1" | tr ' ' '\n' | sed '/^$/d'; }
-
           requested="$(to_lines "${BREW_FORMULAE}")"
           # Intel keeps the Cellar under /usr/local and Apple Silicon under /opt/homebrew.
           brew_root="$(brew --prefix)"
+
+          # The next step decides what to cache, and it has to work after this step is killed by
+          # the ceiling, so the snapshot goes to the job's temp directory instead of an output.
           # Cellar entries are formula names, never paths with spaces.
           # shellcheck disable=SC2012
-          cellar_contents() { ls -1 "${brew_root}/Cellar" | sed '/^$/d' | sort; }
-
-          # What brew adds here is what the cache has to carry, so record the Cellar before the
-          # install rather than trusting a fixed dependency list. A dependency brew pulls in that
-          # the API closure did not name would otherwise be left out of the cache.
-          before="$(cellar_contents)"
+          ls -1 "${brew_root}/Cellar" | sed '/^$/d' | sort >"${RUNNER_TEMP}/brew-cellar-before"
 
           printf '%s\n' "${requested}" | xargs brew install --force
 
-          added="$(comm -13 <(printf '%s\n' "${before}") <(printf '%s\n' "$(cellar_contents)") || true)"
-          names="$(printf '%s\n%s\n%s\n' "${requested}" "$(to_lines "${BREW_CLOSURE}")" "${added}" |
-            sed '/^$/d' | sort -u)"
-
-          # Only worth saving when every formula this job needs is present: a half poured Cellar
-          # restores into a runner that still has to finish the job, and a missing formula is
-          # exactly the case that costs a cold build.
+          # A partial run is worth keeping, so this only reports; the next step decides.
           missing=""
           while IFS= read -r formula; do
             [[ -n "${formula}" ]] || continue
             [[ -n "$(brew list --versions "${formula}" || true)" ]] || missing="${missing} ${formula}"
           done <<<"${requested}"
+          [[ -z "${missing}" ]] || echo "Missing after install:${missing}"
+
+      - name: Describe the Homebrew cache
+        id: brew_cache
+        # A step killed by its ceiling never reaches its own outputs, so the bookkeeping cannot
+        # live in the install step. This one runs after it either way, and whatever brew did
+        # finish is still on the runner, which is what lets a cold Cellar be filled over several
+        # runs rather than in one.
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        env:
+          # The closure the key step resolved, so the cached paths cover the dependencies too.
+          BREW_CLOSURE: ${{ steps.brew_key.outputs.cache_formulae }}
+          # The save key hangs the Cellar hash off this, so the two stay in step.
+          BREW_PRIMARY_KEY: ${{ steps.brew_key.outputs.cache_key }}
+        run: |
+          set -eu
+          to_lines() { printf '%s\n' "$1" | tr ' ' '\n' | sed '/^$/d'; }
+          brew_root="$(brew --prefix)"
+          # Cellar entries are formula names, never paths with spaces.
+          # shellcheck disable=SC2012
+          before="$(cat "${RUNNER_TEMP}/brew-cellar-before" 2>/dev/null || true)"
+          # shellcheck disable=SC2012
+          current="$(ls -1 "${brew_root}/Cellar" | sed '/^$/d' | sort)"
+
+          # What brew added here is what the cache has to carry, so diff the Cellar rather than
+          # trusting a fixed dependency list. A dependency brew pulled in that the API closure did
+          # not name would otherwise be left out.
+          added="$(comm -13 <(printf '%s\n' "${before}") <(printf '%s\n' "${current}") || true)"
+          names="$(printf '%s\n%s\n' "$(to_lines "${BREW_FORMULAE}")" "$(to_lines "${BREW_CLOSURE}")" |
+            sed '/^$/d' | sort -u)"
 
           # The keg carries the receipt brew reads to skip the work, and the opt symlink is what
           # `brew --prefix` resolves through. They live outside each other, so neither one alone
@@ -249,11 +270,20 @@ jobs:
             fi
           done <<<"${names}"
 
-          complete=true
-          [[ -z "${missing}" ]] || complete=false
+          # The save key carries a hash of the Cellar this run produced. A run that finished more
+          # of it than the last one writes an entry of its own, which the next run restores through
+          # the prefix; a run that installed nothing keeps the key it restored and skips the save.
+          # Hashing the kegs rather than the formula versions is what lets a cold Cellar be filled
+          # over several runs.
+          # shellcheck disable=SC2012
+          cellar_state="$(find "${brew_root}/Cellar" -mindepth 2 -maxdepth 2 -type d |
+            sed "s|.*/Cellar/||" | sort | shasum -a 256 | cut -c1-12)"
+
+          changed=false
+          [[ -z "${added}" ]] || changed=true
           {
-            echo "cache_complete=${complete}"
-            [[ -z "${missing}" ]] || echo "Missing after install:${missing}"
+            echo "cache_changed=${changed}"
+            echo "cache_save_key=${BREW_PRIMARY_KEY}-${cellar_state}"
             echo "cache_paths<<EOF"
             printf '%s' "${paths}"
             echo "EOF"
@@ -262,19 +292,17 @@ jobs:
       - name: Save the Homebrew cache
         # actions/cache saves from its post step, which is guarded by `post-if: success()`, so a
         # failure anywhere in the job throws the build away: run 48957591727 lost thirty minutes
-        # of compiles to a link conflict that way. Saving from its own step here keeps the entry
-        # when a later step fails. The action skips the write when the restored key already
-        # matches the primary key, so a cache hit costs nothing, and a step killed by the ceiling
-        # never gets here at all, which is what keeps a half poured Cellar out of the cache.
+        # of compiles to a link conflict that way. Saving from its own step here also runs when
+        # the install step hit its ceiling, which is what lets the Cellar accumulate.
         #
         # Narrow on purpose: the formulae this job needs are about 743 MB unpacked, where the
         # whole Cellar compresses to 2.32 GB, and the restore is what every later run pays.
-        if: ${{ !cancelled() && steps.deps.outputs.cache_complete == 'true' && steps.deps.outputs.cache_paths != '' }}
+        if: ${{ !cancelled() && steps.brew_cache.outputs.cache_changed == 'true' && steps.brew_cache.outputs.cache_paths != '' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         timeout-minutes: 15
         with:
-          key: ${{ steps.brew_key.outputs.cache_key }}
-          path: ${{ steps.deps.outputs.cache_paths }}
+          key: ${{ steps.brew_cache.outputs.cache_save_key }}
+          path: ${{ steps.brew_cache.outputs.cache_paths }}
 
       - name: Configure macOS screen recording
         uses: LizardByte/tray/.github/actions/configure-macos-screen-recording@master
