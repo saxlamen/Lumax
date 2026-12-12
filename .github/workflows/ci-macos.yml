@@ -209,10 +209,16 @@ jobs:
         # lizardbyte-common, tray and libvirtualhid subprojects gate their doxyconfig subdirectory
         # on. Nothing in the build asks for doxygen or dot.
         timeout-minutes: 300
+        env:
+          # The closure the key step resolved, so the dependency install knows what node needs.
+          BREW_CLOSURE: ${{ steps.brew_key.outputs.cache_formulae }}
         run: |
           set -eu
           to_lines() { printf '%s\n' "$1" | tr ' ' '\n' | sed '/^$/d'; }
           requested="$(to_lines "${BREW_FORMULAE}")"
+          closure="$(to_lines "${BREW_CLOSURE}")"
+          # A key step that produced nothing must not leave the install with nothing to do.
+          [[ -n "${closure}" ]] || closure="${requested}"
           # Intel keeps the Cellar under /usr/local and Apple Silicon under /opt/homebrew.
           brew_root="$(brew --prefix)"
 
@@ -222,7 +228,20 @@ jobs:
           # shellcheck disable=SC2012
           ls -1 "${brew_root}/Cellar" | sed '/^$/d' | sort >"${RUNNER_TEMP}/brew-cellar-before"
 
-          printf '%s\n' "${requested}" | xargs brew install --force
+          # node declares rust as a build dependency, rust declares llvm and llvm declares z3,
+          # and on Intel none of the three has a bottle. llvm alone was still building after
+          # three hours in run 48980765547, which is what pushed the cold Cellar past the
+          # ceiling. Everything else is installed normally so brew resolves their own
+          # dependencies, and node alone is installed without its dependency check: node's
+          # configure only needs cargo for V8's Temporal support and degrades without it, and
+          # the runner image already carries a rust, so skipping the check does not remove the
+          # toolchain, only the upgrade that drags llvm in behind it.
+          printf '%s\n' "$(printf '%s\n' "${closure}" | grep -v -x -e node -e rust || true)" |
+            xargs brew install --force
+          if ! brew install --force --ignore-dependencies node; then
+            echo "node without its dependencies failed; installing the full dependency chain."
+            brew install --force node
+          fi
 
           # A partial run is worth keeping, so this only reports; the next step decides.
           missing=""
