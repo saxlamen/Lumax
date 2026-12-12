@@ -33,6 +33,7 @@
 #include "globals.h"
 #include "input.h"
 #include "logging.h"
+#include "mic_stream.h"
 #include "network.h"
 #include "pipeline_perf.h"
 #include "platform/common.h"
@@ -499,11 +500,14 @@ namespace stream {
     std::jthread video_thread;  ///< Thread that sends encoded video packets.
     std::jthread audio_thread;  ///< Thread that sends encoded audio packets.
     std::jthread control_thread;  ///< Thread that runs the ENet control server.
+    std::jthread mic_thread;  ///< Thread that receives client microphone packets.
 
     asio::io_context io_context;  ///< Asio context used by the UDP broadcast sockets.
+    asio::io_context mic_io_context;  ///< Asio context used by the microphone socket, run by the microphone thread.
 
     udp::socket video_sock {io_context};  ///< UDP socket bound for video packet transmission.
     udp::socket audio_sock {io_context};  ///< UDP socket bound for audio packet transmission.
+    udp::socket mic_sock {mic_io_context};  ///< UDP socket bound for client microphone packets.
 
     control_server_t control_server;  ///< ENet server for GameStream control packets.
   };
@@ -1867,6 +1871,103 @@ namespace stream {
     }
   }
 
+  /**
+   * @brief Receive client microphone packets on the host-wide microphone socket.
+   * @details The microphone stream is host-wide rather than per-session, so
+   * this thread is started once per broadcast context and decodes every
+   * packet through the shared mic_stream receiver. A 20 ms playout timer keeps
+   * the timeline running while the client is silent or absent.
+   *
+   * @param ctx Native context object used by the operation or callback.
+   */
+  void micRecvThread(broadcast_ctx_t &ctx) {
+    auto &mic_sock = ctx.mic_sock;
+    auto &mic_io = ctx.mic_io_context;
+    auto broadcast_shutdown_event = mail::man->event<bool>(mail::broadcast_shutdown);
+
+    platf::set_thread_name("stream::mic");
+
+    // This thread owns the receiver timeline, so a fresh broadcast starts from a clean state.
+    auto &mic_receiver = mic_stream::host_receiver();
+    mic_receiver.reset();
+
+    std::array<char, 2048> buffer;
+    udp::endpoint peer;
+    boost::function<void(const boost::system::error_code, size_t)> on_receive;
+    boost::function<void()> schedule_playout;
+    asio::steady_timer playout_timer {mic_io};
+    auto next_playout = std::chrono::steady_clock::now();
+
+    auto schedule_receive = [&]() {
+      if (broadcast_shutdown_event->peek() || !mic_sock.is_open()) {
+        return false;
+      }
+
+      mic_sock.async_receive_from(asio::buffer(buffer), peer, 0, on_receive);
+      return true;
+    };
+
+    schedule_playout = [&]() {
+      playout_timer.expires_at(next_playout);
+      playout_timer.async_wait([&](const boost::system::error_code &ec) {
+        if (ec || broadcast_shutdown_event->peek()) {
+          return;
+        }
+
+        const auto now = std::chrono::steady_clock::now();
+        if (now >= next_playout + 20ms) {
+          // The receive thread fell behind: skip the missed frames instead of emitting a burst.
+          const auto missed_frames = static_cast<std::size_t>(
+            std::chrono::duration_cast<std::chrono::milliseconds>(now - next_playout).count() / 20);
+          mic_receiver.skip_playout_frames(missed_frames);
+          next_playout += std::chrono::milliseconds {20 * missed_frames};
+        }
+
+        if (now >= next_playout) {
+          mic_receiver.run_playout();
+          next_playout += 20ms;
+        }
+
+        schedule_playout();
+      });
+    };
+
+    on_receive = [&](const boost::system::error_code &ec, size_t bytes) {
+      if (ec == asio::error::operation_aborted ||
+          ec == asio::error::bad_descriptor ||
+          ec == sys::errc::not_a_socket) {
+        // The socket was closed or the io_context stopped; the outer loop ends the thread.
+        return;
+      }
+
+      if (ec) {
+        if (ec != sys::errc::connection_refused && ec != sys::errc::connection_reset && ec != asio::error::message_size) {
+          BOOST_LOG(warning) << "Microphone receive error: "sv << ec.message();
+        }
+      }
+      else if (bytes) {
+        mic_receiver.ingest({reinterpret_cast<const std::uint8_t *>(buffer.data()), bytes});
+      }
+
+      if (!schedule_receive()) {
+        return;
+      }
+    };
+
+    while (!broadcast_shutdown_event->peek()) {
+      if (!schedule_receive()) {
+        (void) broadcast_shutdown_event->view(100ms);
+        continue;
+      }
+
+      next_playout = std::chrono::steady_clock::now();
+      schedule_playout();
+      mic_io.run();
+    }
+
+    BOOST_LOG(debug) << "Microphone receive thread ended"sv;
+  }
+
 #ifdef SUNSHINE_TESTS
   /**
    * @brief Exercise production ping routing with concurrent loopback audio and video receives.
@@ -2418,6 +2519,21 @@ namespace stream {
       return -1;
     }
 
+    // The microphone stream is optional: a failed open or bind leaves the client's
+    // microphone packets undelivered, but must not take the video and audio
+    // streams down with it.
+    ctx.mic_sock.open(protocol, ec);
+    if (ec) {
+      BOOST_LOG(warning) << "Couldn't open socket for Microphone server: "sv << ec.message();
+    }
+    else {
+      ctx.mic_sock.bind(udp::endpoint(bind_addr, net::map_port(MIC_STREAM_PORT)), ec);
+      if (ec) {
+        BOOST_LOG(warning) << "Couldn't bind Microphone server to port ["sv << net::map_port(MIC_STREAM_PORT) << "]: "sv << ec.message();
+        ctx.mic_sock.close();
+      }
+    }
+
     ctx.message_queue_queue = std::make_shared<message_queue_queue_t::element_type>(30);
 
     ctx.video_thread = std::jthread {videoBroadcastThread, std::ref(ctx.video_sock)};
@@ -2425,6 +2541,10 @@ namespace stream {
     ctx.control_thread = std::jthread {controlBroadcastThread, &ctx.control_server};
 
     ctx.recv_thread = std::jthread {recvThread, std::ref(ctx)};
+
+    if (ctx.mic_sock.is_open()) {
+      ctx.mic_thread = std::jthread {micRecvThread, std::ref(ctx)};
+    }
 
     return 0;
   }
@@ -2446,9 +2566,11 @@ namespace stream {
 
     ctx.message_queue_queue->stop();
     ctx.io_context.stop();
+    ctx.mic_io_context.stop();
 
     ctx.video_sock.close();
     ctx.audio_sock.close();
+    ctx.mic_sock.close();
 
     video_packets.reset();
     audio_packets.reset();
@@ -2461,6 +2583,10 @@ namespace stream {
     ctx.audio_thread.join();
     BOOST_LOG(debug) << "Waiting for main control thread to end..."sv;
     ctx.control_thread.join();
+    if (ctx.mic_thread.joinable()) {
+      BOOST_LOG(debug) << "Waiting for microphone thread to end..."sv;
+      ctx.mic_thread.join();
+    }
     BOOST_LOG(debug) << "All broadcasting threads ended"sv;
 
     broadcast_shutdown_event->reset();
