@@ -109,7 +109,14 @@ jobs:
         # dependency. Five minutes was not enough for that build and the step was killed
         # mid-make. Requesting icu4c@79 by name fails outright, because the runners only know
         # icu4c@78 and below, so ask for 78 and let boost pull 79 itself.
-        timeout-minutes: 20
+        #
+        # cmake 4.5.1 and icu4c@79 publish arm64 and x86_64 Linux bottles only, so the Intel job
+        # compiles both from source on every run: measured over four attempts of run 48911425074,
+        # ICU took about six minutes, the xz upgrade about two, cmake's bootstrap about nine, and
+        # cmake's own make was still running when the step hit a twenty minute ceiling each time.
+        # Sixty minutes covers that work with headroom; the ceiling, not the code, caused the
+        # failures. arm64 pulls bottles and finishes the step in a couple of minutes.
+        timeout-minutes: 60
         run: |
           brew install --force \
             boost \
