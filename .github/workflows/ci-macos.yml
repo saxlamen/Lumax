@@ -150,6 +150,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           echo "Install dependencies failed (attempt ${{ github.run_attempt }}/3)."
+          # gh refuses to rerun a run that is still in flight, and this job times out at twenty
+          # minutes while the arm64 job is normally still building, so on run 48941090004 the
+          # rerun came back with "This workflow is already running" and the attempt never advanced
+          # past one. Wait for the run to settle, bounded at twenty minutes so a hung sibling
+          # cannot hold this job, then ask for the failed jobs again.
+          for _ in $(seq 1 80); do
+            state=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}" --jq .status || true)
+            if [ "$state" != "in_progress" ] && [ "$state" != "queued" ]; then
+              break
+            fi
+            sleep 15
+          done
           echo "Re-running failed jobs to get a different runner..."
           gh run rerun "${{ github.run_id }}" --failed
 
