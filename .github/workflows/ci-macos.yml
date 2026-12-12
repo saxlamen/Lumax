@@ -146,11 +146,17 @@ jobs:
           [[ -n "${versions}" ]] || versions="${formulae}"
 
           cache_hash="$(printf '%s\n%s\n' "${formulae}" "${versions}" | shasum -a 256 | cut -c1-16)"
+          # Intel uses /usr/local and Apple Silicon /opt/homebrew, so the prefix is read rather
+          # than assumed. Run 48972972091 hardcoded /usr/local and the arm64 job cached nothing.
+          brew_root="$(brew --prefix)"
           {
             echo "cache_key=${BREW_CACHE_PREFIX}-${cache_hash}"
             # Falling back to the previous key keeps a version bump from throwing away every
             # unchanged keg: brew then installs only what the restored Cellar does not have.
             echo "cache_restore_keys=${BREW_CACHE_PREFIX}-"
+            echo "cache_restore_paths<<EOF"
+            printf '%s/Cellar\n%s/opt\n' "${brew_root}" "${brew_root}"
+            echo "EOF"
             echo "cache_formulae<<EOF"
             printf '%s\n' "${formulae}"
             echo "EOF"
@@ -161,7 +167,7 @@ jobs:
         # /usr/local itself is not writable on the runner (root:wheel, touch denied), so the
         # cached paths have to be subdirectories. Both of them are needed: the receipts brew
         # checks to skip work live inside the kegs in the Cellar, while `brew --prefix` resolves
-        # through symlinks in /usr/local/opt that a Cellar-only cache leaves behind, so the
+        # through symlinks in the opt directory that a Cellar-only cache leaves behind, so the
         # Configure step would find no ICU, OpenSSL or Qt root. Restoring the whole directory
         # accepts whatever the save step stored, which is why the save step stays narrow.
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
@@ -169,9 +175,7 @@ jobs:
         with:
           key: ${{ steps.brew_key.outputs.cache_key }}
           restore-keys: ${{ steps.brew_key.outputs.cache_restore_keys }}
-          path: |
-            /usr/local/Cellar
-            /usr/local/opt
+          path: ${{ steps.brew_key.outputs.cache_restore_paths }}
 
       - name: Install dependencies
         id: deps
@@ -200,11 +204,14 @@ jobs:
           # The runner's bash is 3.2: no mapfile, and `read -a` keeps one line only. Lists are
           # held as one name per line and handed to xargs, which keeps each expansion quoted.
           to_lines() { printf '%s\n' "$1" | tr ' ' '\n' | sed '/^$/d'; }
-          # Cellar entries are formula names, never paths with spaces.
-          # shellcheck disable=SC2012
-          cellar_contents() { ls -1 /usr/local/Cellar | sed '/^$/d' | sort; }
 
           requested="$(to_lines "${BREW_FORMULAE}")"
+          # Intel keeps the Cellar under /usr/local and Apple Silicon under /opt/homebrew.
+          brew_root="$(brew --prefix)"
+          # Cellar entries are formula names, never paths with spaces.
+          # shellcheck disable=SC2012
+          cellar_contents() { ls -1 "${brew_root}/Cellar" | sed '/^$/d' | sort; }
+
           # What brew adds here is what the cache has to carry, so record the Cellar before the
           # install rather than trusting a fixed dependency list. A dependency brew pulls in that
           # the API closure did not name would otherwise be left out of the cache.
@@ -231,11 +238,11 @@ jobs:
           paths=""
           while IFS= read -r name; do
             [[ -n "${name}" ]] || continue
-            if [[ -d "/usr/local/Cellar/${name}" ]]; then
-              paths="${paths}/usr/local/Cellar/${name}"$'\n'
+            if [[ -d "${brew_root}/Cellar/${name}" ]]; then
+              paths="${paths}${brew_root}/Cellar/${name}"$'\n'
             fi
-            if [[ -L "/usr/local/opt/${name}" ]]; then
-              paths="${paths}/usr/local/opt/${name}"$'\n'
+            if [[ -L "${brew_root}/opt/${name}" ]]; then
+              paths="${paths}${brew_root}/opt/${name}"$'\n'
             fi
           done <<<"${names}"
 
