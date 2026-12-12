@@ -9,6 +9,76 @@ on:
   workflow_dispatch:
     inputs:
       cache_lookup_probe:
+        description: Run only the probe job.
+        required: false
+        type: boolean
+        default: false
+      probe_save:
+        description: Save the small probe cache.
+        required: false
+        type: boolean
+        default: false
+      probe_restore:
+        description: Restore the small probe cache.
+        required: false
+        type: boolean
+        default: false
+      publish_release:
+        description: Sign, notarise and staple the DMG. Needs the Apple secrets to be set.
+        required: true
+        type: boolean
+        default: false
+      release_version:
+        description: Version to stamp in. Leave empty to derive it from git.
+        required: false
+        type: string
+      release_commit:
+        description: Commit to record. Leave empty to use the one being built.
+        required: false
+        type: string
+  workflow_call:
+    inputs:
+      publish_release:
+        required: true
+        type: boolean
+      release_commit:
+        required: true
+        type: string
+      release_version:
+        required: true
+        type: string
+    secrets:
+      # email address
+      APPLE_ID:
+        required: false
+      # 10-character Team ID
+      APPLE_TEAM_ID:
+        required: false
+      # app-specific password in APPLE_ID's account that must be named "notarytool"
+      # https://support.apple.com/en-us/102654
+      APPLE_NOTARYTOOL_PASSWORD:
+        required: false
+      # Developer ID Application: Full Name (TEAMIDHERE)
+      APPLE_CODESIGN_IDENTITY:
+        required: false
+      # pkcs12 export from Xcode in base64
+      APPLE_DEVELOPER_ID_APPLICATION_CERTIFICATE_BASE64:
+        required: false
+      # pkcs12 password added by Xcode export
+      APPLE_DEVELOPER_ID_APPLICATION_CERTIFICATE_P12_PASSWORD:
+        required: false
+
+env:
+  BRANCH: ${{ github.head_ref || github.ref_name }}
+  BUILD_VERSION: ${{ inputs.release_version }}
+  # A push build has no release_commit input, and an empty COMMIT would leave the version stamp
+  # blank, so fall back to the commit being built.
+  COMMIT: ${{ inputs.release_commit || github.sha }}
+  MACOSX_DEPLOYMENT_TARGET: '15.0'  # Match the minimum version required by the prebuilt macOS dependencies.
+  PYTHON_VERSION: '3.14'
+
+jobs:
+  cache_lookup_probe:
     name: Cache lookup probe
     if: ${{ inputs.cache_lookup_probe }}
     runs-on: ubuntu-latest
@@ -37,7 +107,6 @@ on:
         run: |
           cat probe-cache/marker.txt 2>/dev/null || echo "no marker"
           echo "cache-hit=${{ steps.probe.outputs.cache-hit }}"
-          echo "brew-hit=${{ steps.brew.outputs.cache-hit }}"
 
   build_dmg:
     if: ${{ inputs.cache_lookup_probe != true }}
