@@ -9,6 +9,7 @@
 // standard includes
 #include <array>
 #include <cstdint>
+#include <fstream>
 #include <functional>
 #include <optional>
 #include <string>
@@ -20,7 +21,12 @@
 #include <rs.h>
 
 // local includes
+#include <src/audio.h>
+#include <src/input.h>
 #include <src/network.h>
+#include <src/platform/virtualhid_input.h>
+#include <src/rtsp.h>
+#include <src/stream.h>
 
 namespace stream {
   std::vector<uint8_t> concat_and_insert(uint64_t insert_size, uint64_t slice_size, const std::string_view &data1, const std::string_view &data2);
@@ -36,7 +42,49 @@ namespace stream {
      */
     int max_data_shards(int percentage);
   }  // namespace fec
+
+  namespace session {
+    /**
+     * @brief Name a lifecycle state the way the reported session state does.
+     *
+     * @param state Lifecycle state to name.
+     * @return Lower-case state name.
+     */
+    const char *state_name(state_e state);
+  }  // namespace session
 }  // namespace stream
+
+namespace {
+  /**
+   * @brief Build a stream configuration carrying the negotiated video values.
+   *
+   * @param host_audio Whether the client asked to receive host audio.
+   * @return Stream configuration for the session under test.
+   */
+  stream::config_t make_config(bool host_audio) {
+    stream::config_t config {};
+    config.monitor.width = 2560;
+    config.monitor.height = 1440;
+    config.monitor.framerate = 120;
+    config.monitor.bitrate = 20000;
+    config.audio.flags.set(audio::config_t::HOST_AUDIO, host_audio);
+
+    return config;
+  }
+
+  /**
+   * @brief Build a launch session carrying the key material the allocator reads.
+   *
+   * @return Launch session with the cipher key and IV the session needs.
+   */
+  rtsp_stream::launch_session_t make_launch_session() {
+    rtsp_stream::launch_session_t launch_session {};
+    launch_session.gcm_key.resize(16);
+    launch_session.iv.resize(16);
+
+    return launch_session;
+  }
+}  // namespace
 
 /**
  * @brief Preserve the 8-bit shard limits for disabled, default, and maximum FEC.
@@ -137,4 +185,90 @@ TEST(ControlPacketTests, AcceptsTypeAndPayload) {
   ASSERT_TRUE(message);
   EXPECT_EQ(message->first, 0x0206);
   EXPECT_EQ(message->second, "abc");
+}
+
+TEST(SessionSnapshotTests, ReportsNegotiatedVideoAndLaunchRequests) {
+  auto config = make_config(true);
+  auto launch_session = make_launch_session();
+  launch_session.client_name = "Living Room";
+  launch_session.enable_hdr = true;
+  launch_session.use_vdd = true;
+
+  auto session = stream::session::alloc(config, launch_session);
+  ASSERT_NE(session.get(), nullptr);
+
+  const auto snapshot = stream::session::describe(*session);
+  EXPECT_EQ(snapshot.client_name, "Living Room");
+  EXPECT_EQ(snapshot.state, "stopped");
+  EXPECT_EQ(snapshot.width, 2560);
+  EXPECT_EQ(snapshot.height, 1440);
+  EXPECT_EQ(snapshot.framerate, 120);
+  EXPECT_EQ(snapshot.bitrate_kbps, 20000);
+  EXPECT_TRUE(snapshot.hdr);
+  EXPECT_TRUE(snapshot.host_audio);
+  ASSERT_TRUE(snapshot.virtual_display.has_value());
+  EXPECT_TRUE(*snapshot.virtual_display);
+}
+
+TEST(SessionSnapshotTests, ReportsMissingClientNameAndUnsetVirtualDisplayOverride) {
+  auto config = make_config(false);
+  auto launch_session = make_launch_session();
+
+  auto session = stream::session::alloc(config, launch_session);
+  ASSERT_NE(session.get(), nullptr);
+
+  const auto snapshot = stream::session::describe(*session);
+  EXPECT_EQ(snapshot.client_name, "");
+  EXPECT_EQ(snapshot.address, "");
+  EXPECT_FALSE(snapshot.hdr);
+  EXPECT_FALSE(snapshot.host_audio);
+  EXPECT_FALSE(snapshot.virtual_display.has_value());
+}
+
+TEST(SessionSnapshotTests, NamesEveryLifecycleState) {
+  EXPECT_STREQ(stream::session::state_name(stream::session::state_e::STOPPED), "stopped");
+  EXPECT_STREQ(stream::session::state_name(stream::session::state_e::STARTING), "starting");
+  EXPECT_STREQ(stream::session::state_name(stream::session::state_e::RUNNING), "running");
+  EXPECT_STREQ(stream::session::state_name(stream::session::state_e::STOPPING), "stopping");
+}
+
+// Starting a session allocates platform input, which the global backend must own, so this test
+// installs the same fake backend the gamepad tests use rather than the live one.
+TEST(SessionSnapshotTests, ReportsThePeerAddressWhileTheSessionRuns) {
+  auto platform_input = platf::input();
+  ASSERT_TRUE(platform_input);
+  auto &context = platf::virtualhid::get_input_context(platform_input);
+  context = platf::virtualhid::input_context_t {lvh::BackendKind::fake};
+
+  input::testing::set_platform_input(std::move(platform_input));
+  auto restore_platform_input = util::fail_guard([]() {
+    input::testing::set_platform_input({});
+  });
+
+  auto config = make_config(true);
+  auto launch_session = make_launch_session();
+  launch_session.client_name = "Studio";
+
+  auto session = stream::session::alloc(config, launch_session);
+  ASSERT_NE(session.get(), nullptr);
+  ASSERT_EQ(stream::session::start(*session, "127.0.0.1"), 0);
+
+  // Declared after the backend guard so the session is torn down while the backend still lives.
+  auto stop_session = util::fail_guard([&session]() {
+    stream::session::stop(*session);
+    stream::session::join(*session);
+  });
+
+  EXPECT_EQ(stream::session::describe(*session).state, "running");
+
+  bool found = false;
+  for (const auto &snapshot : stream::session::snapshots()) {
+    if (snapshot.client_name == "Studio") {
+      found = true;
+      EXPECT_EQ(snapshot.address, "127.0.0.1");
+      EXPECT_EQ(snapshot.state, "running");
+    }
+  }
+
+  EXPECT_TRUE(found);
 }

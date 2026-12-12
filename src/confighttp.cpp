@@ -60,6 +60,7 @@
 #include "platform/permissions.h"
 #include "process.h"
 #include "rtsp.h"
+#include "stream.h"
 #include "system_tray.h"
 #include "utility.h"
 #include "uuid.h"
@@ -2197,6 +2198,68 @@ namespace confighttp {
   }
 
   /**
+   * @brief Report the streams the host is running right now.
+   *
+   * Each entry names the client, the address it launched from, its lifecycle state, and
+   * what it negotiated, so a misbehaving stream can be diagnosed without reading the log.
+   * The application is host-wide state and is reported once beside the sessions.
+   *
+   * The route reads state only, so it authenticates like every other route and needs no CSRF
+   * token: a forged cross-origin request changes nothing here, and a browser will not attach
+   * this host's credentials to a request another site did not make.
+   *
+   * @param response The HTTP response object.
+   * @param request The HTTP request object.
+   *
+   * @api_examples{/api/sessions|:| GET|:| null}
+   */
+  void getSessions(const resp_https_t &response, const req_https_t &request) {
+    if (!authenticate(response, request)) {
+      return;
+    }
+
+    print_req(request);
+
+    send_response(response, build_sessions_response(stream::session::snapshots(), proc::proc.get_last_run_app_name(), proc::proc.running() > 0));
+  }
+
+  nlohmann::json build_sessions_response(const std::vector<stream::session_snapshot_t> &snapshots, std::string_view app_name, bool app_running) {
+    nlohmann::json output_tree;
+    output_tree["status"] = true;
+    output_tree["app"] = {
+      {"name", app_name},
+      {"running", app_running},
+    };
+
+    output_tree["sessions"] = nlohmann::json::array();
+    for (const auto &snapshot : snapshots) {
+      auto entry = nlohmann::json {
+        {"client_name", snapshot.client_name},
+        {"address", snapshot.address},
+        {"state", snapshot.state},
+        {"width", snapshot.width},
+        {"height", snapshot.height},
+        {"framerate", snapshot.framerate},
+        {"bitrate_kbps", snapshot.bitrate_kbps},
+        {"hdr", snapshot.hdr},
+        {"host_audio", snapshot.host_audio},
+      };
+
+      if (const auto virtual_display = snapshot.virtual_display) {
+        entry["virtual_display"] = *virtual_display;
+      } else {
+        // A client that sent no override is reported as null rather than as a guess at the
+        // configured default, which the session does not retain.
+        entry["virtual_display"] = nullptr;
+      }
+
+      output_tree["sessions"].push_back(entry);
+    }
+
+    return output_tree;
+  }
+
+  /**
    * @brief Build Virtual HID Broker version and installation status.
    *
    * @return Virtual HID Broker status JSON.
@@ -2620,6 +2683,7 @@ namespace confighttp {
     server.resource["^/api/restart$"]["POST"] = restart;
     server.resource["^/api/permissions$"]["GET"] = getPermissions;
     server.resource["^/api/permissions/request$"]["POST"] = requestPermission;
+    server.resource["^/api/sessions$"]["GET"] = getSessions;
     server.resource["^/api/virtual-input/license$"]["GET"] = getVirtualInputLicense;
     server.resource["^/api/virtual-input/license$"]["POST"] = updateVirtualInputLicense;
     server.resource["^/api/virtual-input/status$"]["GET"] = getVirtualInputStatus;

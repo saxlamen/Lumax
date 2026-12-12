@@ -587,6 +587,11 @@ namespace stream {
     std::string client_name;  ///< Friendly name of the paired client owning the stream.
     std::string input_session_id;  ///< Stable client identity used to retain input devices across resume.
 
+    struct {
+      bool hdr;  ///< Whether the client asked for HDR for this session.
+      std::optional<bool> use_vdd;  ///< Client virtual-display override, empty when the client sent none.
+    } launch;  ///< Launch requests kept so the reported session state can say what the client asked for. The pipeline has already applied them.
+
     safe::mail_raw_t::event_t<bool> shutdown_event;  ///< Event raised when the stream should shut down.
     safe::signal_t controlEnd;  ///< Signal raised when the control channel exits.
 
@@ -2763,6 +2768,8 @@ namespace stream {
       session->client_cert = launch_session.client_cert;
       session->client_name = launch_session.client_name;
       session->input_session_id = launch_session.client_cert.empty() ? launch_session.unique_id : launch_session.client_cert;
+      session->launch.hdr = launch_session.enable_hdr;
+      session->launch.use_vdd = launch_session.use_vdd;
 
       session->config = config;
 
@@ -2848,6 +2855,63 @@ namespace stream {
         }
       }
       return updated;
+    }
+
+    /**
+     * @brief Name a lifecycle state the way the reported session state does.
+     *
+     * @param state Lifecycle state to name.
+     * @return Lower-case state name.
+     */
+    const char *state_name(state_e state) {
+      switch (state) {
+        case state_e::STOPPED:
+          return "stopped";
+        case state_e::STARTING:
+          return "starting";
+        case state_e::RUNNING:
+          return "running";
+        case state_e::STOPPING:
+          return "stopping";
+      }
+
+      return "stopped";
+    }
+
+    session_snapshot_t describe(session_t &session) {
+      return session_snapshot_t {
+        .client_name = session.client_name,
+        .address = session.control.expected_peer_address,
+        .state = state_name(session.state.load(std::memory_order_relaxed)),
+        .width = session.config.monitor.width,
+        .height = session.config.monitor.height,
+        .framerate = session.config.monitor.framerate,
+        .bitrate_kbps = session.config.monitor.bitrate,
+        .hdr = session.launch.hdr,
+        .host_audio = session.config.audio.flags[audio::config_t::HOST_AUDIO],
+        .virtual_display = session.launch.use_vdd,
+      };
+    }
+
+    std::vector<session_snapshot_t> snapshots() {
+      std::vector<session_snapshot_t> reported;
+
+      auto broadcast_ref = broadcast.ref();
+      if (!broadcast_ref) {
+        return reported;
+      }
+
+      // Copy each session out while the lock is held and format after it is released, so no
+      // caller holds this lock across work that can block on another thread.
+      auto lg = broadcast_ref->control_server._sessions.lock();
+      reported.reserve(broadcast_ref->control_server._sessions->size());
+      for (auto *session_p : *broadcast_ref->control_server._sessions) {
+        if (session_p) {
+          reported.push_back(describe(*session_p));
+        }
+      }
+
+      return reported;
     }
   }  // namespace session
 }  // namespace stream
