@@ -8,6 +8,11 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
+      cache_lookup_probe:
+        description: Run only the cache lookup probe.
+        required: false
+        type: boolean
+        default: false
       publish_release:
         description: Sign, notarise and staple the DMG. Needs the Apple secrets to be set.
         required: true
@@ -63,7 +68,28 @@ env:
   PYTHON_VERSION: '3.14'
 
 jobs:
+  cache_lookup_probe:
+    name: Cache lookup probe
+    if: ${{ inputs.cache_lookup_probe }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - id: probe
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          key: macos-15-arm64-brew-cache-v1-102a48bdf82d817a
+          restore-keys: macos-15-arm64-brew-cache-v1-
+          path: |
+            /opt/homebrew/Cellar
+            /opt/homebrew/opt
+      - run: |
+          echo "cache-hit=${{ steps.probe.outputs.cache-hit }}"
+          echo "matched=${{ steps.probe.outputs.cache-matched-key }}"
+
   build_dmg:
+    if: ${{ inputs.cache_lookup_probe != true }}
     name: ${{ matrix.name }}
     permissions:
       contents: read
