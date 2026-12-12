@@ -184,21 +184,20 @@ jobs:
           path: ${{ steps.brew_key.outputs.cache_paths }}
 
       - name: Install dependencies
-        id: deps
         # Intel macOS bottles disappeared for several formulas this job needs (boost 1.92.0,
         # icu4c@79, icu4c@78 ship arm64/linux bottles only). That is a policy change, not a
         # runner lottery: six consecutive draws compiled, and every run since 2026-12-12 failed
         # here while three runs on 2026-12-11 succeeded. Rerunning for a better runner cannot
         # fix it, so the ceiling buys time for the compile instead.
         #
-        # Five hours, and it is still not enough for a cold Cellar. Run 48980765547 spent 1h39m on
-        # icu4c@79, cmake, boost, openssl@4, python@3.15, z3 and the small ones, then started llvm
-        # for node and was still inside it at 300 minutes; run 48926906063 reached two hours before
-        # the same. No job on a hosted runner outlives six hours, so one run cannot build the cold
-        # Cellar at all and the cache has to accumulate instead: the save step keys on the Cellar
-        # the run produced, so a run that finished more of it than the last one leaves an entry
-        # the next run restores and continues from. brew restarts a formula it was killed inside,
-        # so the granularity is the formula, not the file.
+        # The cold cost was never the ten formulae, it was what node drags in behind them. Run
+        # 48980765547 spent 1h39m on icu4c@79, cmake, boost, openssl@4, python@3.15 and the small
+        # ones, then started llvm and was still inside it 300 minutes later; run 48926906063
+        # reached two hours before the same. Installing node without its dependency check takes
+        # rust, llvm and z3 off that path, and 300 minutes stays as the bound for a cold Cellar.
+        # The cache accumulates regardless: the save step keys on the Cellar the run produced, so
+        # a run that finished more of it than the last one leaves an entry the next run restores
+        # and continues from, and brew restarts a formula it was killed inside.
         #
         # A restored Cellar makes brew skip the work instead: the receipt brew reads lives inside
         # the keg, so `brew install --force cmake` reported "already installed" in 1s on run
