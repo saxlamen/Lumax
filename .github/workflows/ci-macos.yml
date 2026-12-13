@@ -312,13 +312,12 @@ jobs:
           [[ -z "${missing}" ]] || echo "Missing after install:${missing}"
 
       - name: Describe the Homebrew cache
-        if: ${{ matrix.brew_cache == 'true' }}
         id: brew_cache
         # A step killed by its ceiling never reaches its own outputs, so the bookkeeping cannot
         # live in the install step. This one runs after it either way, and whatever brew did
         # finish is still on the runner, which is what lets a cold Cellar be filled over several
         # runs rather than in one.
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.brew_cache == 'true' }}
         timeout-minutes: 10
         env:
           # The save key hangs the Cellar hash off this, so the two stay in step.
@@ -353,7 +352,6 @@ jobs:
           } >>"${GITHUB_OUTPUT}"
 
       - name: Save the Homebrew cache
-        if: ${{ matrix.brew_cache == 'true' }}
         # actions/cache saves from its post step, which is guarded by `post-if: success()`, so a
         # failure anywhere in the job throws the build away: run 48957591727 lost thirty minutes
         # of compiles to a link conflict that way. Saving from its own step here also runs when
@@ -361,7 +359,7 @@ jobs:
         #
         # The path list is the one the restore step used, because the cache service looks an entry
         # up by a version hashed from it. See the key step.
-        if: ${{ !cancelled() && steps.brew_cache.outputs.cache_changed == 'true' }}
+        if: ${{ !cancelled() && matrix.brew_cache == 'true' && steps.brew_cache.outputs.cache_changed == 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         timeout-minutes: 20
         with:
