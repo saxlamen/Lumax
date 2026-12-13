@@ -89,14 +89,19 @@ jobs:
           # BUILD_DOCS pulls in third-party/dockle and expects a Doxyfile. This branch has neither
           # the Doxyfile nor the publishing configuration it fed, and a release DMG does not carry
           # API documentation, so leaving it on could only fail the build.
+          # Apple Silicon pours bottles and clears the dependency step in about a minute, so a
+          # cache buys it nothing while every restored Cellar arrives unlinked and has to be
+          # repaired by hand. Only Intel compiles from source, and that is where the cache pays.
           - os: "macos-15"
             name: "macOS-arm64"
             arch: "arm64"
             build_docs: "OFF"
+            brew_cache: "false"
           - os: "macos-15-intel"
             name: "macOS-x86_64"
             arch: "x86_64"
             build_docs: "OFF"
+            brew_cache: "true"
     steps:
       - name: Install Apple certificate
         uses: apple-actions/import-codesign-certs@288b8ec97b82c66b6f2a6baaf7acc8dfbcbe331c  # v7.2.0
@@ -115,6 +120,7 @@ jobs:
           fetch-depth: 0
 
       - name: Resolve the Homebrew cache key
+        if: ${{ matrix.brew_cache == 'true' }}
         id: brew_key
         # The key describes the Cellar the install step needs: every formula below plus every
         # formula they declare, resolved to a name and a version and hashed. A version bump
@@ -177,6 +183,7 @@ jobs:
           } >>"${GITHUB_OUTPUT}"
 
       - name: Restore the Homebrew cache
+        if: ${{ matrix.brew_cache == 'true' }}
         id: brew_restore
         # /usr/local itself is not writable on the runner (root:wheel, touch denied), so the
         # cached paths have to be subdirectories. Both of them are needed: the receipts brew
@@ -218,6 +225,9 @@ jobs:
         env:
           # The closure the key step resolved, so the dependency install knows what node needs.
           BREW_CLOSURE: ${{ steps.brew_key.outputs.cache_formulae }}
+          # Apple Silicon pours bottles in about a minute, so it skips the cache and installs
+          # every formula normally. Only Intel pays for a restored Cellar.
+          BREW_CACHE: ${{ matrix.brew_cache }}
         run: |
           set -eu
           to_lines() { printf '%s\n' "$1" | tr ' ' '\n' | sed '/^$/d'; }
@@ -242,17 +252,23 @@ jobs:
           # configure only needs cargo for V8's Temporal support and degrades without it, and
           # the runner image already carries a rust, so skipping the check does not remove the
           # toolchain, only the upgrade that drags llvm in behind it.
-          printf '%s\n' "$(printf '%s\n' "${closure}" | grep -v -x -e node -e rust || true)" |
-            xargs brew install --force
-          if ! brew install --force --ignore-dependencies node; then
-            echo "node without its dependencies failed; installing the full dependency chain."
-            brew install --force node
+          if [[ "${BREW_CACHE}" == "true" ]]; then
+            # Intel compiles, so node is installed without its dependency check to keep rust, llvm
+            # and z3 off that path. An installed keg leaves brew reporting node already
+            # installed, so the install does not lay down its links and npm stays off PATH while
+            # node itself is present; run 49072308920 printed "npm is not on PATH after linking".
+            # Link it here rather than relying on the closure loop below to reach it.
+            printf '%s\n' "$(printf '%s\n' "${closure}" | grep -v -x -e node -e rust || true)" |
+              xargs brew install --force
+            if ! brew install --force --ignore-dependencies node; then
+              echo "node without its dependencies failed; installing the full dependency chain."
+              brew install --force node
+            fi
+            brew link --force --overwrite node >/dev/null 2>&1 || echo "Could not link node"
+          else
+            # Apple Silicon pours bottles, so let brew resolve every dependency itself.
+            printf '%s\n' "${requested}" | xargs brew install --force
           fi
-          # An installed keg leaves brew reporting node already installed, so the install above
-          # does not lay down its links and npm stays off PATH while node itself is present. Run
-          # 49072308920 printed "npm is not on PATH after linking" for exactly that reason. Link
-          # node here rather than relying on the closure loop below to reach it.
-          brew link --force --overwrite node >/dev/null 2>&1 || echo "Could not link node"
 
           # A restored Cellar carries kegs without their opt symlinks, so brew reports each one
           # installed but unlinked and only prints `brew link` rather than running it. Run
@@ -285,6 +301,7 @@ jobs:
           [[ -z "${missing}" ]] || echo "Missing after install:${missing}"
 
       - name: Describe the Homebrew cache
+        if: ${{ matrix.brew_cache == 'true' }}
         id: brew_cache
         # A step killed by its ceiling never reaches its own outputs, so the bookkeeping cannot
         # live in the install step. This one runs after it either way, and whatever brew did
@@ -325,6 +342,7 @@ jobs:
           } >>"${GITHUB_OUTPUT}"
 
       - name: Save the Homebrew cache
+        if: ${{ matrix.brew_cache == 'true' }}
         # actions/cache saves from its post step, which is guarded by `post-if: success()`, so a
         # failure anywhere in the job throws the build away: run 48957591727 lost thirty minutes
         # of compiles to a link conflict that way. Saving from its own step here also runs when
