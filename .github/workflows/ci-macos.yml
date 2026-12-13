@@ -167,6 +167,13 @@ jobs:
             echo "cache_paths<<EOF"
             printf '%s/Cellar\n%s/opt\n' "${brew_root}" "${brew_root}"
             echo "EOF"
+            # The install step reads this to learn what node needs beyond its own name. Run
+            # 49042576315 left it unset, so the closure fell back to the requested formulas, which
+            # name no dependency: node installed without llhttp and the web UI died loading
+            # libllhttp.9.5.dylib. Emitting the resolved closure is what makes that step complete.
+            echo "cache_formulae<<EOF"
+            printf '%s\n' "${formulae}"
+            echo "EOF"
           } >>"${GITHUB_OUTPUT}"
 
       - name: Restore the Homebrew cache
