@@ -289,8 +289,19 @@ jobs:
           # which says nothing about where the tool went missing. Naming it here puts the cause
           # next to the change that caused it.
           for tool in npm node; do
-            command -v "${tool}" >/dev/null 2>&1 || echo "${tool} is not on PATH after linking"
+            if command -v "${tool}" >/dev/null 2>&1; then
+              echo "${tool} resolves to $(command -v "${tool}")"
+            else
+              echo "${tool} is not on PATH after linking"
+            fi
           done
+          # A keg that brew calls installed but unlinked keeps its binaries out of the prefix, so
+          # print what the prefix actually holds. Run 49074939271 reported node present and npm
+          # absent, which cannot both be true of one formula.
+          echo "opt directory:"
+          ls -1 "${brew_root}/opt" 2>/dev/null | grep -E '^(node|npm)' || echo "  neither node nor npm"
+          echo "prefix bin:"
+          ls -1 "${brew_root}/bin" 2>/dev/null | grep -E '^(node|npm)' || echo "  neither node nor npm"
 
           # A partial run is worth keeping, so this only reports; the next step decides.
           missing=""
