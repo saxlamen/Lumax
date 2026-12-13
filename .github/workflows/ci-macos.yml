@@ -263,6 +263,14 @@ jobs:
               echo "Could not link ${formula}"
           done
 
+          # Report what the link step actually produced. Run 49071209993 linked node without
+          # complaining and Configure then failed three steps later on find_program(NPM npm),
+          # which says nothing about where the tool went missing. Naming it here puts the cause
+          # next to the change that caused it.
+          for tool in npm node; do
+            command -v "${tool}" >/dev/null 2>&1 || echo "${tool} is not on PATH after linking"
+          done
+
           # A partial run is worth keeping, so this only reports; the next step decides.
           missing=""
           while IFS= read -r formula; do
