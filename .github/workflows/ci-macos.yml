@@ -263,24 +263,6 @@ jobs:
           # after qtbase had already failed; this has to run first.
           brew reinstall --force python@3.15 >/dev/null 2>&1 || echo "Could not reinstall python@3.15"
 
-          if [[ "${BREW_CACHE}" == "true" ]]; then
-            # Intel compiles, so node is installed without its dependency check to keep rust, llvm
-            # and z3 off that path. An installed keg leaves brew reporting node already
-            # installed, so the install does not lay down its links and npm stays off PATH while
-            # node itself is present; run 49072308920 printed "npm is not on PATH after linking".
-            # Link it here rather than relying on the closure loop below to reach it.
-            printf '%s\n' "$(printf '%s\n' "${closure}" | grep -v -x -e node -e rust || true)" |
-              xargs brew install --force
-            if ! brew install --force --ignore-dependencies node; then
-              echo "node without its dependencies failed; installing the full dependency chain."
-              brew install --force node
-            fi
-            brew link --force --overwrite node >/dev/null 2>&1 || echo "Could not link node"
-          else
-            # Apple Silicon pours bottles, so let brew resolve every dependency itself.
-            printf '%s\n' "${requested}" | xargs brew install --force
-          fi
-
           # A restored Cellar carries kegs without their opt symlinks, so brew reports each one
           # installed but unlinked and only prints `brew link` rather than running it. Run
           # 49057005904 left thirteen of them unlinked and Configure then failed on
@@ -301,6 +283,25 @@ jobs:
             brew link --force --overwrite "${formula}" >/dev/null 2>&1 ||
               echo "Could not link ${formula}"
           done
+
+
+          if [[ "${BREW_CACHE}" == "true" ]]; then
+            # Intel compiles, so node is installed without its dependency check to keep rust, llvm
+            # and z3 off that path. An installed keg leaves brew reporting node already
+            # installed, so the install does not lay down its links and npm stays off PATH while
+            # node itself is present; run 49072308920 printed "npm is not on PATH after linking".
+            # Link it here rather than relying on the closure loop below to reach it.
+            printf '%s\n' "$(printf '%s\n' "${closure}" | grep -v -x -e node -e rust || true)" |
+              xargs brew install --force
+            if ! brew install --force --ignore-dependencies node; then
+              echo "node without its dependencies failed; installing the full dependency chain."
+              brew install --force node
+            fi
+            brew link --force --overwrite node >/dev/null 2>&1 || echo "Could not link node"
+          else
+            # Apple Silicon pours bottles, so let brew resolve every dependency itself.
+            printf '%s\n' "${requested}" | xargs brew install --force
+          fi
 
           # Report what the link step actually produced. Run 49071209993 linked node without
           # complaining and Configure then failed three steps later on find_program(NPM npm),
