@@ -171,8 +171,12 @@ jobs:
             # The whole Cellar is cached rather than a list of formulae because brew installs
             # beyond what the API declares: on Intel, node pulled llvm, z3 and python@3.15, and
             # llvm alone ran longer than three hours in run 48980765547.
+            # The prefix lib holds what brew installs outside a keg, and python's site-packages
+            # lives there. Run 49080229427 restored a Cellar whose python reported "No module
+            # named pip", because the module python3.15 -m pip resolves to sits in the prefix and
+            # not in the keg. It costs 253 MB against the Cellar's 7.2 GB.
             echo "cache_paths<<EOF"
-            printf '%s/Cellar\n%s/opt\n' "${brew_root}" "${brew_root}"
+            printf '%s/Cellar\n%s/opt\n%s/lib\n' "${brew_root}" "${brew_root}" "${brew_root}"
             echo "EOF"
             # The install step reads this to learn what node needs beyond its own name. Run
             # 49042576315 left it unset, so the closure fell back to the requested formulas, which
