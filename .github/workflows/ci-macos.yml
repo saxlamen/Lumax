@@ -270,6 +270,12 @@ jobs:
               brew install --force node
             fi
             brew link --force --overwrite node >/dev/null 2>&1 || echo "Could not link node"
+
+            # A restored Cellar leaves python importable but missing pip.__main__, so
+            # "python3.15 -m pip" fails and gobject-introspection cannot build. Run 49086298935
+            # reported exactly that after run 49080229427 had reported the module absent
+            # altogether. Reinstalling rebuilds the site-packages rather than trusting the keg.
+            brew reinstall --force python@3.15 >/dev/null 2>&1 || echo "Could not reinstall python@3.15"
           else
             # Apple Silicon pours bottles, so let brew resolve every dependency itself.
             printf '%s\n' "${requested}" | xargs brew install --force
