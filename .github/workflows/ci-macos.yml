@@ -278,7 +278,14 @@ jobs:
           # One formula per invocation: a single xargs hands the whole list to one brew, so the
           # first refusal stops the rest and `|| true` hides it. Run 49069322765 linked nothing,
           # which is why Configure still reported "Package 'miniupnpc' not found".
-          printf '%s\n' "${closure}" | while IFS= read -r formula; do
+          # Link everything in the Cellar rather than the resolved closure. The closure lists
+          # only the direct dependencies of the requested formulae, so run 49076265842 linked
+          # glib but not gobject-introspection, which is glib's own dependency, and qtbase then
+          # failed with "/usr/local/opt/gobject-introspection not present or broken". Recursing
+          # the dependency graph would fix the same gap; walking the Cellar covers every keg a
+          # restored cache happens to carry, including ones brew pulled in itself.
+          # shellcheck disable=SC2012
+          ls -1 "${brew_root}/Cellar" | while IFS= read -r formula; do
             [[ -n "${formula}" ]] || continue
             brew link --force --overwrite "${formula}" >/dev/null 2>&1 ||
               echo "Could not link ${formula}"
