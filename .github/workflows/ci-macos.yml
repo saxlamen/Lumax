@@ -249,6 +249,13 @@ jobs:
             brew install --force node
           fi
 
+          # A restored Cellar carries kegs without their opt symlinks, so brew reports each one
+          # installed but unlinked and only prints `brew link` rather than running it. Run
+          # 49057005904 left thirteen of them unlinked and Configure then failed on
+          # "Package 'miniupnpc' not found", because pkg-config and CMake resolve through those
+          # symlinks. Link the whole closure so the restored Cellar behaves like a fresh install.
+          printf '%s\n' "${closure}" | xargs brew link --force --overwrite 2>/dev/null || true
+
           # A partial run is worth keeping, so this only reports; the next step decides.
           missing=""
           while IFS= read -r formula; do
