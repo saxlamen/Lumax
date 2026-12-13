@@ -133,15 +133,16 @@ jobs:
           # below is therefore held as one name per line and handed to xargs, which keeps each
           # expansion quoted.
           to_lines() { printf '%s\n' "$1" | tr ' ' '\n' | sed '/^$/d'; }
-          # Both fields carry a bare name or an object; both name a formula. build_dependencies
-          # matters because a formula with no bottle is compiled, and the tools it compiles with
-          # are build dependencies rather than runtime ones.
-          dependency_filter='[.formulae[] | ((.dependencies // []) + (.build_dependencies // []))[] | (if type == "string" then . else .name end)] | unique | .[]'
           version_filter='.formulae[] | "\(.name)=\(.versions.stable // .versions.head // "unknown")"'
 
           requested="$(to_lines "${BREW_FORMULAE}")"
-          top_level="$(printf '%s\n' "${requested}" | xargs brew info --json=v2 --formula || true)"
-          dependencies="$(jq -r "${dependency_filter}" <<<"${top_level}" | sed '/^$/d' || true)"
+          # brew deps walks the graph, which the formulae JSON does not: it lists only what each
+          # formula declares, one level deep. Run 49076265842 therefore collected glib but not
+          # gobject-introspection, which is harfbuzz's build dependency two levels down, and
+          # qtbase failed with "/usr/local/opt/gobject-introspection not present or broken".
+          # --include-build covers the tools a formula compiles with, which is where the missing
+          # entry lived.
+          dependencies="$(printf '%s\n' "${requested}" | xargs brew deps --include-build 2>/dev/null | sed '/^$/d' || true)"
           # What this job needs, as one list: what was asked for plus the closure they declare.
           formulae="$(printf '%s\n%s\n' "${requested}" "${dependencies}" | sed '/^$/d' | sort -u)"
 
