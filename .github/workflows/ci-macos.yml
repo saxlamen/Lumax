@@ -254,7 +254,14 @@ jobs:
           # 49057005904 left thirteen of them unlinked and Configure then failed on
           # "Package 'miniupnpc' not found", because pkg-config and CMake resolve through those
           # symlinks. Link the whole closure so the restored Cellar behaves like a fresh install.
-          printf '%s\n' "${closure}" | xargs brew link --force --overwrite 2>/dev/null || true
+          # One formula per invocation: a single xargs hands the whole list to one brew, so the
+          # first refusal stops the rest and `|| true` hides it. Run 49069322765 linked nothing,
+          # which is why Configure still reported "Package 'miniupnpc' not found".
+          printf '%s\n' "${closure}" | while IFS= read -r formula; do
+            [[ -n "${formula}" ]] || continue
+            brew link --force --overwrite "${formula}" >/dev/null 2>&1 ||
+              echo "Could not link ${formula}"
+          done
 
           # A partial run is worth keeping, so this only reports; the next step decides.
           missing=""
