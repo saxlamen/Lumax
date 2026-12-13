@@ -248,6 +248,11 @@ jobs:
             echo "node without its dependencies failed; installing the full dependency chain."
             brew install --force node
           fi
+          # An installed keg leaves brew reporting node already installed, so the install above
+          # does not lay down its links and npm stays off PATH while node itself is present. Run
+          # 49072308920 printed "npm is not on PATH after linking" for exactly that reason. Link
+          # node here rather than relying on the closure loop below to reach it.
+          brew link --force --overwrite node >/dev/null 2>&1 || echo "Could not link node"
 
           # A restored Cellar carries kegs without their opt symlinks, so brew reports each one
           # installed but unlinked and only prints `brew link` rather than running it. Run
