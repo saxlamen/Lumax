@@ -161,27 +161,6 @@ namespace audio {
   }
 
   /**
-   * @brief Minimum spacing between reports of samples discarded by the bounded sample queue.
-   */
-  constexpr auto overflow_report_interval = 10s;
-
-  /**
-   * @brief Report audio samples the bounded queue discarded because the encoder thread fell behind.
-   *
-   * @param samples Sample queue feeding the encoder thread.
-   * @param reported_out Discard count already reported; updated to the current total.
-   */
-  void report_queue_overflows(safe::queue_t<std::vector<float>> &samples, std::uint64_t &reported_out) {
-    const auto total = samples.overflow_count();
-    if (total == reported_out) {
-      return;
-    }
-
-    BOOST_LOG(warning) << "Audio: "sv << (total - reported_out) << " samples discarded since the last report, "sv << total << " total"sv;
-    reported_out = total;
-  }
-
-  /**
    * @brief Run the capture loop for this backend.
    */
   void capture(safe::mail_t mail, config_t config, stream::session_t *channel_data) {

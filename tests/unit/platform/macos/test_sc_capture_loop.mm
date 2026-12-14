@@ -156,8 +156,11 @@ namespace {
   public:
     bool handed_out_frame = false;  ///< Set once one frame has been taken.
 
-    bool start() override {
+    bool start(bool) override {
       return true;
+    }
+
+    void update_cursor_visibility(bool) override {
     }
 
     void wait_frame(std::chrono::nanoseconds) override {

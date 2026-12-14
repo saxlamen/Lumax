@@ -978,8 +978,9 @@ namespace rtsp_stream {
 
     std::stringstream ss;
 
-    // Tell the client about our supported features
-    auto caps = (uint32_t) platf::get_capabilities() | platf::platform_caps::bitrate_callback | platf::platform_caps::controller_model;
+    // Tell the client about our supported features. Keep 0x04 reserved for clipboard_text so
+    // external clients that read bit 0x04 as clipboard sync stay gated by clipboard_sync.
+    auto caps = (uint32_t) platf::get_capabilities() | platf::platform_caps::bitrate_callback;
 #ifdef __APPLE__
     if (config::input.clipboard_sync) {
       caps |= platf::platform_caps::clipboard_text | platf::platform_caps::clipboard_image;

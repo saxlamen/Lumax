@@ -532,6 +532,9 @@ TEST_F(InputGamepadSessionTest, ReusesGamepadsAcrossPauseAndDestroysThemOnTermin
  * @brief One negotiated arrival creates one matching device even when the client clears other slots.
  */
 TEST_F(InputGamepadSessionTest, AllocatesOnlyTheNegotiatedController) {
+  if (!virtual_hid_backend_reachable()) {
+    GTEST_SKIP() << "Virtual HID Broker is not licensed, so macOS does not route gamepads through libvirtualhid";
+  }
   config::input.gamepad = "auto";
   config::input.gamepad_driver = config::GAMEPAD_DRIVER_VIRTUALHID;
   auto stream_input = input::alloc(std::make_shared<safe::mail_raw_t>(), "negotiated-controller");
