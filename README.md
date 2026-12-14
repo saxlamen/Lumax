@@ -74,8 +74,11 @@ targets 15.0 anyway this costs nothing today, but it is why the requirement is s
 | Encoding | A dedicated VideoToolbox encoder module, including dynamic bitrate. |
 | Clipboard | Bidirectional clipboard sync between host and client. VoidLink carries text and images; Artemis carries text. See [Client support](#-client-support-voidlink). |
 | Gamepad descriptor | A choice of standard Xbox (Usage 0x05) or generic joystick (Usage 0x04) presentation. |
-| Virtual display lifecycle | Displays are reused across sessions and keep their scaling through rebuilds via a deterministic serial. |
-| Packaging | A DMG with a checkbox installer and selectable provisioning profiles, signed and notarised when a Developer ID identity is configured, and checked end to end after the build. |
+| Virtual display lifecycle | Displays are reused across sessions, keep their scaling through rebuilds via a deterministic serial, and support `Keep Always On` / `Keep as Main Display` persistence (`LaunchAgent` IPC with automatic state restoration across restarts/updates and self-cleanup on uninstall). |
+| Virtual microphone (`LumaxMic`) | Receives client microphone Opus audio and feeds a native CoreAudio HAL virtual microphone (`LumaxMic.driver`) manageable directly from the menu bar or Web UI. |
+| Power & updates | Holds an `IOPMAssertion` (`Prevent Sleep`, toggleable from the tray) during operation, and integrates Sparkle 2 signed auto-updates with helper handoff. |
+| Web UI & diagnostics | Frequency-ordered settings tabs, macOS Virtual Devices controls (`Troubleshooting`), and `GET /api/sessions` with per-stage pipeline timing metrics. |
+| Packaging | A DMG with a streamlined installer/updater, Developer ID signing and notarisation, and a pure native macOS bundle free of Qt and ICU runtimes. |
 
 ## 📱 Client support: VoidLink
 

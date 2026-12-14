@@ -71,8 +71,11 @@ Core Audio taps，需要 macOS 14 或更新。因為 Lumax 本來就要求 15.0�
 | 編解碼 | 獨立的 VideoToolbox 編解碼模組，含動態位元速率。 |
 | 剪貼簿 | 主機與用戶端之間的雙向剪貼簿同步。 |
 | 手把描述符 | 可選標準 Xbox（Usage 0x05）或通用搖桿（Usage 0x04）的呈現方式。 |
-| 虛擬螢幕生命週期 | 螢幕可跨工作階段重用，並透過確定性序號在重建後保持縮放設定。 |
-| 打包 | 附 checkbox 安裝精靈與可選描述檔（provisioning profile）的 DMG；有設定 Developer ID 身分時會簽名並公證，build 完會自己驗一遍。 |
+| 虛擬螢幕生命週期 | 螢幕可跨工作階段重用、透過確定性序號保持縮放設定，並支援 `Keep Always On`／`Keep as Main Display` 持久化（透過 `LaunchAgent` IPC 在重啟／更新後自動恢復狀態，刪除 App 時自動清理）。 |
+| 虛擬麥克風（`LumaxMic`） | 接收用戶端麥克風 Opus 音訊，透過原生 CoreAudio HAL 虛擬麥克風驅動（`LumaxMic.driver`）提供給 macOS 應用程式使用，可於選單列或 Web UI 一鍵管理。 |
+| 電源與自動更新 | 執行期間預設透過 `IOPMAssertion` 防止主機閒置休眠（可於選單列切換），並整合 Sparkle 2 簽章自動更新與 helper 平滑換版。 |
+| Web UI 與診斷 | 依使用頻率最佳化設定分頁、於疑難排解頁提供 macOS 虛擬裝置即時管理，並透過 `GET /api/sessions` 回報各階段串流管線耗時。 |
+| 打包 | 附精簡安裝／更新精靈的 DMG、支援 Developer ID 簽名與公證，且為完全移除 Qt 與 ICU runtime 的純原生 macOS 應用程式。 |
 
 ## 📱 用戶端支援：VoidLink
 
