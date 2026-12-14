@@ -43,7 +43,7 @@
           <ul class="nav config-nav-list">
             <li class="nav-item" v-for="tab in generalTabs" :key="tab.id">
               <button type="button" class="nav-link" :class="{'active': tab.id === currentTab}"
-                @click="currentTab = tab.id">
+                @click="selectTab(tab.id)">
                 <component :is="getTabIcon(tab.id)" :size="18" class="icon"></component>
                 {{ $t(tab.nameKey) }}
               </button>
@@ -54,7 +54,7 @@
             <ul class="nav config-nav-list">
               <li class="nav-item" v-for="tab in encoderTabs" :key="tab.id">
                 <button type="button" class="nav-link" :class="{'active': tab.id === currentTab}"
-                  @click="currentTab = tab.id">
+                  @click="selectTab(tab.id)">
                   <component :is="getTabIcon(tab.id)" :size="18" class="icon"></component>
                   {{ $t(tab.nameKey) }}
                 </button>
@@ -387,6 +387,13 @@
             });
           }
         });
+      },
+      selectTab(tabId) {
+        if (this.searchQuery) {
+          this.searchQuery = '';
+          this.handleSearch();
+        }
+        this.currentTab = tabId;
       },
       handleSearch() {
         // Clear all highlighting

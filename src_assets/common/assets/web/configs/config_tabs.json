@@ -13,33 +13,6 @@
     }
   },
   {
-    "id": "input",
-    "nameKey": "config.category_input",
-    "options": {
-      "controller": "enabled",
-      "clipboard_sync": "enabled",
-      "gamepad_driver": "",
-      "macos_hid_gamepad_mode": "standard",
-      "gamepad": "auto",
-      "ds4_back_as_touchpad_click": "enabled",
-      "motion_as_ds4": "enabled",
-      "touchpad_as_ds4": "enabled",
-      "virtualhid_randomize_mac": "enabled",
-      "back_button_timeout": -1,
-      "keyboard": "enabled",
-      "key_repeat_delay": 500,
-      "key_repeat_frequency": 24.9,
-      "always_send_scancodes": "enabled",
-      "key_rightalt_to_key_win": "disabled",
-      "mouse": "enabled",
-      "high_resolution_scrolling": "enabled",
-      "macos_smooth_scrolling": "enabled",
-      "macos_smooth_scrolling_diagnostics": "disabled",
-      "native_pen_touch": "enabled",
-      "keybindings": "[0x10,0xA0,0x11,0xA2,0x12,0xA4]"
-    }
-  },
-  {
     "id": "av",
     "nameKey": "config.category_audio_video",
     "options": {
@@ -72,6 +45,33 @@
     }
   },
   {
+    "id": "input",
+    "nameKey": "config.category_input",
+    "options": {
+      "controller": "enabled",
+      "clipboard_sync": "enabled",
+      "gamepad_driver": "",
+      "macos_hid_gamepad_mode": "standard",
+      "gamepad": "auto",
+      "ds4_back_as_touchpad_click": "enabled",
+      "motion_as_ds4": "enabled",
+      "touchpad_as_ds4": "enabled",
+      "virtualhid_randomize_mac": "enabled",
+      "back_button_timeout": -1,
+      "keyboard": "enabled",
+      "key_repeat_delay": 500,
+      "key_repeat_frequency": 24.9,
+      "always_send_scancodes": "enabled",
+      "key_rightalt_to_key_win": "disabled",
+      "mouse": "enabled",
+      "high_resolution_scrolling": "enabled",
+      "macos_smooth_scrolling": "enabled",
+      "macos_smooth_scrolling_diagnostics": "disabled",
+      "native_pen_touch": "enabled",
+      "keybindings": "[0x10,0xA0,0x11,0xA2,0x12,0xA4]"
+    }
+  },
+  {
     "id": "network",
     "nameKey": "config.category_network",
     "options": {
@@ -90,18 +90,6 @@
     }
   },
   {
-    "id": "files",
-    "nameKey": "config.category_config_files",
-    "options": {
-      "file_apps": "",
-      "credentials_file": "",
-      "log_path": "",
-      "pkey": "",
-      "cert": "",
-      "file_state": ""
-    }
-  },
-  {
     "id": "advanced",
     "nameKey": "config.category_advanced",
     "options": {
@@ -115,6 +103,18 @@
       "capture": "",
       "fp16_sdr_gamma_encoded": "disabled",
       "encoder": ""
+    }
+  },
+  {
+    "id": "files",
+    "nameKey": "config.category_config_files",
+    "options": {
+      "file_apps": "",
+      "credentials_file": "",
+      "log_path": "",
+      "pkey": "",
+      "cert": "",
+      "file_state": ""
     }
   },
   {

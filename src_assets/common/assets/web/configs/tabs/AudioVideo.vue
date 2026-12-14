@@ -18,6 +18,21 @@ const config = ref(props.config)
 
 <template>
   <div id="audio-video" class="config-page">
+    <Checkbox v-if="platform === 'macos'"
+              class="mb-3"
+              id="virtual_display"
+              locale-prefix="config"
+              v-model="config.virtual_display"
+              default="true"
+    ></Checkbox>
+    <Checkbox v-if="platform === 'macos'"
+              class="mb-3"
+              id="show_cursor"
+              locale-prefix="config"
+              v-model="config.show_cursor"
+              default="true"
+    ></Checkbox>
+
     <!-- Audio Sink -->
     <div class="mb-3">
       <label for="audio_sink" class="form-label">{{ $t('config.audio_sink') }}</label>
@@ -39,8 +54,7 @@ const config = ref(props.config)
             <pre>pactl list short sinks</pre>
           </template>
           <template #macos>
-            <a href="https://github.com/mattingalls/Soundflower" target="_blank">Soundflower</a><br>
-            <a href="https://github.com/ExistentialAudio/BlackHole" target="_blank">BlackHole</a>.
+            <a href="https://github.com/ExistentialAudio/BlackHole" target="_blank">BlackHole</a>
           </template>
         </PlatformLayout>
       </div>
@@ -96,21 +110,6 @@ const config = ref(props.config)
       :platform="platform"
       :config="config"
     />
-
-    <Checkbox v-if="platform === 'macos'"
-              class="mb-3"
-              id="virtual_display"
-              locale-prefix="config"
-              v-model="config.virtual_display"
-              default="true"
-    ></Checkbox>
-    <Checkbox v-if="platform === 'macos'"
-              class="mb-3"
-              id="show_cursor"
-              locale-prefix="config"
-              v-model="config.show_cursor"
-              default="true"
-    ></Checkbox>
 
     <DisplayDeviceOptions
       :platform="platform"

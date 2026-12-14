@@ -1,9 +1,15 @@
 import { mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
+vi.mock('../../src_assets/common/assets/web/Navbar.vue', () => ({
+  default: { template: '<div />' },
+}))
+
+import Config from '../../src_assets/common/assets/web/Config.vue'
 import configTabs from '../../src_assets/common/assets/web/configs/config_tabs.json'
 import DisplayDeviceOptions from '../../src_assets/common/assets/web/configs/tabs/audiovideo/DisplayDeviceOptions.vue'
 import Advanced from '../../src_assets/common/assets/web/configs/tabs/Advanced.vue'
+import AudioVideo from '../../src_assets/common/assets/web/configs/tabs/AudioVideo.vue'
 import General from '../../src_assets/common/assets/web/configs/tabs/General.vue'
 import Inputs from '../../src_assets/common/assets/web/configs/tabs/Inputs.vue'
 import Network from '../../src_assets/common/assets/web/configs/tabs/Network.vue'
@@ -202,6 +208,7 @@ describe('gamepad input configuration', () => {
       },
       global: {
         mocks: { $t: key => key },
+        provide: { platform: { value: 'macos' }, i18n: { t: key => key } },
         stubs: { Checkbox: true, VirtualKeyCodeSelect: true },
       },
     })
@@ -257,5 +264,103 @@ describe('gamepad input configuration', () => {
       'auto', 'x360', 'ds4',
     ])
     expect(wrapper.get('#gamepad').element.value).toBe('auto')
+  })
+})
+
+describe('web configuration layout optimization', () => {
+  it('orders general tabs by usage frequency with Audio/Video before Input and Files last', () => {
+    const generalIds = configTabs.slice(0, 6).map(tab => tab.id)
+    expect(generalIds).toEqual(['general', 'av', 'input', 'network', 'advanced', 'files'])
+  })
+
+  it('places macOS Virtual Display controls at the top of Audio/Video and drops Soundflower', () => {
+    const wrapper = mount(AudioVideo, {
+      props: {
+        platform: 'macos',
+        config: {
+          audio_sink: '',
+          stream_audio: 'enabled',
+          virtual_display: 'enabled',
+          show_cursor: 'enabled',
+          adapter_name: '',
+          output_name: '',
+          dd_configuration_option: 'disabled',
+          dd_resolution_option: 'auto',
+          dd_manual_resolution: '',
+          dd_refresh_rate_option: 'auto',
+          dd_manual_refresh_rate: '',
+          dd_hdr_option: 'auto',
+          dd_wa_hdr_toggle_delay: 0,
+          dd_config_revert_delay: 3000,
+          dd_config_revert_on_disconnect: 'disabled',
+          dd_mode_remapping: { mixed: [], resolution_only: [], refresh_rate_only: [] },
+          max_bitrate: 0,
+          max_stream_resolution: '',
+          minimum_fps_target: 0,
+        },
+      },
+      global: {
+        mocks: { $t: key => key },
+        provide: { platform: { value: 'macos' }, i18n: { t: key => key } },
+        stubs: {
+          Checkbox: { template: '<div :id="id"></div>', props: ['id'] },
+          PlatformLayout: { template: '<div><slot name="macos" /></div>' },
+          AdapterNameSelector: true,
+          DisplayOutputSelector: true,
+          DisplayDeviceOptions: true,
+          DisplayModesSettings: true,
+        },
+      },
+    })
+
+    const html = wrapper.html()
+    expect(html.indexOf('id="virtual_display"')).toBeLessThan(html.indexOf('id="audio_sink"'))
+    expect(html.indexOf('id="show_cursor"')).toBeLessThan(html.indexOf('id="audio_sink"'))
+    expect(html).not.toContain('Soundflower')
+    expect(html).toContain('BlackHole')
+  })
+
+  it('clears active search query when switching tabs manually', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({
+      json: () => Promise.resolve({ platform: 'macos', system_tray: 'enabled' }),
+    })))
+    try {
+      const wrapper = mount(Config, {
+        global: {
+          mocks: { $t: key => key },
+          stubs: {
+            Navbar: true,
+            General: true,
+            Inputs: true,
+            AudioVideo: true,
+            Network: true,
+            Files: true,
+            Advanced: true,
+            ContainerEncoders: true,
+            Cpu: true,
+            Check: true,
+            FileCog: true,
+            Gamepad2: true,
+            Gpu: true,
+            NetworkIcon: true,
+            Save: true,
+            Search: true,
+            Settings: true,
+            Sliders: true,
+            Volume2: true,
+          },
+        },
+      })
+      await Promise.resolve()
+      await wrapper.vm.$nextTick()
+
+      wrapper.vm.searchQuery = 'port'
+      wrapper.vm.selectTab('av')
+
+      expect(wrapper.vm.currentTab).toBe('av')
+      expect(wrapper.vm.searchQuery).toBe('')
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })
