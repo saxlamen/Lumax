@@ -483,4 +483,11 @@ TEST(VirtualMicTests, HostVirtualMicAndDeactivateAreSafe) {
   EXPECT_EQ(vmic.shm_name(), k_shm_name);
   platf::macos::deactivate_virtual_mic();
 }
+
+TEST(VirtualMicTests, ShouldPromptDriverUpdateOnlyWhenUpdateIsAvailable) {
+  EXPECT_FALSE(platf::macos::should_prompt_driver_update(platf::macos::driver_state_e::not_installed));
+  EXPECT_FALSE(platf::macos::should_prompt_driver_update(platf::macos::driver_state_e::installed));
+  EXPECT_TRUE(platf::macos::should_prompt_driver_update(platf::macos::driver_state_e::update_available));
+  platf::macos::check_and_prompt_driver_update();
+}
 #endif

@@ -463,6 +463,8 @@ namespace platf {
       BOOST_LOG(warning) << "Virtual microphone bridge failed to start; client microphone audio will be dropped"sv;
     }
 
+    platf::macos::check_and_prompt_driver_update();
+
     struct macos_deinit_t: deinit_t {
       ~macos_deinit_t() override {
         mic_stream::host_receiver().set_consumer(nullptr);

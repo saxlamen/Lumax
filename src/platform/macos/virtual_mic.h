@@ -178,4 +178,17 @@ namespace platf::macos {
    */
   void deactivate_virtual_mic();
 
+  /**
+   * @brief Return whether the given driver state warrants prompting the user to update at startup.
+   *
+   * @param state Current `driver_state_e`.
+   * @return True only when `state` is `driver_state_e::update_available`.
+   */
+  [[nodiscard]] bool should_prompt_driver_update(driver_state_e state) noexcept;
+
+  /**
+   * @brief Check at startup whether an installed `LumaxMic.driver` needs an update and prompt to install it.
+   */
+  void check_and_prompt_driver_update();
+
 }  // namespace platf::macos

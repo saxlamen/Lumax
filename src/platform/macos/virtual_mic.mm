@@ -5,6 +5,7 @@
 
 // standard includes
 #include <array>
+#include <atomic>
 #include <cerrno>
 #include <cstdint>
 #include <cstring>
@@ -18,11 +19,13 @@
 #include <utility>
 
 // lib includes
+#import <AppKit/AppKit.h>
 #import <Foundation/Foundation.h>
 
 // local includes
 #include "src/logging.h"
 #include "src/platform/macos/virtual_mic.h"
+#include "src/system_tray.h"
 
 namespace {
   namespace fs = std::filesystem;
@@ -350,6 +353,44 @@ namespace platf::macos {
 
   void deactivate_virtual_mic() {
     host_virtual_mic().set_active(false);
+  }
+
+  bool should_prompt_driver_update(driver_state_e state) noexcept {
+    return state == driver_state_e::update_available;
+  }
+
+  void check_and_prompt_driver_update() {
+    if (!should_prompt_driver_update(driver_state())) {
+      return;
+    }
+
+#ifndef SUNSHINE_TESTS
+    static std::atomic<bool> prompted {false};
+    if (prompted.exchange(true)) {
+      return;
+    }
+
+    BOOST_LOG(info) << "virtual_mic: installed LumaxMic.driver is outdated; prompting user to update";
+    dispatch_async(dispatch_get_main_queue(), ^{
+      @autoreleasepool {
+        [NSApp activateIgnoringOtherApps:YES];
+        NSAlert *alert = [[NSAlert alloc] init];
+        alert.alertStyle = NSAlertStyleInformational;
+        alert.messageText = @"Update LumaxMic Virtual Microphone";
+        alert.informativeText = @"Lumax has been updated, and your installed LumaxMic audio driver needs to be updated and reloaded for microphone streaming to work.";
+        [alert addButtonWithTitle:@"Update Now"];
+        [alert addButtonWithTitle:@"Later"];
+
+        if ([alert runModal] == NSAlertFirstButtonReturn) {
+          dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+            if (install_driver()) {
+              system_tray::refresh_macos_virtual_devices();
+            }
+          });
+        }
+      }
+    });
+#endif
   }
 
 }  // namespace platf::macos
