@@ -1609,6 +1609,9 @@ namespace system_tray {
     tray.notification_text = msg.c_str();
     tray.tooltip = msg.c_str();
     tray.notification_icon = tray.allIconPaths[2];
+#ifdef __APPLE__
+    fill_virtual_display_menu(virtual_display_menu);
+#endif
     tray_update(&tray);
   }
 
@@ -1687,6 +1690,9 @@ namespace system_tray {
     tray.notification_text = msg.c_str();
     tray.tooltip = msg.c_str();
     tray.notification_icon = tray.allIconPaths[3];
+#ifdef __APPLE__
+    fill_virtual_display_menu(virtual_display_menu);
+#endif
     tray_update(&tray);
   }
 
@@ -1709,6 +1715,9 @@ namespace system_tray {
     tray.notification_title = "Application Stopped";
     tray.notification_text = msg.c_str();
     tray.tooltip = PROJECT_NAME " " LUMAX_VERSION;
+#ifdef __APPLE__
+    fill_virtual_display_menu(virtual_display_menu);
+#endif
     tray_update(&tray);
   }
 
