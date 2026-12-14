@@ -22,6 +22,11 @@
 #include "stream.h"
 #include "thread_safe.h"
 
+#if defined(SUNSHINE_TESTS) && defined(__APPLE__)
+  #include "platform/macos/virtual_display.h"
+  #include "platform/macos/virtual_mic.h"
+#endif
+
 /**
  * @def WEB_DIR
  * @brief Macro for WEB DIR.
@@ -239,6 +244,30 @@ namespace confighttp {
    */
   void saveApp(const resp_https_t &response, const req_https_t &request);
 
+  /**
+   * @brief Report macOS virtual display and virtual microphone status.
+   *
+   * @param response HTTP response object to populate.
+   * @param request HTTP request data from the client.
+   */
+  void getMacosVirtualDevices(const resp_https_t &response, const req_https_t &request);
+
+  /**
+   * @brief Update macOS virtual display persistence, main-display preference, or disconnect state.
+   *
+   * @param response HTTP response object to populate.
+   * @param request HTTP request data from the client.
+   */
+  void updateMacosVirtualDisplay(const resp_https_t &response, const req_https_t &request);
+
+  /**
+   * @brief Install or uninstall the macOS virtual microphone CoreAudio driver.
+   *
+   * @param response HTTP response object to populate.
+   * @param request HTTP request data from the client.
+   */
+  void updateMacosVirtualMic(const resp_https_t &response, const req_https_t &request);
+
 #ifdef SUNSHINE_TESTS
   /**
    * @brief Replace native permission statuses for deterministic HTTP tests.
@@ -285,6 +314,33 @@ namespace confighttp {
    * @param value Mutable sensitive string to overwrite and clear.
    */
   void clear_sensitive_string_for_testing(std::string &value);
+
+  #ifdef __APPLE__
+  /**
+   * @brief Test callbacks for macOS virtual display and microphone HTTP endpoints.
+   */
+  struct macos_virtual_devices_ops_t {
+    std::function<virtual_display_status_t()> get_display_status;  ///< Query display status.
+    std::function<bool(bool)> set_persistent;  ///< Toggle Keep Always On.
+    std::function<bool(bool)> set_keep_main;  ///< Toggle Keep as Main Display.
+    std::function<void()> disconnect_display;  ///< Disconnect active display.
+    std::function<platf::macos::driver_state_e()> get_mic_state;  ///< Query LumaxMic driver state.
+    std::function<bool()> install_mic;  ///< Install or update LumaxMic driver.
+    std::function<bool()> uninstall_mic;  ///< Uninstall LumaxMic driver.
+  };
+
+  /**
+   * @brief Replace macOS virtual device handlers for unit tests.
+   *
+   * @param ops Replacement callbacks; unset callbacks fall back to production implementations.
+   */
+  void set_macos_virtual_devices_ops_for_testing(macos_virtual_devices_ops_t ops);
+
+  /**
+   * @brief Restore production macOS virtual device handlers after unit tests.
+   */
+  void reset_macos_virtual_devices_ops_for_testing();
+  #endif
 #endif
 
   // Browse helper functions (also exposed for unit testing)

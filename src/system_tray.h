@@ -182,6 +182,11 @@ namespace system_tray {
 #endif
 
   /**
+   * @brief Republish the macOS system tray menu so virtual display and microphone entries reflect current state.
+   */
+  void refresh_macos_virtual_devices();
+
+  /**
    * @brief Show a notification when a new stream keeps an active virtual display's mode.
    *
    * @param active_width Current virtual display width in pixels.

@@ -344,4 +344,37 @@ describe('virtual input troubleshooting', () => {
     expect(wrapper.findAll('.virtualhid-details').every(shown)).toBe(true)
     wrapper.unmount()
   })
+
+  it('renders macOS virtual display and microphone controls only on macOS', async () => {
+    const linuxWrapper = await mountTroubleshooting('linux', '')
+    expect(linuxWrapper.find('#macos-virtual-devices').exists()).toBe(false)
+    linuxWrapper.unmount()
+
+    const wrapper = await mountTroubleshooting('macos', 'virtualhid')
+    expect(wrapper.find('#macos-virtual-devices').exists()).toBe(true)
+    expect(wrapper.find('#macos-vd-persistent').exists()).toBe(true)
+    expect(wrapper.find('#macos-vd-keep-main').element.disabled).toBe(true)
+    expect(wrapper.find('#macos-vd-disconnect').element.disabled).toBe(true)
+    expect(wrapper.find('#macos-mic-install').exists()).toBe(true)
+
+    wrapper.vm.macosVirtualDisplay = {
+      active: true,
+      display_id: 42,
+      width: 2560,
+      height: 1440,
+      fps: 120,
+      is_main: true,
+      persistent: true,
+      keep_main: true,
+    }
+    wrapper.vm.macosVirtualMic = { state: 'update_available' }
+    await wrapper.vm.$nextTick()
+
+    expect(wrapper.text()).toContain('2560x1440 @ 120Hz')
+    expect(wrapper.find('#macos-vd-keep-main').element.disabled).toBe(false)
+    expect(wrapper.find('#macos-vd-disconnect').element.disabled).toBe(false)
+    expect(wrapper.find('#macos-mic-update').exists()).toBe(true)
+    expect(wrapper.find('#macos-mic-uninstall').exists()).toBe(true)
+    wrapper.unmount()
+  })
 })

@@ -343,6 +343,9 @@ protected:
     server->resource["^/virtual-input-license-test$"]["POST"] = confighttp::updateVirtualInputLicense;
     server->resource["^/permissions-test$"]["GET"] = confighttp::getPermissions;
     server->resource["^/permissions-test$"]["POST"] = confighttp::requestPermission;
+    server->resource["^/macos-virtual-devices-test$"]["GET"] = confighttp::getMacosVirtualDevices;
+    server->resource["^/macos-virtual-display-test$"]["POST"] = confighttp::updateMacosVirtualDisplay;
+    server->resource["^/macos-virtual-mic-test$"]["POST"] = confighttp::updateMacosVirtualMic;
     server->resource["^/sessions-test$"]["GET"] = confighttp::getSessions;
     server->resource["^/pairing-test$"]["DELETE"] = confighttp::cancelPairing;
     server->resource["^/pairing-test$"]["GET"] = confighttp::getPendingPairings;
@@ -385,6 +388,9 @@ protected:
     confighttp::reset_virtual_input_license_status_provider_for_testing();
     confighttp::reset_permission_statuses_for_testing();
     confighttp::reset_portal_token_path_provider_for_testing();
+#ifdef __APPLE__
+    confighttp::reset_macos_virtual_devices_ops_for_testing();
+#endif
 
     config::sunshine.username = saved_username;
     config::sunshine.password = saved_password;
@@ -2452,3 +2458,107 @@ TEST_F(ConfigHttpTest, SessionsEndpointReportsTheHostWideApplicationAndPipelineT
     }
   }
 }
+
+#ifdef __APPLE__
+TEST_F(ConfigHttpTest, MacosVirtualDevicesEndpointsManageDisplayAndMic) {
+  virtual_display_status_t display_state {
+    .active = false,
+    .display_id = 0,
+    .width = 0,
+    .height = 0,
+    .fps = 0,
+    .is_main = false,
+    .persistent = false,
+    .keep_main = false,
+  };
+  auto mic_state = platf::macos::driver_state_e::not_installed;
+
+  confighttp::set_macos_virtual_devices_ops_for_testing({
+    .get_display_status = [&]() {
+      return display_state;
+    },
+    .set_persistent = [&](bool enabled) {
+      display_state.persistent = enabled;
+      display_state.active = enabled;
+      display_state.display_id = enabled ? 42U : 0U;
+      display_state.width = enabled ? 2560 : 0;
+      display_state.height = enabled ? 1440 : 0;
+      display_state.fps = enabled ? 120 : 0;
+      return true;
+    },
+    .set_keep_main = [&](bool enabled) {
+      display_state.keep_main = enabled;
+      display_state.is_main = enabled && display_state.active;
+      return true;
+    },
+    .disconnect_display = [&]() {
+      display_state.active = false;
+      display_state.display_id = 0;
+      display_state.is_main = false;
+    },
+    .get_mic_state = [&]() {
+      return mic_state;
+    },
+    .install_mic = [&]() {
+      mic_state = platf::macos::driver_state_e::installed;
+      return true;
+    },
+    .uninstall_mic = [&]() {
+      mic_state = platf::macos::driver_state_e::not_installed;
+      return true;
+    },
+  });
+
+  SimpleWeb::CaseInsensitiveMultimap headers;
+  headers.emplace("Content-Type", "application/json");
+  headers.emplace("Authorization", create_auth_header("testuser", "testpass"));
+  headers.emplace("Origin", std::format("https://localhost:{}", port));
+
+  auto initial = client->request("GET", "/macos-virtual-devices-test", "", headers);
+  ASSERT_EQ(initial->status_code, "200 OK");
+  auto initial_json = nlohmann::json::parse(initial->content.string());
+  EXPECT_TRUE(initial_json.at("supported").get<bool>());
+  EXPECT_FALSE(initial_json.at("virtual_display").at("persistent").get<bool>());
+  EXPECT_EQ(initial_json.at("virtual_mic").at("state"), "not_installed");
+
+  auto enable_persistent = client->request("POST", "/macos-virtual-display-test", R"({"action":"set_persistent","enabled":true})", headers);
+  ASSERT_EQ(enable_persistent->status_code, "200 OK");
+  auto persistent_json = nlohmann::json::parse(enable_persistent->content.string());
+  EXPECT_TRUE(persistent_json.at("status").get<bool>());
+  EXPECT_TRUE(persistent_json.at("virtual_display").at("active").get<bool>());
+  EXPECT_EQ(persistent_json.at("virtual_display").at("width"), 2560);
+  EXPECT_EQ(persistent_json.at("virtual_display").at("fps"), 120);
+
+  auto enable_main = client->request("POST", "/macos-virtual-display-test", R"({"action":"set_keep_main","enabled":true})", headers);
+  ASSERT_EQ(enable_main->status_code, "200 OK");
+  auto main_json = nlohmann::json::parse(enable_main->content.string());
+  EXPECT_TRUE(main_json.at("virtual_display").at("keep_main").get<bool>());
+  EXPECT_TRUE(main_json.at("virtual_display").at("is_main").get<bool>());
+
+  auto disconnect = client->request("POST", "/macos-virtual-display-test", R"({"action":"disconnect"})", headers);
+  ASSERT_EQ(disconnect->status_code, "200 OK");
+  auto disconnect_json = nlohmann::json::parse(disconnect->content.string());
+  EXPECT_FALSE(disconnect_json.at("virtual_display").at("active").get<bool>());
+
+  auto install_mic = client->request("POST", "/macos-virtual-mic-test", R"({"action":"install"})", headers);
+  ASSERT_EQ(install_mic->status_code, "200 OK");
+  EXPECT_EQ(nlohmann::json::parse(install_mic->content.string()).at("virtual_mic").at("state"), "installed");
+
+  auto uninstall_mic = client->request("POST", "/macos-virtual-mic-test", R"({"action":"uninstall"})", headers);
+  ASSERT_EQ(uninstall_mic->status_code, "200 OK");
+  EXPECT_EQ(nlohmann::json::parse(uninstall_mic->content.string()).at("virtual_mic").at("state"), "not_installed");
+}
+
+TEST_F(ConfigHttpTest, MacosVirtualDevicesEndpointsRejectInvalidRequests) {
+  SimpleWeb::CaseInsensitiveMultimap headers;
+  headers.emplace("Content-Type", "application/json");
+  headers.emplace("Authorization", create_auth_header("testuser", "testpass"));
+  headers.emplace("Origin", std::format("https://localhost:{}", port));
+
+  EXPECT_EQ(client->request("POST", "/macos-virtual-display-test", "not-json", headers)->status_code, "400 Bad Request");
+  EXPECT_EQ(client->request("POST", "/macos-virtual-display-test", R"({"action":"set_persistent","enabled":"yes"})", headers)->status_code, "400 Bad Request");
+  EXPECT_EQ(client->request("POST", "/macos-virtual-display-test", R"({"action":"bogus"})", headers)->status_code, "400 Bad Request");
+  EXPECT_EQ(client->request("POST", "/macos-virtual-mic-test", "not-json", headers)->status_code, "400 Bad Request");
+  EXPECT_EQ(client->request("POST", "/macos-virtual-mic-test", R"({"action":"bogus"})", headers)->status_code, "400 Bad Request");
+}
+#endif

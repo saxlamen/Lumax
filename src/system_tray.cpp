@@ -1802,5 +1802,11 @@ namespace system_tray {
     }
   }
 
+  void refresh_macos_virtual_devices() {
+  #ifdef __APPLE__
+    dispatch_async_f(dispatch_get_main_queue(), nullptr, tray_virtual_display_republish);
+  #endif
+  }
+
 }  // namespace system_tray
 #endif

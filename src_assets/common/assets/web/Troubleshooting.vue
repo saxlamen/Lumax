@@ -385,6 +385,129 @@
         </div>
       </div>
     </div>
+    <!-- macOS Virtual Devices -->
+    <div class="card my-4" v-if="platform === 'macos'">
+      <div class="card-body">
+        <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+          <div>
+            <h2 id="macos-virtual-devices" class="mb-1">{{ $t('troubleshooting.macos_virtual_devices_title') }}</h2>
+            <p class="mb-0">{{ $t('troubleshooting.macos_virtual_devices_desc') }}</p>
+          </div>
+          <button class="btn btn-outline-secondary" type="button" :disabled="macosDevicesBusy" @click="refreshMacosVirtualDevices">
+            <refresh-cw :size="17" :class="{ 'driver-release-spinning': macosDevicesBusy }"></refresh-cw>
+            {{ $t('troubleshooting.macos_virtual_devices_refresh') }}
+          </button>
+        </div>
+
+        <div v-if="macosDevicesError" class="alert alert-danger my-3" role="alert">{{ macosDevicesError }}</div>
+
+        <div class="row g-3 mt-1">
+          <div class="col-md-6">
+            <div class="border rounded p-3 h-100 d-flex flex-column justify-content-between">
+              <div>
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                  <h3 class="h5 mb-0 d-flex align-items-center gap-2">
+                    <monitor :size="18" aria-hidden="true"></monitor>
+                    {{ $t('troubleshooting.macos_vd_title') }}
+                  </h3>
+                  <div class="d-flex flex-wrap gap-1">
+                    <span class="badge" :class="macosVirtualDisplay.active ? 'text-bg-success' : 'text-bg-secondary'">
+                      {{ macosVirtualDisplay.active ? `${macosVirtualDisplay.width}x${macosVirtualDisplay.height} @ ${macosVirtualDisplay.fps}Hz` : $t('troubleshooting.macos_vd_inactive') }}
+                    </span>
+                    <span v-if="macosVirtualDisplay.active && macosVirtualDisplay.is_main" class="badge text-bg-primary">
+                      {{ $t('troubleshooting.macos_vd_main_badge') }}
+                    </span>
+                  </div>
+                </div>
+
+                <div class="form-check form-switch mb-2">
+                  <input id="macos-vd-persistent"
+                         class="form-check-input"
+                         type="checkbox"
+                         :checked="macosVirtualDisplay.persistent"
+                         :disabled="macosDevicesBusy"
+                         @change="updateMacosVirtualDisplay('set_persistent', $event.target.checked)" />
+                  <label class="form-check-label fw-semibold" for="macos-vd-persistent">
+                    {{ $t('troubleshooting.macos_vd_keep_always_on') }}
+                  </label>
+                  <div class="form-text">{{ $t('troubleshooting.macos_vd_keep_always_on_desc') }}</div>
+                </div>
+
+                <div class="form-check form-switch mb-3">
+                  <input id="macos-vd-keep-main"
+                         class="form-check-input"
+                         type="checkbox"
+                         :checked="macosVirtualDisplay.keep_main"
+                         :disabled="macosDevicesBusy || !macosVirtualDisplay.persistent"
+                         @change="updateMacosVirtualDisplay('set_keep_main', $event.target.checked)" />
+                  <label class="form-check-label fw-semibold" for="macos-vd-keep-main">
+                    {{ $t('troubleshooting.macos_vd_keep_main') }}
+                  </label>
+                  <div class="form-text">{{ $t('troubleshooting.macos_vd_keep_main_desc') }}</div>
+                </div>
+              </div>
+
+              <div>
+                <button id="macos-vd-disconnect"
+                        class="btn btn-outline-danger btn-sm"
+                        type="button"
+                        :disabled="macosDevicesBusy || !macosVirtualDisplay.active"
+                        @click="updateMacosVirtualDisplay('disconnect')">
+                  {{ $t('troubleshooting.macos_vd_disconnect') }}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="col-md-6">
+            <div class="border rounded p-3 h-100 d-flex flex-column justify-content-between">
+              <div>
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                  <h3 class="h5 mb-0 d-flex align-items-center gap-2">
+                    <mic :size="18" aria-hidden="true"></mic>
+                    {{ $t('troubleshooting.macos_mic_title') }}
+                  </h3>
+                  <span class="badge" :class="macosVirtualMicBadgeClass">
+                    {{ $t('troubleshooting.macos_mic_status_' + macosVirtualMic.state) }}
+                  </span>
+                </div>
+                <p class="text-body-secondary small mb-3">{{ $t('troubleshooting.macos_mic_desc') }}</p>
+              </div>
+
+              <div class="d-flex flex-wrap gap-2">
+                <button v-if="macosVirtualMic.state === 'not_installed'"
+                        id="macos-mic-install"
+                        class="btn btn-primary btn-sm"
+                        type="button"
+                        :disabled="macosDevicesBusy"
+                        @click="updateMacosVirtualMic('install')">
+                  <download :size="16" class="icon"></download>
+                  {{ $t('troubleshooting.macos_mic_install') }}
+                </button>
+                <button v-if="macosVirtualMic.state === 'update_available'"
+                        id="macos-mic-update"
+                        class="btn btn-primary btn-sm"
+                        type="button"
+                        :disabled="macosDevicesBusy"
+                        @click="updateMacosVirtualMic('install')">
+                  <download :size="16" class="icon"></download>
+                  {{ $t('troubleshooting.macos_mic_update') }}
+                </button>
+                <button v-if="macosVirtualMic.state !== 'not_installed'"
+                        id="macos-mic-uninstall"
+                        class="btn btn-outline-danger btn-sm"
+                        type="button"
+                        :disabled="macosDevicesBusy"
+                        @click="updateMacosVirtualMic('uninstall')">
+                  <trash-2 :size="16" class="icon"></trash-2>
+                  {{ $t('troubleshooting.macos_mic_uninstall') }}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
     <!-- Force Close App -->
     <div class="card my-4">
       <div class="card-body">
@@ -576,6 +699,8 @@
       Gamepad2,
       Info,
       KeyRound,
+      Mic,
+      Monitor,
       MousePointer2,
       RefreshCw,
       RotateCcw,
@@ -605,6 +730,8 @@
         Gamepad2,
         Info,
         KeyRound,
+        Mic,
+        Monitor,
         MousePointer2,
         RefreshCw,
         RotateCcw,
@@ -635,6 +762,21 @@
           permissionBusy: '',
           permissionError: '',
           permissionHelp: '',
+          macosDevicesBusy: false,
+          macosDevicesError: '',
+          macosVirtualDisplay: {
+            active: false,
+            display_id: 0,
+            width: 0,
+            height: 0,
+            fps: 0,
+            is_main: false,
+            persistent: false,
+            keep_main: false,
+          },
+          macosVirtualMic: {
+            state: 'not_installed',
+          },
           restartPressed: false,
           showApplyMessage: false,
           platform: "",
@@ -856,6 +998,12 @@
 
         driverReleaseLoading() {
           return this.showVirtualhid && this.virtualhidRelease.loading;
+        },
+
+        macosVirtualMicBadgeClass() {
+          if (this.macosVirtualMic.state === 'installed') return 'text-bg-success';
+          if (this.macosVirtualMic.state === 'update_available') return 'text-bg-warning';
+          return 'text-bg-secondary';
         }
       },
       created() {
@@ -872,6 +1020,9 @@
             }
             if ((this.platform === 'windows' || this.platform === 'macos') && this.showVirtualhid) {
               this.refreshLicenseStatus();
+            }
+            if (this.platform === 'macos') {
+              this.refreshMacosVirtualDevices();
             }
           });
 
@@ -916,6 +1067,58 @@
             this.permissionError = error.message;
           } finally {
             this.permissionBusy = '';
+          }
+        },
+        /** Refresh macOS virtual display and microphone status from the host. */
+        async refreshMacosVirtualDevices() {
+          try {
+            const response = await fetch('./api/macos/virtual-devices');
+            if (!response.ok) throw new Error(this.$t('troubleshooting.macos_virtual_devices_error'));
+            const data = await response.json();
+            if (data.virtual_display) this.macosVirtualDisplay = data.virtual_display;
+            if (data.virtual_mic) this.macosVirtualMic = data.virtual_mic;
+            this.macosDevicesError = '';
+          } catch (error) {
+            this.macosDevicesError = error.message;
+          }
+        },
+        /** Update macOS virtual display persistence, main-display preference, or disconnect state. */
+        async updateMacosVirtualDisplay(action, enabled = undefined) {
+          this.macosDevicesBusy = true;
+          try {
+            const payload = enabled === undefined ? { action } : { action, enabled };
+            const response = await apiFetch('./api/macos/virtual-display', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload),
+            });
+            if (!response.ok) throw new Error(this.$t('troubleshooting.macos_virtual_devices_error'));
+            const data = await response.json();
+            if (data.virtual_display) this.macosVirtualDisplay = data.virtual_display;
+            this.macosDevicesError = '';
+          } catch (error) {
+            this.macosDevicesError = error.message;
+          } finally {
+            this.macosDevicesBusy = false;
+          }
+        },
+        /** Install, update, or uninstall the LumaxMic virtual microphone driver. */
+        async updateMacosVirtualMic(action) {
+          this.macosDevicesBusy = true;
+          try {
+            const response = await apiFetch('./api/macos/virtual-mic', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ action }),
+            });
+            if (!response.ok) throw new Error(this.$t('troubleshooting.macos_virtual_devices_error'));
+            const data = await response.json();
+            if (data.virtual_mic) this.macosVirtualMic = data.virtual_mic;
+            this.macosDevicesError = '';
+          } catch (error) {
+            this.macosDevicesError = error.message;
+          } finally {
+            this.macosDevicesBusy = false;
           }
         },
         refreshLogs() {

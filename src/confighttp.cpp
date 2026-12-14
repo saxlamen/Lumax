@@ -39,6 +39,8 @@
   #include <Windows.h>
 #elif defined(__APPLE__)
   #include "platform/macos/misc.h"
+  #include "platform/macos/virtual_display.h"
+  #include "platform/macos/virtual_mic.h"
 
   #include <CoreFoundation/CoreFoundation.h>
 #endif
@@ -2280,6 +2282,246 @@ namespace confighttp {
     return output_tree;
   }
 
+#ifdef __APPLE__
+  namespace {
+  #ifdef SUNSHINE_TESTS
+    macos_virtual_devices_ops_t &macos_virtual_devices_ops_override() {
+      static macos_virtual_devices_ops_t ops;
+      return ops;
+    }
+  #endif
+
+    /**
+     * @brief Map `platf::macos::driver_state_e` to its Web UI JSON identifier.
+     * @param state Driver installation state.
+     * @return `"not_installed"`, `"installed"`, or `"update_available"`.
+     */
+    std::string_view macos_mic_state_name(platf::macos::driver_state_e state) {
+      switch (state) {
+        case platf::macos::driver_state_e::installed:
+          return "installed";
+        case platf::macos::driver_state_e::update_available:
+          return "update_available";
+        case platf::macos::driver_state_e::not_installed:
+        default:
+          return "not_installed";
+      }
+    }
+
+    /**
+     * @brief Serialize a `virtual_display_status_t` snapshot to JSON.
+     * @param status Current virtual display runtime and persistence state.
+     * @return JSON object for the Web UI.
+     */
+    nlohmann::json build_macos_virtual_display_json(const virtual_display_status_t &status) {
+      return {
+        {"active", status.active},
+        {"display_id", status.display_id},
+        {"width", status.width},
+        {"height", status.height},
+        {"fps", status.fps},
+        {"is_main", status.is_main},
+        {"persistent", status.persistent},
+        {"keep_main", status.keep_main},
+      };
+    }
+
+    /**
+     * @brief Query current macOS virtual display status, honoring test overrides.
+     * @return Virtual display status snapshot.
+     */
+    virtual_display_status_t query_macos_virtual_display_status() {
+  #ifdef SUNSHINE_TESTS
+      if (const auto &fn = macos_virtual_devices_ops_override().get_display_status) {
+        return fn();
+      }
+  #endif
+      return virtual_display_get_status();
+    }
+
+    /**
+     * @brief Query current macOS virtual microphone driver state, honoring test overrides.
+     * @return Driver state enum.
+     */
+    platf::macos::driver_state_e query_macos_virtual_mic_state() {
+  #ifdef SUNSHINE_TESTS
+      if (const auto &fn = macos_virtual_devices_ops_override().get_mic_state) {
+        return fn();
+      }
+  #endif
+      return platf::macos::driver_state();
+    }
+  }  // namespace
+
+  #ifdef SUNSHINE_TESTS
+  void set_macos_virtual_devices_ops_for_testing(macos_virtual_devices_ops_t ops) {
+    macos_virtual_devices_ops_override() = std::move(ops);
+  }
+
+  void reset_macos_virtual_devices_ops_for_testing() {
+    macos_virtual_devices_ops_override() = {};
+  }
+  #endif
+#endif
+
+  void getMacosVirtualDevices(const resp_https_t &response, const req_https_t &request) {
+    if (!authenticate(response, request)) {
+      return;
+    }
+
+#ifdef __APPLE__
+    nlohmann::json output_tree;
+    output_tree["supported"] = true;
+    output_tree["virtual_display"] = build_macos_virtual_display_json(query_macos_virtual_display_status());
+    output_tree["virtual_mic"] = {
+      {"state", macos_mic_state_name(query_macos_virtual_mic_state())},
+    };
+    send_response(response, output_tree);
+#else
+    send_response(response, {{"supported", false}});
+#endif
+  }
+
+  void updateMacosVirtualDisplay(const resp_https_t &response, const req_https_t &request) {
+    if (!authenticate(response, request)) {
+      return;
+    }
+    const auto client_id = get_client_id(request);
+    if (!validate_csrf_token(response, request, client_id)) {
+      return;
+    }
+    if (!check_content_type(response, request, "application/json")) {
+      return;
+    }
+
+#ifndef __APPLE__
+    bad_request(response, "macOS virtual display is only supported on macOS");
+    return;
+#else
+    try {
+      const auto input = nlohmann::json::parse(request->content.string());
+      if (!input.is_object() || !input.contains("action") || !input["action"].is_string()) {
+        bad_request(response, "A virtual display action is required");
+        return;
+      }
+
+      const auto action = input["action"].get<std::string>();
+      bool ok = false;
+      if (action == "set_persistent" || action == "set_keep_main") {
+        if (!input.contains("enabled") || !input["enabled"].is_boolean()) {
+          bad_request(response, "A boolean enabled flag is required");
+          return;
+        }
+        const bool enabled = input["enabled"].get<bool>();
+        if (action == "set_persistent") {
+  #ifdef SUNSHINE_TESTS
+          if (const auto &fn = macos_virtual_devices_ops_override().set_persistent) {
+            ok = fn(enabled);
+          } else {
+            ok = virtual_display_set_persistent(enabled);
+          }
+  #else
+          ok = virtual_display_set_persistent(enabled);
+  #endif
+        } else {
+  #ifdef SUNSHINE_TESTS
+          if (const auto &fn = macos_virtual_devices_ops_override().set_keep_main) {
+            ok = fn(enabled);
+          } else {
+            ok = virtual_display_set_keep_main(enabled);
+          }
+  #else
+          ok = virtual_display_set_keep_main(enabled);
+  #endif
+        }
+      } else if (action == "disconnect") {
+  #ifdef SUNSHINE_TESTS
+        if (const auto &fn = macos_virtual_devices_ops_override().disconnect_display) {
+          fn();
+        } else {
+          virtual_display_disconnect();
+        }
+  #else
+        virtual_display_disconnect();
+  #endif
+        ok = true;
+      } else {
+        bad_request(response, "Unknown virtual display action");
+        return;
+      }
+
+      system_tray::refresh_macos_virtual_devices();
+      send_response(response, {
+                                {"status", ok},
+                                {"virtual_display", build_macos_virtual_display_json(query_macos_virtual_display_status())},
+                              });
+    } catch (const nlohmann::json::exception &) {
+      bad_request(response, "Invalid virtual display request");
+    }
+#endif
+  }
+
+  void updateMacosVirtualMic(const resp_https_t &response, const req_https_t &request) {
+    if (!authenticate(response, request)) {
+      return;
+    }
+    const auto client_id = get_client_id(request);
+    if (!validate_csrf_token(response, request, client_id)) {
+      return;
+    }
+    if (!check_content_type(response, request, "application/json")) {
+      return;
+    }
+
+#ifndef __APPLE__
+    bad_request(response, "macOS virtual microphone is only supported on macOS");
+    return;
+#else
+    try {
+      const auto input = nlohmann::json::parse(request->content.string());
+      if (!input.is_object() || !input.contains("action") || !input["action"].is_string()) {
+        bad_request(response, "A virtual microphone action is required");
+        return;
+      }
+
+      const auto action = input["action"].get<std::string>();
+      bool ok = false;
+      if (action == "install") {
+  #ifdef SUNSHINE_TESTS
+        if (const auto &fn = macos_virtual_devices_ops_override().install_mic) {
+          ok = fn();
+        } else {
+          ok = platf::macos::install_driver();
+        }
+  #else
+        ok = platf::macos::install_driver();
+  #endif
+      } else if (action == "uninstall") {
+  #ifdef SUNSHINE_TESTS
+        if (const auto &fn = macos_virtual_devices_ops_override().uninstall_mic) {
+          ok = fn();
+        } else {
+          ok = platf::macos::uninstall_driver();
+        }
+  #else
+        ok = platf::macos::uninstall_driver();
+  #endif
+      } else {
+        bad_request(response, "Unknown virtual microphone action");
+        return;
+      }
+
+      system_tray::refresh_macos_virtual_devices();
+      send_response(response, {
+                                {"status", ok},
+                                {"virtual_mic", {{"state", macos_mic_state_name(query_macos_virtual_mic_state())}}},
+                              });
+    } catch (const nlohmann::json::exception &) {
+      bad_request(response, "Invalid virtual microphone request");
+    }
+#endif
+  }
+
   /**
    * @brief Build Virtual HID Broker version and installation status.
    *
@@ -2704,6 +2946,9 @@ namespace confighttp {
     server.resource["^/api/restart$"]["POST"] = restart;
     server.resource["^/api/permissions$"]["GET"] = getPermissions;
     server.resource["^/api/permissions/request$"]["POST"] = requestPermission;
+    server.resource["^/api/macos/virtual-devices$"]["GET"] = getMacosVirtualDevices;
+    server.resource["^/api/macos/virtual-display$"]["POST"] = updateMacosVirtualDisplay;
+    server.resource["^/api/macos/virtual-mic$"]["POST"] = updateMacosVirtualMic;
     server.resource["^/api/sessions$"]["GET"] = getSessions;
     server.resource["^/api/virtual-input/license$"]["GET"] = getVirtualInputLicense;
     server.resource["^/api/virtual-input/license$"]["POST"] = updateVirtualInputLicense;
