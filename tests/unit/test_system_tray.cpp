@@ -163,6 +163,7 @@ namespace {
       "Permissions",
       "Prevent Sleep - On",
       "Install Virtual Microphone...",
+      "Virtual Display",
       "Check for Updates",
   #endif
       "-",
@@ -196,6 +197,11 @@ namespace {
     const auto *prevent_sleep = menu_item(tray_data.menu, "Prevent Sleep - On");
     ASSERT_NE(prevent_sleep, nullptr);
     EXPECT_NE(prevent_sleep->cb, nullptr);
+
+    const auto *virtual_display = menu_item(tray_data.menu, "Virtual Display");
+    ASSERT_NE(virtual_display, nullptr);
+    ASSERT_NE(virtual_display->submenu, nullptr);
+    EXPECT_EQ(virtual_display->cb, nullptr);
   #endif
 
   #if defined(_WIN32) || defined(__APPLE__)
@@ -320,6 +326,7 @@ protected:
     system_tray::set_permissions_all_granted_for_testing(false);
   #ifdef __APPLE__
     system_tray::set_virtual_mic_driver_state_for_testing(platf::macos::driver_state_e::not_installed);
+    system_tray::set_virtual_display_status_for_testing(virtual_display_status_t {});
   #endif
     system_tray::rebuild_tray_menu_for_testing();
   }
@@ -537,7 +544,7 @@ TEST_F(SystemTrayTest, HidesThePermissionMenuAndLiftsStartAtLoginWhenEverythingI
   expected_labels.emplace_back(autostart->text);
   expected_labels.insert(
     expected_labels.end(),
-    {"Prevent Sleep - On", "Install Virtual Microphone...", "Check for Updates", "-", "Virtual HID Broker", "-", "Support Lumax (Ko-fi)", "Restart", "Quit"}
+    {"Prevent Sleep - On", "Install Virtual Microphone...", "Virtual Display", "Check for Updates", "-", "Virtual HID Broker", "-", "Support Lumax (Ko-fi)", "Restart", "Quit"}
   );
   EXPECT_EQ(menu_labels(tray_data.menu), expected_labels);
 }
@@ -615,6 +622,64 @@ TEST_F(SystemTrayTest, VirtualMicrophoneMenuItemReflectsDriverState) {
   ASSERT_NE(uninstall_item, nullptr);
   EXPECT_NE(uninstall_item->cb, nullptr);
 }
+
+TEST_F(SystemTrayTest, VirtualDisplaySubmenuReflectsStatusAndPersistentState) {
+  system_tray::set_virtual_display_status_for_testing(virtual_display_status_t {
+    .active = false,
+    .display_id = 0,
+    .width = 0,
+    .height = 0,
+    .fps = 0,
+    .is_main = false,
+    .persistent = false,
+    .keep_main = false,
+  });
+  system_tray::rebuild_tray_menu_for_testing();
+
+  const auto *vd_menu = menu_item(system_tray::tray_data_for_testing().menu, "Virtual Display");
+  ASSERT_NE(vd_menu, nullptr);
+  ASSERT_NE(vd_menu->submenu, nullptr);
+  EXPECT_STREQ(vd_menu->submenu[0].text, "Status: Inactive");
+  EXPECT_EQ(vd_menu->submenu[0].disabled, 1);
+  EXPECT_STREQ(vd_menu->submenu[1].text, "-");
+  EXPECT_STREQ(vd_menu->submenu[2].text, "Keep Always On");
+  EXPECT_EQ(vd_menu->submenu[2].checkbox, 1);
+  EXPECT_EQ(vd_menu->submenu[2].checked, 0);
+  EXPECT_NE(vd_menu->submenu[2].cb, nullptr);
+  EXPECT_STREQ(vd_menu->submenu[3].text, "Keep as Main Display");
+  EXPECT_EQ(vd_menu->submenu[3].checkbox, 1);
+  EXPECT_EQ(vd_menu->submenu[3].checked, 0);
+  EXPECT_EQ(vd_menu->submenu[3].disabled, 1);
+  EXPECT_NE(vd_menu->submenu[3].cb, nullptr);
+  EXPECT_STREQ(vd_menu->submenu[4].text, "Disconnect Virtual Display");
+  EXPECT_NE(vd_menu->submenu[4].cb, nullptr);
+
+  system_tray::set_virtual_display_status_for_testing(virtual_display_status_t {
+    .active = true,
+    .display_id = 42,
+    .width = 2560,
+    .height = 1440,
+    .fps = 120,
+    .is_main = false,
+    .persistent = true,
+    .keep_main = true,
+  });
+  system_tray::rebuild_tray_menu_for_testing();
+
+  vd_menu = menu_item(system_tray::tray_data_for_testing().menu, "Virtual Display");
+  ASSERT_NE(vd_menu, nullptr);
+  ASSERT_NE(vd_menu->submenu, nullptr);
+  EXPECT_STREQ(vd_menu->submenu[0].text, "Status: 2560x1440 @ 120Hz");
+  EXPECT_EQ(vd_menu->submenu[0].disabled, 1);
+  EXPECT_EQ(vd_menu->submenu[2].checked, 1);
+  EXPECT_STREQ(vd_menu->submenu[3].text, "Keep as Main Display");
+  EXPECT_EQ(vd_menu->submenu[3].checkbox, 1);
+  EXPECT_EQ(vd_menu->submenu[3].checked, 1);
+  EXPECT_EQ(vd_menu->submenu[3].disabled, 0);
+  EXPECT_NE(vd_menu->submenu[3].cb, nullptr);
+  EXPECT_STREQ(vd_menu->submenu[4].text, "Disconnect Virtual Display");
+  EXPECT_NE(vd_menu->submenu[4].cb, nullptr);
+}
   #endif
 
   #if defined(_WIN32) || defined(__APPLE__)
@@ -635,6 +700,7 @@ TEST_F(SystemTrayTest, HidesTheVirtualHidBrokerWhenTheNativeGamepadPathWorks) {
     "Permissions",
     "Prevent Sleep - On",
     "Install Virtual Microphone...",
+    "Virtual Display",
     "Check for Updates",
     #endif
     "-",

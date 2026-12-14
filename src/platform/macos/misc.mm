@@ -454,6 +454,8 @@ namespace platf {
     // Record that we determined that we have the screen capture permission.
     screen_capture_allowed = true;
 
+    ::virtual_display_ensure_persistent_on_startup();
+
     auto &vmic = platf::macos::host_virtual_mic();
     if (vmic.start()) {
       mic_stream::host_receiver().set_consumer(&vmic);

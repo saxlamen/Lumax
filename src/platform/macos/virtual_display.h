@@ -56,10 +56,54 @@ extern "C" {
   void virtual_display_mark_active(void);
 
   /**
+   * @brief Snapshot of the macOS virtual display's current runtime and persistence state.
+   */
+  typedef struct virtual_display_status_t {
+    bool active;  ///< True when a virtual display is currently active.
+    uint32_t display_id;  ///< Active CoreGraphics display ID, or 0 when inactive.
+    int width;  ///< Active display width in pixels, or 0 when inactive.
+    int height;  ///< Active display height in pixels, or 0 when inactive.
+    int fps;  ///< Active display refresh rate in Hz, or 0 when inactive.
+    bool is_main;  ///< True when the virtual display is currently the main display.
+    bool persistent;  ///< True when the persistent LaunchAgent plist is installed.
+    bool keep_main;  ///< True when the persistent virtual display should remain the main display.
+  } virtual_display_status_t;
+
+  /**
    * @brief Get the display ID of the currently active virtual display.
    * @return The CGDirectDisplayID, or 0 if no virtual display is active.
    */
   uint32_t virtual_display_get_id(void);
+
+  /**
+   * @brief Query the current virtual display status and LaunchAgent persistence state.
+   * @return Populated status snapshot.
+   */
+  virtual_display_status_t virtual_display_get_status(void);
+
+  /**
+   * @brief Enable or disable the persistent virtual display LaunchAgent.
+   * @param enabled True to install and start the LaunchAgent and ensure the last mode; false to destroy and remove it.
+   * @return true on success, false on failure.
+   */
+  bool virtual_display_set_persistent(bool enabled);
+
+  /**
+   * @brief Persist whether the persistent virtual display should remain the main display.
+   * @param keep_main True to keep the virtual display as main outside active streams; false to restore main.
+   * @return true on success, false on failure.
+   */
+  bool virtual_display_set_keep_main(bool keep_main);
+
+  /**
+   * @brief Disconnect any active virtual display and restore the original main display.
+   */
+  void virtual_display_disconnect(void);
+
+  /**
+   * @brief Ensure the persistent virtual display daemon and last saved mode are active at startup.
+   */
+  void virtual_display_ensure_persistent_on_startup(void);
 
 #ifdef __cplusplus
 }

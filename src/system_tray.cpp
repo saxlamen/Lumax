@@ -88,6 +88,7 @@
     #include "platform/macos/misc.h"
     #include "platform/macos/permissions.h"
     #include "platform/macos/updates.h"
+    #include "platform/macos/virtual_display.h"
     #include "platform/macos/virtual_mic.h"
 
     #include <dispatch/dispatch.h>
@@ -357,6 +358,16 @@ namespace system_tray {
   }
 
   /**
+   * @brief Access the persistent string storage backing the virtual display status label.
+   *
+   * @return Persistent string storage backing the virtual display status submenu label.
+   */
+  std::string &virtual_display_status_text_storage() {
+    static std::string storage;
+    return storage;
+  }
+
+  /**
    * @brief Assign text and behavior to one permission submenu item.
    *
    * @tparam Callback Callback type accepted by the tray library.
@@ -387,6 +398,9 @@ namespace system_tray {
   void tray_autostart_item_cb(struct tray_menu *item);
   void tray_prevent_sleep_item_cb(struct tray_menu *item);
   void tray_virtual_mic_item_cb(struct tray_menu *item);
+  void tray_virtual_display_persistent_cb(struct tray_menu *item);
+  void tray_virtual_display_keep_main_cb(struct tray_menu *item);
+  void tray_virtual_display_disconnect_cb(struct tray_menu *item);
 
   /**
    * @brief Fill a permission submenu from what macOS says right now.
@@ -453,6 +467,7 @@ namespace system_tray {
     std::optional<bool> permissions_granted;  ///< Reported answer for every permission being granted.
     #ifdef __APPLE__
     std::optional<platf::macos::driver_state_e> virtual_mic_driver_state;  ///< Reported virtual microphone driver state.
+    std::optional<virtual_display_status_t> virtual_display_status;  ///< Reported virtual display status.
     #endif
   };
 
@@ -526,10 +541,10 @@ namespace system_tray {
   /**
    * @brief Number of slots in the top-level tray menu storage.
    *
-   * The longest layout is macOS with both optional submenus shown: eleven entries and the empty
+   * The longest layout is macOS with both optional submenus shown: twelve entries and the empty
    * entry that terminates them.
    */
-  constexpr std::size_t TOP_LEVEL_MENU_CAPACITY = 12;
+  constexpr std::size_t TOP_LEVEL_MENU_CAPACITY = 13;
 
   #ifdef __APPLE__
   /**
@@ -562,6 +577,77 @@ namespace system_tray {
         return "Install Virtual Microphone...";
     }
   }
+
+  /**
+   * @brief Return the effective virtual display status, honoring test overrides.
+   *
+   * @return Current or overridden `virtual_display_status_t`.
+   */
+  virtual_display_status_t effective_virtual_display_status() {
+    #ifdef SUNSHINE_TESTS
+    if (const auto override = menu_condition_overrides().virtual_display_status; override.has_value()) {
+      return override.value();
+    }
+    #endif
+    return ::virtual_display_get_status();
+  }
+
+  /**
+   * @brief Format the disabled status line for the macOS Virtual Display submenu.
+   *
+   * @param status Current virtual display status snapshot.
+   * @return User-visible status string.
+   */
+  std::string virtual_display_status_label(const virtual_display_status_t &status) {
+    if (status.active && status.width > 0 && status.height > 0 && status.fps > 0) {
+      return std::format("Status: {}x{} @ {}Hz", status.width, status.height, status.fps);
+    }
+    return "Status: Inactive";
+  }
+
+  /**
+   * @brief Populate the macOS Virtual Display submenu from current status.
+   *
+   * @param menu Submenu storage to populate.
+   */
+  void fill_virtual_display_menu(std::array<struct tray_menu, 6> &menu) {
+    menu = {};
+    const auto status = effective_virtual_display_status();
+    auto &status_text = virtual_display_status_text_storage();
+    status_text = virtual_display_status_label(status);
+    menu[0] = {.text = status_text.c_str(), .disabled = 1};
+    menu[1] = {.text = "-"};
+    menu[2] = {
+      .text = "Keep Always On",
+      .checked = status.persistent ? 1 : 0,
+      .checkbox = 1,
+      .cb = tray_virtual_display_persistent_cb,
+    };
+    menu[3] = {
+      .text = "Keep as Main Display",
+      .disabled = status.persistent ? 0 : 1,
+      .checked = status.keep_main ? 1 : 0,
+      .checkbox = 1,
+      .cb = tray_virtual_display_keep_main_cb,
+    };
+    menu[4] = {
+      .text = "Disconnect Virtual Display",
+      .cb = tray_virtual_display_disconnect_cb,
+    };
+  }
+
+  /**
+   * @brief Build the initial macOS Virtual Display submenu.
+   *
+   * @return Populated submenu array terminated by an empty entry.
+   */
+  std::array<struct tray_menu, 6> initial_virtual_display_menu() {
+    std::array<struct tray_menu, 6> menu {};
+    fill_virtual_display_menu(menu);
+    return menu;
+  }
+
+  static auto virtual_display_menu = initial_virtual_display_menu();  ///< macOS Virtual Display submenu.
   #endif
 
   /**
@@ -606,6 +692,8 @@ namespace system_tray {
     virtual_mic_text = virtual_mic_menu_label();
     menu[index++] = {.text = virtual_mic_text.c_str(), .cb = tray_virtual_mic_item_cb};
 
+    menu[index++] = {.text = "Virtual Display", .submenu = virtual_display_menu.data()};
+
     menu[index++] = {.text = "Check for Updates", .cb = tray_check_for_updates_cb};
   #endif
 
@@ -639,6 +727,9 @@ namespace system_tray {
    * replaced in place instead of the storage being reallocated.
    */
   void rebuild_top_level_menu() {
+  #ifdef __APPLE__
+    fill_virtual_display_menu(virtual_display_menu);
+  #endif
     top_level_menu = initial_top_level_menu();
   }
 
@@ -810,6 +901,109 @@ namespace system_tray {
   }
 
   /**
+   * @brief Republish the tray menu on the main queue after a virtual display action.
+   *
+   * @param context Unused.
+   */
+  void tray_virtual_display_republish([[maybe_unused]] void *context) {
+    const std::scoped_lock lock(tray_state_mutex());
+    if (tray_initialized_state().load()) {
+      republish_tray_menus();
+    }
+  }
+
+  /**
+   * @brief Toggle persistent virtual display mode off the main queue and refresh the tray.
+   *
+   * @param context Non-null to enable persistence; null to disable it.
+   */
+  void tray_virtual_display_persistent_worker(void *context) {
+    const bool enable = context != nullptr;
+    ::virtual_display_set_persistent(enable);
+    dispatch_async_f(dispatch_get_main_queue(), nullptr, tray_virtual_display_republish);
+  }
+
+  /**
+   * @brief Read current persistent state on the main queue and dispatch the worker.
+   *
+   * @param context Unused.
+   */
+  void tray_virtual_display_persistent_request([[maybe_unused]] void *context) {
+    const bool next_persistent = !effective_virtual_display_status().persistent;
+    dispatch_async_f(
+      dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0),
+      next_persistent ? reinterpret_cast<void *>(1) : nullptr,
+      tray_virtual_display_persistent_worker
+    );
+  }
+
+  /**
+   * @brief Handle a click on the Virtual Display "Keep Always On" toggle.
+   *
+   * @param item The clicked menu item.
+   */
+  void tray_virtual_display_persistent_cb([[maybe_unused]] struct tray_menu *item) {
+    dispatch_async_f(dispatch_get_main_queue(), nullptr, tray_virtual_display_persistent_request);
+  }
+
+  /**
+   * @brief Update the keep-as-main-display setting off the main queue and refresh the tray.
+   *
+   * @param context Non-null to keep the virtual display as main; null to restore main.
+   */
+  void tray_virtual_display_keep_main_worker(void *context) {
+    const bool enable = context != nullptr;
+    ::virtual_display_set_keep_main(enable);
+    dispatch_async_f(dispatch_get_main_queue(), nullptr, tray_virtual_display_republish);
+  }
+
+  /**
+   * @brief Read current keep-main state on the main queue and dispatch the worker.
+   *
+   * @param context Unused.
+   */
+  void tray_virtual_display_keep_main_request([[maybe_unused]] void *context) {
+    const bool next_keep_main = !effective_virtual_display_status().keep_main;
+    dispatch_async_f(
+      dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0),
+      next_keep_main ? reinterpret_cast<void *>(1) : nullptr,
+      tray_virtual_display_keep_main_worker
+    );
+  }
+
+  /**
+   * @brief Handle a click on the Virtual Display "Keep as Main Display" toggle.
+   *
+   * @param item The clicked menu item.
+   */
+  void tray_virtual_display_keep_main_cb([[maybe_unused]] struct tray_menu *item) {
+    dispatch_async_f(dispatch_get_main_queue(), nullptr, tray_virtual_display_keep_main_request);
+  }
+
+  /**
+   * @brief Disconnect the active virtual display off the main queue and refresh the tray.
+   *
+   * @param context Unused.
+   */
+  void tray_virtual_display_disconnect_worker([[maybe_unused]] void *context) {
+    ::virtual_display_disconnect();
+    dispatch_async_f(dispatch_get_main_queue(), nullptr, tray_virtual_display_republish);
+  }
+
+  /**
+   * @brief Handle a click on the Virtual Display "Disconnect Virtual Display" action.
+   *
+   * @param item The clicked menu item.
+   */
+  void tray_virtual_display_disconnect_cb([[maybe_unused]] struct tray_menu *item) {
+    dispatch_async_f(
+      dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0),
+      nullptr,
+      tray_virtual_display_disconnect_worker
+    );
+  }
+
+  /**
    * @brief Handle a click on one of the permission submenu items.
    *
    * @param item The clicked submenu item.
@@ -864,6 +1058,10 @@ namespace system_tray {
   void set_virtual_mic_driver_state_for_testing(const std::optional<platf::macos::driver_state_e> state) {
     menu_condition_overrides().virtual_mic_driver_state = state;
   }
+
+  void set_virtual_display_status_for_testing(const std::optional<virtual_display_status_t> &status) {
+    menu_condition_overrides().virtual_display_status = status;
+  }
     #endif
 
   void reset_tray_data_for_testing() {
@@ -884,6 +1082,8 @@ namespace system_tray {
     autostart_menu_text_storage().clear();
     prevent_sleep_menu_text_storage().clear();
     virtual_mic_menu_text_storage().clear();
+    virtual_display_status_text_storage().clear();
+    fill_virtual_display_menu(virtual_display_menu);
     #endif
     top_level_menu = initial_top_level_menu();
   }

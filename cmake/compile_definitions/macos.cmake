@@ -81,10 +81,12 @@ set(PLATFORM_TARGET_FILES
         "${CMAKE_SOURCE_DIR}/src/platform/macos/smooth_scroll.mm"
         "${CMAKE_SOURCE_DIR}/src/platform/macos/updates.h"
         "${CMAKE_SOURCE_DIR}/src/platform/macos/updates.mm"
+        "${CMAKE_SOURCE_DIR}/src/platform/macos/vd_launchagent.h"
+        "${CMAKE_SOURCE_DIR}/src/platform/macos/vd_launchagent.mm"
         "${CMAKE_SOURCE_DIR}/src/platform/macos/vt_encoder.h"
         "${CMAKE_SOURCE_DIR}/src/platform/macos/vt_encoder.mm"
         "${CMAKE_SOURCE_DIR}/src/platform/macos/virtual_display.h"
-        "${CMAKE_SOURCE_DIR}/src/platform/macos/virtual_display.m"
+        "${CMAKE_SOURCE_DIR}/src/platform/macos/virtual_display.mm"
         "${CMAKE_SOURCE_DIR}/src/platform/macos/virtual_mic.h"
         "${CMAKE_SOURCE_DIR}/src/platform/macos/virtual_mic.mm"
         "${tpcircularbuffer_SOURCE_DIR}/TPCircularBuffer.c"
@@ -105,9 +107,10 @@ if(SUNSHINE_ENABLE_TRAY)
     endif()
 endif()
 
-# virtual_display.m uses ARC (required for CGVirtualDisplay private API lifecycle management)
+# virtual_display.mm and vd_launchagent.mm use ARC (required for CGVirtualDisplay and Foundation lifecycle management)
 set_source_files_properties(
-        "${CMAKE_SOURCE_DIR}/src/platform/macos/virtual_display.m"
+        "${CMAKE_SOURCE_DIR}/src/platform/macos/vd_launchagent.mm"
+        "${CMAKE_SOURCE_DIR}/src/platform/macos/virtual_display.mm"
         "${CMAKE_SOURCE_DIR}/src/platform/macos/virtual_mic.mm"
         "${CMAKE_SOURCE_DIR}/src/platform/macos/clipboard_macos.mm"
         PROPERTIES COMPILE_FLAGS "-fobjc-arc")

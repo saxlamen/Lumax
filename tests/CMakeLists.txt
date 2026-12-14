@@ -165,7 +165,9 @@ if (APPLE)
     list(APPEND TEST_SOURCES
             ${MACOS_TEST_SOURCES}
             ${CMAKE_SOURCE_DIR}/tests/unit/platform/macos/test_mic_ring.cpp
-            ${CMAKE_SOURCE_DIR}/src/platform/macos/mic_ring.cpp)
+            ${CMAKE_SOURCE_DIR}/src/platform/macos/mic_ring.cpp
+            ${CMAKE_SOURCE_DIR}/tests/unit/platform/macos/test_vd_launchagent.cpp
+            ${CMAKE_SOURCE_DIR}/src/platform/macos/vd_launchagent.mm)
     list(REMOVE_DUPLICATES TEST_SOURCES)
 endif ()
 
@@ -182,6 +184,8 @@ list(REMOVE_ITEM SUNSHINE_SOURCES ${CMAKE_SOURCE_DIR}/src/main.cpp)
 # still names it, and the tray tests die inside objc_msgSend on the freed object.
 set_source_files_properties(
         "${CMAKE_SOURCE_DIR}/src/platform/macos/tray_macos.mm"
+        "${CMAKE_SOURCE_DIR}/src/platform/macos/vd_launchagent.mm"
+        "${CMAKE_SOURCE_DIR}/src/platform/macos/virtual_display.mm"
         "${CMAKE_SOURCE_DIR}/src/platform/macos/virtual_mic.mm"
         PROPERTIES COMPILE_FLAGS "-fobjc-arc")
 
@@ -189,7 +193,7 @@ add_executable(${PROJECT_NAME}
         ${TEST_SOURCES}
         ${SUNSHINE_SOURCES})
 
-# virtual_display.m spawns vd_helper from the directory beside the executable, so the test binary
+# virtual_display.mm spawns vd_helper from the directory beside the executable, so the test binary
 # needs its own copy of the helper to observe the quit handler tearing down a real child process.
 if(APPLE AND TARGET vd_helper)
     add_dependencies(${PROJECT_NAME} vd_helper)

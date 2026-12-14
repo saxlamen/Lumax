@@ -3,9 +3,9 @@
  * @brief Helper process to create and hold a CGVirtualDisplay.
  *
  * Spawned by Sunshine to create virtual displays in a clean process context.
- * Usage: vd_helper <width> <height> <fps>
- * Outputs: displayID on stdout (or "0" on failure)
- * Stays alive holding the display until SIGTERM is received.
+ * Usage:
+ *   Legacy mode: vd_helper <width> <height> <fps>
+ *   Daemon mode: vd_helper --daemon --socket <sock_path> [--app <app_path>]
  *
  * CGVirtualDisplay creates the display object, then we:
  *   1. SLSConfigureDisplayEnabled activates it in WindowServer's display list
@@ -15,8 +15,14 @@
  */
 #import <AppKit/AppKit.h>
 #import <CoreGraphics/CoreGraphics.h>
+#include <errno.h>
+#include <fcntl.h>
 #import <Foundation/Foundation.h>
 #include <signal.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/un.h>
 #include <unistd.h>
 
 // Private CGVirtualDisplay API interface declarations (macOS 14+)
@@ -65,10 +71,28 @@ extern CGError SLSCompleteDisplayConfiguration(CGDisplayConfigRef, CGConfigureOp
 // Static storage to keep objects alive (ARC retains static references)
 static CGVirtualDisplay *keepAlive = nil;
 static CGVirtualDisplayDescriptor *keepDesc = nil;
+static uint32_t activeDisplayID = 0;
+static int activeWidth = 0;
+static int activeHeight = 0;
+static int activeFps = 0;
+static CGDirectDisplayID originalMainID = 0;
+
+static NSString *gSocketPath = nil;
+static NSString *gAppPath = nil;
+static dispatch_source_t gListenSource = nil;
+static dispatch_source_t gAppVnodeSource = nil;
+static NSMutableArray<dispatch_source_t> *gClientSources = nil;
+static NSMutableArray<dispatch_source_t> *gSignalSources = nil;
+static BOOL gAppWatchPending = NO;
 
 static volatile sig_atomic_t shouldExit = 0;
-static volatile sig_atomic_t pendingMainAction = 0;  // 1 = make virtual main, 2 = restore original main
+static volatile sig_atomic_t pendingMainAction = 0;  ///< 1 = make virtual main, 2 = restore original main
 
+/**
+ * @brief Handle termination signals in legacy mode.
+ *
+ * @param sig Signal number received.
+ */
 static void handle_signal(int sig) {
   (void) sig;
   shouldExit = 1;
@@ -77,6 +101,11 @@ static void handle_signal(int sig) {
   });
 }
 
+/**
+ * @brief Handle SIGUSR1/SIGUSR2 main-display switching signals in legacy mode.
+ *
+ * @param sig Signal number received (SIGUSR1 or SIGUSR2).
+ */
 static void handle_main_signal(int sig) {
   pendingMainAction = (sig == SIGUSR1) ? 1 : 2;
   dispatch_async(dispatch_get_main_queue(), ^{
@@ -292,6 +321,776 @@ static NSArray<CGVirtualDisplayMode *> *buildDisplayModes(int width, int height,
   return modes;
 }
 
+/**
+ * @brief Restore original main display (if needed) and release the active CGVirtualDisplay.
+ */
+static void destroyActiveDisplay(void) {
+  if (activeDisplayID != 0) {
+    restoreOriginalMain(activeDisplayID, originalMainID);
+    fprintf(stderr, "[vd_helper] Releasing display %u\n", activeDisplayID);
+  }
+  keepAlive = nil;
+  keepDesc = nil;
+  activeDisplayID = 0;
+  activeWidth = 0;
+  activeHeight = 0;
+  activeFps = 0;
+  originalMainID = 0;
+}
+
+/**
+ * @brief Create, configure, and activate a CGVirtualDisplay.
+ *
+ * Must be called on the main thread/queue. Updates global active display state on success.
+ *
+ * @param width Requested pixel width.
+ * @param height Requested pixel height.
+ * @param fps Requested refresh rate in Hz.
+ * @param makeMain Whether to position the virtual display as the main display at (0, 0).
+ * @param outError Optional output parameter receiving an error reason token on failure.
+ * @return The newly created CoreGraphics display ID, or 0 on failure.
+ */
+static uint32_t createAndActivateDisplay(int width, int height, int fps, BOOL makeMain, NSString **outError) {
+  if (!NSClassFromString(@"CGVirtualDisplay")) {
+    fprintf(stderr, "[vd_helper] CGVirtualDisplay API not available\n");
+    if (outError) {
+      *outError = @"unavailable";
+    }
+    return 0;
+  }
+
+  CGDirectDisplayID savedOrigMain = CGMainDisplayID();
+
+  CGVirtualDisplayDescriptor *desc = [[CGVirtualDisplayDescriptor alloc] init];
+  desc.name = @"Sunshine Virtual Display";
+  desc.vendorID = 0xF0F0;
+  desc.productID = 0x5678;
+  // Deterministic serial per resolution so macOS remembers scaling preferences across rebuilds.
+  uint32_t serial = (((uint32_t) width & 0xFFFFu) << 16) | ((uint32_t) height & 0xFFFFu);
+  desc.serialNum = serial != 0 ? serial : 1u;
+  const BOOL isFourThree = (abs(width * 3 - height * 4) <= 4);
+  desc.maxPixelsWide = isFourThree ? MAX((unsigned int) width, 3200u) : (unsigned int) width;
+  desc.maxPixelsHigh = isFourThree ? MAX((unsigned int) height, 2400u) : (unsigned int) height;
+  // Fixed 27" monitor physical size — do NOT scale linearly with resolution.
+  // WindowServer rejects displays with unreasonably large physical dimensions.
+  desc.sizeInMillimeters = CGSizeMake(597, 336);
+  desc.whitePoint = CGPointMake(0.3127, 0.3290);
+  BOOL supportsTransferFunction = [CGVirtualDisplayMode instancesRespondToSelector:
+                                                          @selector(initWithWidth:height:refreshRate:transferFunction:)];
+  if (supportsTransferFunction) {
+    // BT.2020 primaries for HDR/EDR-capable virtual display
+    desc.redPrimary = CGPointMake(0.708, 0.292);
+    desc.greenPrimary = CGPointMake(0.170, 0.797);
+    desc.bluePrimary = CGPointMake(0.131, 0.046);
+  } else {
+    desc.redPrimary = CGPointMake(0.64, 0.33);
+    desc.greenPrimary = CGPointMake(0.30, 0.60);
+    desc.bluePrimary = CGPointMake(0.15, 0.06);
+  }
+  [desc setDispatchQueue:dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_HIGH, 0)];
+  desc.terminationHandler = ^(id s, id d) {
+    (void) s;
+    (void) d;
+    fprintf(stderr, "[vd_helper] Virtual display terminated by system\n");
+    dispatch_async(dispatch_get_main_queue(), ^{
+      keepAlive = nil;
+      keepDesc = nil;
+      activeDisplayID = 0;
+      activeWidth = 0;
+      activeHeight = 0;
+      activeFps = 0;
+      originalMainID = 0;
+    });
+  };
+
+  NSArray<CGVirtualDisplayMode *> *modes = buildDisplayModes(width, height, (double) fps, supportsTransferFunction);
+  if (!modes) {
+    fprintf(stderr, "[vd_helper] Failed to create CGVirtualDisplayMode\n");
+    if (outError) {
+      *outError = @"mode_failed";
+    }
+    return 0;
+  }
+
+  CGVirtualDisplaySettings *settings = [[CGVirtualDisplaySettings alloc] init];
+  settings.hiDPI = 1;
+  settings.modes = modes;
+
+  CGVirtualDisplay *display = [[CGVirtualDisplay alloc] initWithDescriptor:desc];
+  if (!display) {
+    fprintf(stderr, "[vd_helper] initWithDescriptor returned nil (trying background thread)\n");
+
+    // Fallback: try on background thread
+    __block CGVirtualDisplay *bgDisplay = nil;
+    dispatch_semaphore_t sem = dispatch_semaphore_create(0);
+    dispatch_async(dispatch_get_global_queue(0, 0), ^{
+      bgDisplay = [[CGVirtualDisplay alloc] initWithDescriptor:desc];
+      if (bgDisplay) {
+        [bgDisplay applySettings:settings];
+      }
+      dispatch_semaphore_signal(sem);
+    });
+    dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, 5LL * NSEC_PER_SEC));
+    display = bgDisplay;
+  } else {
+    [display applySettings:settings];
+  }
+
+  if (!display || display.displayID == 0) {
+    fprintf(stderr, "[vd_helper] Failed to create virtual display\n");
+    if (outError) {
+      *outError = @"create_failed";
+    }
+    return 0;
+  }
+
+  keepAlive = display;
+  keepDesc = desc;
+  uint32_t resultID = display.displayID;
+  activeDisplayID = resultID;
+  activeWidth = width;
+  activeHeight = height;
+  activeFps = fps;
+  originalMainID = savedOrigMain;
+
+  fprintf(stderr, "[vd_helper] Display %u created, activating...\n", resultID);
+
+  // Step 1: Activate display via SkyLight SLSConfigureDisplayEnabled
+  {
+    CGDisplayConfigRef cgConfig = NULL;
+    CGError err = SLSBeginDisplayConfiguration(&cgConfig);
+    fprintf(stderr, "[vd_helper] SLSBeginDisplayConfiguration: %d\n", err);
+    if (err == kCGErrorSuccess && cgConfig) {
+      err = SLSConfigureDisplayEnabled(cgConfig, resultID, true);
+      fprintf(stderr, "[vd_helper] SLSConfigureDisplayEnabled(%u, true): %d\n", resultID, err);
+      if (makeMain) {
+        CGDirectDisplayID prevMain = CGMainDisplayID();
+        SLSConfigureDisplayOrigin(cgConfig, resultID, 0, 0);
+        if (prevMain != 0 && prevMain != resultID) {
+          SLSConfigureDisplayOrigin(cgConfig, prevMain, (int32_t) width, 0);
+        }
+      }
+      CGError completeErr = SLSCompleteDisplayConfiguration(cgConfig, kCGConfigureForSession, 0);
+      fprintf(stderr, "[vd_helper] SLSCompleteDisplayConfiguration: %d\n", completeErr);
+    }
+  }
+
+  // Wait for WindowServer to process the display
+  usleep(500000);  // 500ms
+
+  // Step 2: Force extend mode (un-mirror) if needed
+  if (CGDisplayIsInMirrorSet(resultID) || CGDisplayMirrorsDisplay(resultID) != 0) {
+    fprintf(stderr, "[vd_helper] Mirror detected, forcing extend mode\n");
+    forceExtendMode(resultID, width);
+  }
+
+  // Step 3: Switch to native resolution (1x scale) mode only if macOS did not
+  // already restore a user-selected scaled mode (e.g. 1280x960 HiDPI).
+  {
+    CGDisplayModeRef currentMode = CGDisplayCopyDisplayMode(resultID);
+    size_t curW = currentMode ? CGDisplayModeGetWidth(currentMode) : 0;
+    size_t curH = currentMode ? CGDisplayModeGetHeight(currentMode) : 0;
+    if (currentMode) {
+      CGDisplayModeRelease(currentMode);
+    }
+
+    const BOOL hasRestoredCustomMode = (curW > 0 && curH > 0 && !((int) curW == width / 2 && (int) curH == height / 2) && !((int) curW == width && (int) curH == height));
+
+    if (hasRestoredCustomMode) {
+      fprintf(stderr, "[vd_helper] Preserving macOS-restored mode %zux%zu\n", curW, curH);
+    } else {
+      NSDictionary *opts = @{(NSString *) kCGDisplayShowDuplicateLowResolutionModes: @YES};
+      CFArrayRef allModes = CGDisplayCopyAllDisplayModes(resultID, (CFDictionaryRef) opts);
+      if (allModes) {
+        CGDisplayModeRef nativeMode = NULL;
+        CFIndex modeCount = CFArrayGetCount(allModes);
+        for (CFIndex i = 0; i < modeCount; i++) {
+          CGDisplayModeRef m = (CGDisplayModeRef) CFArrayGetValueAtIndex(allModes, i);
+          size_t lw = CGDisplayModeGetWidth(m);
+          size_t lh = CGDisplayModeGetHeight(m);
+          size_t pw = CGDisplayModeGetPixelWidth(m);
+          size_t ph = CGDisplayModeGetPixelHeight(m);
+          // Find the 1x native mode matching our requested resolution
+          if ((int) lw == width && (int) lh == height && pw == lw && ph == lh) {
+            nativeMode = m;
+            break;
+          }
+        }
+        if (nativeMode) {
+          CGError modeErr = CGDisplaySetDisplayMode(resultID, nativeMode, NULL);
+          fprintf(stderr, "[vd_helper] Switched to native %dx%d (1x scale): %d\n", width, height, modeErr);
+        } else {
+          fprintf(stderr, "[vd_helper] Native %dx%d mode not found, staying at retina 2x\n", width, height);
+        }
+        CFRelease(allModes);
+      }
+    }
+  }
+
+  // Wait for mode switch to take effect
+  usleep(500000);  // 500ms
+
+  // Position display as main or restore original main
+  if (makeMain) {
+    makeVirtualDisplayMain(resultID, width);
+  } else {
+    restoreOriginalMain(resultID, originalMainID);
+  }
+  usleep(300000);  // 300ms
+
+  // Retry visibility check if needed
+  uint32_t count = 0;
+  BOOL found = checkDisplayInList(resultID, &count);
+  if (!found) {
+    fprintf(stderr, "[vd_helper] Display %u not found after first attempt, retrying...\n", resultID);
+    sleep(1);
+    fprintf(stderr, "[vd_helper] Mirror state (retry): inMirrorSet=%d, mirrorsDisplay=%u\n", CGDisplayIsInMirrorSet(resultID), CGDisplayMirrorsDisplay(resultID));
+    forceExtendMode(resultID, width);
+    if (!makeMain) {
+      restoreOriginalMain(resultID, originalMainID);
+    }
+    usleep(500000);
+    found = checkDisplayInList(resultID, &count);
+  }
+
+  fprintf(stderr, "[vd_helper] Display %u (%dx%d@%dHz) - %s in active list (%u total)\n", resultID, width, height, fps, found ? "FOUND" : "NOT found", count);
+
+  // Log all active displays for debugging
+  {
+    CGDirectDisplayID activeDisplays[32];
+    uint32_t dCount = 0;
+    CGGetActiveDisplayList(32, activeDisplays, &dCount);
+    for (uint32_t i = 0; i < dCount; i++) {
+      fprintf(stderr, "[vd_helper]   active[%u] = %u (online=%d, active=%d, mirror=%u)\n", i, activeDisplays[i], CGDisplayIsOnline(activeDisplays[i]), CGDisplayIsActive(activeDisplays[i]), CGDisplayMirrorsDisplay(activeDisplays[i]));
+    }
+    fprintf(stderr, "[vd_helper]   ours[%u]: online=%d, active=%d, inMirror=%d, mirrors=%u\n", resultID, CGDisplayIsOnline(resultID), CGDisplayIsActive(resultID), CGDisplayIsInMirrorSet(resultID), CGDisplayMirrorsDisplay(resultID));
+  }
+
+  return resultID;
+}
+
+/**
+ * @brief Write a newline-terminated response string to a client socket.
+ *
+ * @param fd Client socket file descriptor.
+ * @param line Response text (without trailing newline).
+ */
+static void writeResponse(int fd, NSString *line) {
+  NSString *full = [line stringByAppendingString:@"\n"];
+  NSData *data = [full dataUsingEncoding:NSUTF8StringEncoding];
+  const uint8_t *bytes = (const uint8_t *) data.bytes;
+  size_t remaining = data.length;
+  size_t offset = 0;
+  int retries = 0;
+  while (remaining > 0) {
+    ssize_t written = write(fd, bytes + offset, remaining);
+    if (written > 0) {
+      offset += (size_t) written;
+      remaining -= (size_t) written;
+    } else if (written < 0 && errno == EINTR) {
+      continue;
+    } else if (written < 0 && (errno == EAGAIN || errno == EWOULDBLOCK) && retries < 20) {
+      retries++;
+      usleep(1000);
+    } else {
+      break;
+    }
+  }
+}
+
+/**
+ * @brief Clean up socket and display resources before daemon exit.
+ */
+static void cleanupDaemonResources(void) {
+  if (gListenSource) {
+    dispatch_source_cancel(gListenSource);
+    gListenSource = nil;
+  }
+  if (gAppVnodeSource) {
+    dispatch_source_cancel(gAppVnodeSource);
+    gAppVnodeSource = nil;
+  }
+  for (dispatch_source_t src in [gClientSources copy]) {
+    dispatch_source_cancel(src);
+  }
+  [gClientSources removeAllObjects];
+  destroyActiveDisplay();
+  if (gSocketPath) {
+    unlink(gSocketPath.UTF8String);
+  }
+}
+
+/**
+ * @brief Process a single line-based IPC command from a daemon client.
+ *
+ * @param rawLine Command line without trailing newline.
+ * @param clientFd Client socket file descriptor to write the response to.
+ */
+static void handleDaemonCommand(NSString *rawLine, int clientFd) {
+  NSString *trimmed = [rawLine stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+  if (trimmed.length == 0) {
+    return;
+  }
+
+  NSArray<NSString *> *parts = [trimmed componentsSeparatedByCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
+  NSMutableArray<NSString *> *tokens = [NSMutableArray arrayWithCapacity:parts.count];
+  for (NSString *p in parts) {
+    if (p.length > 0) {
+      [tokens addObject:p];
+    }
+  }
+  if (tokens.count == 0) {
+    return;
+  }
+
+  NSString *cmd = tokens[0];
+
+  if ([cmd isEqualToString:@"STATUS"]) {
+    int isMain = (activeDisplayID != 0 && CGMainDisplayID() == activeDisplayID) ? 1 : 0;
+    writeResponse(clientFd, [NSString stringWithFormat:@"OK %u %d %d %d %d", activeDisplayID, activeWidth, activeHeight, activeFps, isMain]);
+    return;
+  }
+
+  if ([cmd isEqualToString:@"ENSURE"]) {
+    if (tokens.count != 5) {
+      writeResponse(clientFd, @"ERR invalid_args");
+      return;
+    }
+    int width = tokens[1].intValue;
+    int height = tokens[2].intValue;
+    int fps = tokens[3].intValue;
+    int makeMainInt = tokens[4].intValue;
+    if (width <= 0 || height <= 0 || fps <= 0 || (makeMainInt != 0 && makeMainInt != 1)) {
+      writeResponse(clientFd, @"ERR invalid_args");
+      return;
+    }
+    BOOL makeMain = (makeMainInt == 1);
+
+    if (keepAlive != nil && activeDisplayID != 0 && activeWidth == width && activeHeight == height && activeFps == fps) {
+      if (makeMain) {
+        makeVirtualDisplayMain(activeDisplayID, activeWidth);
+      } else {
+        restoreOriginalMain(activeDisplayID, originalMainID);
+      }
+      writeResponse(clientFd, [NSString stringWithFormat:@"OK %u", activeDisplayID]);
+      return;
+    }
+
+    if (keepAlive != nil || activeDisplayID != 0) {
+      destroyActiveDisplay();
+    }
+
+    NSString *errReason = nil;
+    uint32_t newID = createAndActivateDisplay(width, height, fps, makeMain, &errReason);
+    if (newID == 0) {
+      writeResponse(clientFd, [NSString stringWithFormat:@"ERR %@", errReason ?: @"create_failed"]);
+      return;
+    }
+    writeResponse(clientFd, [NSString stringWithFormat:@"OK %u", newID]);
+    return;
+  }
+
+  if ([cmd isEqualToString:@"SET_MAIN"]) {
+    if (tokens.count != 2) {
+      writeResponse(clientFd, @"ERR invalid_args");
+      return;
+    }
+    int val = tokens[1].intValue;
+    if (![tokens[1] isEqualToString:@"0"] && ![tokens[1] isEqualToString:@"1"]) {
+      writeResponse(clientFd, @"ERR invalid_args");
+      return;
+    }
+    if (activeDisplayID == 0 || keepAlive == nil) {
+      writeResponse(clientFd, @"ERR no_display");
+      return;
+    }
+    if (val == 1) {
+      makeVirtualDisplayMain(activeDisplayID, activeWidth);
+    } else {
+      restoreOriginalMain(activeDisplayID, originalMainID);
+    }
+    writeResponse(clientFd, @"OK");
+    return;
+  }
+
+  if ([cmd isEqualToString:@"DESTROY"]) {
+    destroyActiveDisplay();
+    writeResponse(clientFd, @"OK");
+    return;
+  }
+
+  if ([cmd isEqualToString:@"QUIT"]) {
+    destroyActiveDisplay();
+    if (gSocketPath) {
+      unlink(gSocketPath.UTF8String);
+    }
+    writeResponse(clientFd, @"OK");
+    if (gListenSource) {
+      dispatch_source_cancel(gListenSource);
+      gListenSource = nil;
+    }
+    if (gAppVnodeSource) {
+      dispatch_source_cancel(gAppVnodeSource);
+      gAppVnodeSource = nil;
+    }
+    exit(0);
+  }
+
+  writeResponse(clientFd, @"ERR unknown_command");
+}
+
+/**
+ * @brief Set O_NONBLOCK and FD_CLOEXEC on a file descriptor.
+ *
+ * @param fd File descriptor to configure.
+ */
+static void configureNonBlockingCloexec(int fd) {
+  int flags = fcntl(fd, F_GETFL, 0);
+  if (flags >= 0) {
+    fcntl(fd, F_SETFL, flags | O_NONBLOCK);
+  }
+  int fdFlags = fcntl(fd, F_GETFD, 0);
+  if (fdFlags >= 0) {
+    fcntl(fd, F_SETFD, fdFlags | FD_CLOEXEC);
+  }
+}
+
+/**
+ * @brief Attach a GCD read dispatch source to an accepted client socket.
+ *
+ * @param clientFd Accepted client socket file descriptor.
+ */
+static void attachClientSource(int clientFd) {
+  configureNonBlockingCloexec(clientFd);
+  int one = 1;
+  setsockopt(clientFd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
+
+  dispatch_source_t source = dispatch_source_create(DISPATCH_SOURCE_TYPE_READ, (uintptr_t) clientFd, 0, dispatch_get_main_queue());
+  if (!source) {
+    close(clientFd);
+    return;
+  }
+
+  NSMutableData *buffer = [NSMutableData data];
+  [gClientSources addObject:source];
+
+  dispatch_source_set_event_handler(source, ^{
+    char tmp[4096];
+    for (;;) {
+      ssize_t n = read(clientFd, tmp, sizeof(tmp));
+      if (n > 0) {
+        [buffer appendBytes:tmp length:(NSUInteger) n];
+        // Process all complete '\n'-terminated lines in buffer
+        const uint8_t *bytes = (const uint8_t *) buffer.bytes;
+        NSUInteger len = buffer.length;
+        NSUInteger lineStart = 0;
+        for (NSUInteger i = 0; i < len; i++) {
+          if (bytes[i] == '\n') {
+            NSUInteger lineLen = i - lineStart;
+            if (lineLen > 0 && bytes[i - 1] == '\r') {
+              lineLen--;
+            }
+            NSString *line = [[NSString alloc] initWithBytes:bytes + lineStart length:lineLen encoding:NSUTF8StringEncoding];
+            if (line) {
+              handleDaemonCommand(line, clientFd);
+            }
+            lineStart = i + 1;
+          }
+        }
+        if (lineStart > 0) {
+          [buffer replaceBytesInRange:NSMakeRange(0, lineStart) withBytes:NULL length:0];
+        }
+      } else if (n == 0) {
+        dispatch_source_cancel(source);
+        break;
+      } else {
+        if (errno == EAGAIN || errno == EWOULDBLOCK) {
+          break;
+        }
+        if (errno == EINTR) {
+          continue;
+        }
+        dispatch_source_cancel(source);
+        break;
+      }
+    }
+  });
+
+  dispatch_source_set_cancel_handler(source, ^{
+    close(clientFd);
+    [gClientSources removeObject:source];
+  });
+
+  dispatch_resume(source);
+}
+
+/**
+ * @brief Create, bind, and listen on the Unix domain socket for daemon mode.
+ *
+ * @param sockPath Filesystem path for the Unix domain socket.
+ * @return YES on success, NO on failure.
+ */
+static BOOL setupDaemonSocket(const char *sockPath) {
+  struct sockaddr_un addr;
+  if (!sockPath || sockPath[0] == '\0' || strlen(sockPath) >= sizeof(addr.sun_path)) {
+    fprintf(stderr, "[vd_helper] Invalid or overly long socket path\n");
+    return NO;
+  }
+
+  gSocketPath = [NSString stringWithUTF8String:sockPath];
+  NSString *parentDir = [gSocketPath stringByDeletingLastPathComponent];
+  if (parentDir.length > 0 && ![parentDir isEqualToString:@"."]) {
+    NSError *dirErr = nil;
+    if (![[NSFileManager defaultManager] createDirectoryAtPath:parentDir withIntermediateDirectories:YES attributes:nil error:&dirErr]) {
+      fprintf(stderr, "[vd_helper] Failed to create socket parent dir %s: %s\n", parentDir.UTF8String, dirErr.localizedDescription.UTF8String);
+      return NO;
+    }
+  }
+
+  if (unlink(sockPath) != 0 && errno != ENOENT) {
+    fprintf(stderr, "[vd_helper] Failed to unlink stale socket %s: %s\n", sockPath, strerror(errno));
+    return NO;
+  }
+
+  int listenFd = socket(AF_UNIX, SOCK_STREAM, 0);
+  if (listenFd < 0) {
+    fprintf(stderr, "[vd_helper] socket() failed: %s\n", strerror(errno));
+    return NO;
+  }
+  configureNonBlockingCloexec(listenFd);
+
+  memset(&addr, 0, sizeof(addr));
+  addr.sun_family = AF_UNIX;
+  strlcpy(addr.sun_path, sockPath, sizeof(addr.sun_path));
+
+  if (bind(listenFd, (struct sockaddr *) &addr, sizeof(addr)) != 0) {
+    fprintf(stderr, "[vd_helper] bind(%s) failed: %s\n", sockPath, strerror(errno));
+    close(listenFd);
+    return NO;
+  }
+
+  if (chmod(sockPath, 0600) != 0) {
+    fprintf(stderr, "[vd_helper] chmod(%s, 0600) failed: %s\n", sockPath, strerror(errno));
+  }
+
+  if (listen(listenFd, 16) != 0) {
+    fprintf(stderr, "[vd_helper] listen(%s) failed: %s\n", sockPath, strerror(errno));
+    close(listenFd);
+    unlink(sockPath);
+    return NO;
+  }
+
+  gListenSource = dispatch_source_create(DISPATCH_SOURCE_TYPE_READ, (uintptr_t) listenFd, 0, dispatch_get_main_queue());
+  if (!gListenSource) {
+    fprintf(stderr, "[vd_helper] Failed to create listen dispatch source\n");
+    close(listenFd);
+    unlink(sockPath);
+    return NO;
+  }
+
+  dispatch_source_set_event_handler(gListenSource, ^{
+    for (;;) {
+      int clientFd = accept(listenFd, NULL, NULL);
+      if (clientFd >= 0) {
+        attachClientSource(clientFd);
+      } else {
+        if (errno == EAGAIN || errno == EWOULDBLOCK) {
+          break;
+        }
+        if (errno == EINTR) {
+          continue;
+        }
+        break;
+      }
+    }
+  });
+
+  dispatch_source_set_cancel_handler(gListenSource, ^{
+    close(listenFd);
+  });
+
+  dispatch_resume(gListenSource);
+  fprintf(stderr, "[vd_helper] Listening on Unix socket %s\n", sockPath);
+  return YES;
+}
+
+/**
+ * @brief Watch the host application bundle for deletion or rename (trash/uninstall/update).
+ *
+ * On DELETE or RENAME, waits 2.0 seconds:
+ * - If the bundle still exists (e.g. Sparkle update), exits 0 so launchd KeepAlive relaunches.
+ * - If the bundle is gone (trashed/uninstalled), cleans up display, LaunchAgent plist, and socket, then _exit(0).
+ *
+ * @param appPath Path to the host .app bundle to monitor.
+ */
+static void setupAppWatcher(const char *appPath) {
+  if (!appPath || appPath[0] == '\0') {
+    return;
+  }
+  gAppPath = [NSString stringWithUTF8String:appPath];
+  int appFd = open(appPath, O_EVTONLY);
+  if (appFd < 0) {
+    fprintf(stderr, "[vd_helper] Warning: could not open app path %s for vnode watch: %s\n", appPath, strerror(errno));
+    return;
+  }
+
+  gAppVnodeSource = dispatch_source_create(
+    DISPATCH_SOURCE_TYPE_VNODE,
+    (uintptr_t) appFd,
+    DISPATCH_VNODE_DELETE | DISPATCH_VNODE_RENAME,
+    dispatch_get_main_queue()
+  );
+  if (!gAppVnodeSource) {
+    close(appFd);
+    return;
+  }
+
+  dispatch_source_set_event_handler(gAppVnodeSource, ^{
+    if (gAppWatchPending) {
+      return;
+    }
+    gAppWatchPending = YES;
+    fprintf(stderr, "[vd_helper] App bundle change detected (%s), checking in 2.0s\n", gAppPath.UTF8String);
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t) (2.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+      BOOL exists = [[NSFileManager defaultManager] fileExistsAtPath:gAppPath];
+      if (exists) {
+        fprintf(stderr, "[vd_helper] App bundle still exists (%s) — exiting 0 for KeepAlive relaunch\n", gAppPath.UTF8String);
+        cleanupDaemonResources();
+        exit(0);
+      } else {
+        fprintf(stderr, "[vd_helper] App bundle removed (%s) — performing self-cleanup\n", gAppPath.UTF8String);
+        cleanupDaemonResources();
+        NSString *plistPath = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/LaunchAgents/com.lumax.vd-helper.plist"];
+        unlink(plistPath.UTF8String);
+        _exit(0);
+      }
+    });
+  });
+
+  dispatch_source_set_cancel_handler(gAppVnodeSource, ^{
+    close(appFd);
+  });
+
+  dispatch_resume(gAppVnodeSource);
+}
+
+/**
+ * @brief Install GCD signal handlers for clean daemon shutdown.
+ */
+static void setupDaemonSignals(void) {
+  signal(SIGPIPE, SIG_IGN);
+  int sigs[] = {SIGTERM, SIGINT, SIGHUP};
+  for (size_t i = 0; i < sizeof(sigs) / sizeof(sigs[0]); i++) {
+    int sig = sigs[i];
+    signal(sig, SIG_IGN);
+    dispatch_source_t sigSrc = dispatch_source_create(DISPATCH_SOURCE_TYPE_SIGNAL, (uintptr_t) sig, 0, dispatch_get_main_queue());
+    if (sigSrc) {
+      dispatch_source_set_event_handler(sigSrc, ^{
+        fprintf(stderr, "[vd_helper] Received signal %d, shutting down daemon\n", sig);
+        cleanupDaemonResources();
+        CFRunLoopStop(CFRunLoopGetMain());
+      });
+      [gSignalSources addObject:sigSrc];
+      dispatch_resume(sigSrc);
+    }
+  }
+}
+
+/**
+ * @brief Run vd_helper in persistent Unix domain socket daemon mode.
+ *
+ * @param sockPath Filesystem path for the Unix domain socket.
+ * @param appPath Optional path to the host .app bundle for uninstall/update watching.
+ * @return Process exit code.
+ */
+static int runDaemonMode(const char *sockPath, const char *appPath) {
+  [NSApplication sharedApplication];
+  [NSApp setActivationPolicy:NSApplicationActivationPolicyProhibited];
+
+  gClientSources = [NSMutableArray array];
+  gSignalSources = [NSMutableArray array];
+
+  setupDaemonSignals();
+
+  if (!setupDaemonSocket(sockPath)) {
+    return 1;
+  }
+
+  if (appPath) {
+    setupAppWatcher(appPath);
+  }
+
+  CFRunLoopRun();
+  cleanupDaemonResources();
+  return 0;
+}
+
+/**
+ * @brief Run vd_helper in legacy one-shot CLI mode (<width> <height> <fps>).
+ *
+ * @param width Requested pixel width.
+ * @param height Requested pixel height.
+ * @param fps Requested refresh rate in Hz.
+ * @return Process exit code.
+ */
+static int runLegacyMode(int width, int height, int fps) {
+  if (width <= 0 || height <= 0 || fps <= 0) {
+    fprintf(stdout, "0\n");
+    fflush(stdout);
+    return 1;
+  }
+
+  if (!NSClassFromString(@"CGVirtualDisplay")) {
+    fprintf(stderr, "[vd_helper] CGVirtualDisplay API not available\n");
+    fprintf(stdout, "0\n");
+    fflush(stdout);
+    return 1;
+  }
+
+  [NSApplication sharedApplication];
+  [NSApp setActivationPolicy:NSApplicationActivationPolicyProhibited];
+
+  signal(SIGTERM, handle_signal);
+  signal(SIGINT, handle_signal);
+  signal(SIGHUP, handle_signal);
+  signal(SIGUSR1, handle_main_signal);
+  signal(SIGUSR2, handle_main_signal);
+
+  uint32_t resultID = createAndActivateDisplay(width, height, fps, YES, nil);
+  if (resultID == 0) {
+    fprintf(stdout, "0\n");
+    fflush(stdout);
+    return 1;
+  }
+
+  fprintf(stdout, "%u\n", resultID);
+  fflush(stdout);
+
+  // Keep alive via CFRunLoop and handle main-display switch signals
+  while (!shouldExit) {
+    CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.25, false);
+    if (getppid() == 1) {
+      fprintf(stderr, "[vd_helper] Parent process exited, shutting down\n");
+      shouldExit = 1;
+      break;
+    }
+    sig_atomic_t action = pendingMainAction;
+    if (action != 0) {
+      pendingMainAction = 0;
+      if (action == 1) {
+        makeVirtualDisplayMain(resultID, width);
+      } else if (action == 2) {
+        restoreOriginalMain(resultID, originalMainID);
+      }
+    }
+  }
+
+  fprintf(stderr, "[vd_helper] Shutting down, releasing display %u\n", resultID);
+  keepAlive = nil;
+  keepDesc = nil;
+  return 0;
+}
+
 int main(int argc, const char *argv[]) {
   // Close all inherited file descriptors (especially parent listening sockets)
   // so vd_helper never holds Lumax's network ports across restarts.
@@ -304,6 +1103,28 @@ int main(int argc, const char *argv[]) {
   }
 
   @autoreleasepool {
+    BOOL daemonMode = NO;
+    const char *sockPath = NULL;
+    const char *appPath = NULL;
+
+    for (int i = 1; i < argc; i++) {
+      if (strcmp(argv[i], "--daemon") == 0) {
+        daemonMode = YES;
+      } else if (strcmp(argv[i], "--socket") == 0 && i + 1 < argc) {
+        sockPath = argv[++i];
+      } else if (strcmp(argv[i], "--app") == 0 && i + 1 < argc) {
+        appPath = argv[++i];
+      }
+    }
+
+    if (daemonMode) {
+      if (!sockPath || sockPath[0] == '\0') {
+        fprintf(stderr, "[vd_helper] --daemon requires --socket <path>\n");
+        return 1;
+      }
+      return runDaemonMode(sockPath, appPath);
+    }
+
     if (argc != 4) {
       fprintf(stdout, "0\n");
       fflush(stdout);
@@ -313,240 +1134,6 @@ int main(int argc, const char *argv[]) {
     int width = atoi(argv[1]);
     int height = atoi(argv[2]);
     int fps = atoi(argv[3]);
-
-    if (width <= 0 || height <= 0 || fps <= 0) {
-      fprintf(stdout, "0\n");
-      fflush(stdout);
-      return 1;
-    }
-
-    // Runtime availability check
-    if (!NSClassFromString(@"CGVirtualDisplay")) {
-      fprintf(stderr, "[vd_helper] CGVirtualDisplay API not available\n");
-      fprintf(stdout, "0\n");
-      fflush(stdout);
-      return 1;
-    }
-
-    // Initialize NSApplication
-    [NSApplication sharedApplication];
-    [NSApp setActivationPolicy:NSApplicationActivationPolicyProhibited];
-
-    // Set up signal handlers
-    signal(SIGTERM, handle_signal);
-    signal(SIGINT, handle_signal);
-    signal(SIGHUP, handle_signal);
-    signal(SIGUSR1, handle_main_signal);
-    signal(SIGUSR2, handle_main_signal);
-
-    CGDirectDisplayID originalMainID = CGMainDisplayID();
-
-    // Create display directly on main thread
-    CGVirtualDisplayDescriptor *desc = [[CGVirtualDisplayDescriptor alloc] init];
-    desc.name = @"Sunshine Virtual Display";
-    desc.vendorID = 0xF0F0;
-    desc.productID = 0x5678;
-    // Deterministic serial per resolution so macOS remembers scaling preferences across rebuilds.
-    uint32_t serial = (((uint32_t) width & 0xFFFFu) << 16) | ((uint32_t) height & 0xFFFFu);
-    desc.serialNum = serial != 0 ? serial : 1u;
-    const BOOL isFourThree = (abs(width * 3 - height * 4) <= 4);
-    desc.maxPixelsWide = isFourThree ? MAX((unsigned int) width, 3200u) : (unsigned int) width;
-    desc.maxPixelsHigh = isFourThree ? MAX((unsigned int) height, 2400u) : (unsigned int) height;
-    // Fixed 27" monitor physical size — do NOT scale linearly with resolution.
-    // WindowServer rejects displays with unreasonably large physical dimensions.
-    desc.sizeInMillimeters = CGSizeMake(597, 336);
-    desc.whitePoint = CGPointMake(0.3127, 0.3290);
-    BOOL supportsTransferFunction = [CGVirtualDisplayMode instancesRespondToSelector:
-                                                            @selector(initWithWidth:height:refreshRate:transferFunction:)];
-    if (supportsTransferFunction) {
-      // BT.2020 primaries for HDR/EDR-capable virtual display
-      desc.redPrimary = CGPointMake(0.708, 0.292);
-      desc.greenPrimary = CGPointMake(0.170, 0.797);
-      desc.bluePrimary = CGPointMake(0.131, 0.046);
-    } else {
-      desc.redPrimary = CGPointMake(0.64, 0.33);
-      desc.greenPrimary = CGPointMake(0.30, 0.60);
-      desc.bluePrimary = CGPointMake(0.15, 0.06);
-    }
-    [desc setDispatchQueue:dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_HIGH, 0)];
-    desc.terminationHandler = ^(id s, id d) {
-      fprintf(stderr, "[vd_helper] Virtual display terminated by system\n");
-    };
-
-    NSArray<CGVirtualDisplayMode *> *modes = buildDisplayModes(width, height, (double) fps, supportsTransferFunction);
-    if (!modes) {
-      fprintf(stderr, "[vd_helper] Failed to create CGVirtualDisplayMode\n");
-      fprintf(stdout, "0\n");
-      fflush(stdout);
-      return 1;
-    }
-
-    CGVirtualDisplaySettings *settings = [[CGVirtualDisplaySettings alloc] init];
-    settings.hiDPI = 1;
-    settings.modes = modes;
-
-    CGVirtualDisplay *display = [[CGVirtualDisplay alloc] initWithDescriptor:desc];
-    if (!display) {
-      fprintf(stderr, "[vd_helper] initWithDescriptor returned nil (trying background thread)\n");
-
-      // Fallback: try on background thread
-      __block CGVirtualDisplay *bgDisplay = nil;
-      dispatch_semaphore_t sem = dispatch_semaphore_create(0);
-      dispatch_async(dispatch_get_global_queue(0, 0), ^{
-        bgDisplay = [[CGVirtualDisplay alloc] initWithDescriptor:desc];
-        if (bgDisplay) {
-          [bgDisplay applySettings:settings];
-        }
-        dispatch_semaphore_signal(sem);
-      });
-      dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, 5LL * NSEC_PER_SEC));
-      display = bgDisplay;
-    } else {
-      [display applySettings:settings];
-    }
-
-    if (!display || display.displayID == 0) {
-      fprintf(stderr, "[vd_helper] Failed to create virtual display\n");
-      fprintf(stdout, "0\n");
-      fflush(stdout);
-      return 1;
-    }
-
-    keepAlive = display;
-    keepDesc = desc;
-    uint32_t resultID = display.displayID;
-
-    fprintf(stderr, "[vd_helper] Display %u created, activating...\n", resultID);
-
-    // Step 1: Activate display via SkyLight SLSConfigureDisplayEnabled and make it main (0, 0)
-    {
-      CGDisplayConfigRef cgConfig = NULL;
-      CGError err = SLSBeginDisplayConfiguration(&cgConfig);
-      fprintf(stderr, "[vd_helper] SLSBeginDisplayConfiguration: %d\n", err);
-      if (err == kCGErrorSuccess && cgConfig) {
-        err = SLSConfigureDisplayEnabled(cgConfig, resultID, true);
-        fprintf(stderr, "[vd_helper] SLSConfigureDisplayEnabled(%u, true): %d\n", resultID, err);
-        CGDirectDisplayID prevMain = CGMainDisplayID();
-        SLSConfigureDisplayOrigin(cgConfig, resultID, 0, 0);
-        if (prevMain != 0 && prevMain != resultID) {
-          SLSConfigureDisplayOrigin(cgConfig, prevMain, (int32_t) width, 0);
-        }
-        CGError completeErr = SLSCompleteDisplayConfiguration(cgConfig, kCGConfigureForSession, 0);
-        fprintf(stderr, "[vd_helper] SLSCompleteDisplayConfiguration: %d\n", completeErr);
-      }
-    }
-
-    // Wait for WindowServer to process the display
-    usleep(500000);  // 500ms
-
-    // Step 2: Force extend mode (un-mirror) if needed
-    if (CGDisplayIsInMirrorSet(resultID) || CGDisplayMirrorsDisplay(resultID) != 0) {
-      fprintf(stderr, "[vd_helper] Mirror detected, forcing extend mode\n");
-      forceExtendMode(resultID, width);
-    }
-
-    // Step 3: Switch to native resolution (1x scale) mode only if macOS did not
-    // already restore a user-selected scaled mode (e.g. 1280x960 HiDPI).
-    {
-      CGDisplayModeRef currentMode = CGDisplayCopyDisplayMode(resultID);
-      size_t curW = currentMode ? CGDisplayModeGetWidth(currentMode) : 0;
-      size_t curH = currentMode ? CGDisplayModeGetHeight(currentMode) : 0;
-      if (currentMode) {
-        CGDisplayModeRelease(currentMode);
-      }
-
-      const BOOL hasRestoredCustomMode = (curW > 0 && curH > 0 && !((int) curW == width / 2 && (int) curH == height / 2) && !((int) curW == width && (int) curH == height));
-
-      if (hasRestoredCustomMode) {
-        fprintf(stderr, "[vd_helper] Preserving macOS-restored mode %zux%zu\n", curW, curH);
-      } else {
-        NSDictionary *opts = @{(NSString *) kCGDisplayShowDuplicateLowResolutionModes: @YES};
-        CFArrayRef allModes = CGDisplayCopyAllDisplayModes(resultID, (CFDictionaryRef) opts);
-        if (allModes) {
-          CGDisplayModeRef nativeMode = NULL;
-          CFIndex modeCount = CFArrayGetCount(allModes);
-          for (CFIndex i = 0; i < modeCount; i++) {
-            CGDisplayModeRef m = (CGDisplayModeRef) CFArrayGetValueAtIndex(allModes, i);
-            size_t lw = CGDisplayModeGetWidth(m);
-            size_t lh = CGDisplayModeGetHeight(m);
-            size_t pw = CGDisplayModeGetPixelWidth(m);
-            size_t ph = CGDisplayModeGetPixelHeight(m);
-            // Find the 1x native mode matching our requested resolution
-            if ((int) lw == width && (int) lh == height && pw == lw && ph == lh) {
-              nativeMode = m;
-              break;
-            }
-          }
-          if (nativeMode) {
-            CGError modeErr = CGDisplaySetDisplayMode(resultID, nativeMode, NULL);
-            fprintf(stderr, "[vd_helper] Switched to native %dx%d (1x scale): %d\n", width, height, modeErr);
-          } else {
-            fprintf(stderr, "[vd_helper] Native %dx%d mode not found, staying at retina 2x\n", width, height);
-          }
-          CFRelease(allModes);
-        }
-      }
-    }
-
-    // Wait for mode switch to take effect
-    usleep(500000);  // 500ms
-
-    // Ensure virtual display is at (0, 0) so it becomes CGMainDisplayID()
-    makeVirtualDisplayMain(resultID, width);
-    usleep(300000);  // 300ms
-
-    // Step 3: If still not visible, try again after a longer wait
-    uint32_t count = 0;
-    BOOL found = checkDisplayInList(resultID, &count);
-    if (!found) {
-      fprintf(stderr, "[vd_helper] Display %u not found after first attempt, retrying...\n", resultID);
-      sleep(1);
-      // Check mirror state again
-      fprintf(stderr, "[vd_helper] Mirror state (retry): inMirrorSet=%d, mirrorsDisplay=%u\n", CGDisplayIsInMirrorSet(resultID), CGDisplayMirrorsDisplay(resultID));
-      forceExtendMode(resultID, width);
-      usleep(500000);
-      found = checkDisplayInList(resultID, &count);
-    }
-
-    fprintf(stderr, "[vd_helper] Display %u (%dx%d@%dHz) - %s in active list (%u total)\n", resultID, width, height, fps, found ? "FOUND" : "NOT found", count);
-
-    // Log all active displays for debugging
-    {
-      CGDirectDisplayID activeDisplays[32];
-      uint32_t dCount = 0;
-      CGGetActiveDisplayList(32, activeDisplays, &dCount);
-      for (uint32_t i = 0; i < dCount; i++) {
-        fprintf(stderr, "[vd_helper]   active[%u] = %u (online=%d, active=%d, mirror=%u)\n", i, activeDisplays[i], CGDisplayIsOnline(activeDisplays[i]), CGDisplayIsActive(activeDisplays[i]), CGDisplayMirrorsDisplay(activeDisplays[i]));
-      }
-      // Also check our display specifically
-      fprintf(stderr, "[vd_helper]   ours[%u]: online=%d, active=%d, inMirror=%d, mirrors=%u\n", resultID, CGDisplayIsOnline(resultID), CGDisplayIsActive(resultID), CGDisplayIsInMirrorSet(resultID), CGDisplayMirrorsDisplay(resultID));
-    }
-
-    fprintf(stdout, "%u\n", resultID);
-    fflush(stdout);
-
-    // Keep alive via CFRunLoop and handle main-display switch signals
-    while (!shouldExit) {
-      CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.25, false);
-      if (getppid() == 1) {
-        fprintf(stderr, "[vd_helper] Parent process exited, shutting down\n");
-        shouldExit = 1;
-        break;
-      }
-      sig_atomic_t action = pendingMainAction;
-      if (action != 0) {
-        pendingMainAction = 0;
-        if (action == 1) {
-          makeVirtualDisplayMain(resultID, width);
-        } else if (action == 2) {
-          restoreOriginalMain(resultID, originalMainID);
-        }
-      }
-    }
-
-    fprintf(stderr, "[vd_helper] Shutting down, releasing display %u\n", resultID);
-    keepAlive = nil;
-    keepDesc = nil;
+    return runLegacyMode(width, height, fps);
   }
-  return 0;
 }

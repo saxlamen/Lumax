@@ -10,6 +10,11 @@
 #include <string>
 #include <string_view>
 
+#ifdef __APPLE__
+  // local includes
+  #include "platform/macos/virtual_display.h"
+#endif
+
 namespace safe {
   template<class T>
   class event_t;
@@ -274,6 +279,13 @@ namespace system_tray {
    * @param state Reported driver state, or no value to query the filesystem.
    */
   void set_virtual_mic_driver_state_for_testing(const std::optional<platf::macos::driver_state_e> state);
+
+  /**
+   * @brief Override the virtual display status used to build the macOS Virtual Display submenu.
+   *
+   * @param status Reported virtual display status, or no value to query the live helper/daemon.
+   */
+  void set_virtual_display_status_for_testing(const std::optional<virtual_display_status_t> &status);
   #endif
 
   /**
