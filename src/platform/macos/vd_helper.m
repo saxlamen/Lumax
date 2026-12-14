@@ -628,6 +628,91 @@ static void cleanupDaemonResources(void) {
 }
 
 /**
+ * @brief Return the state directory derived from the daemon socket path.
+ * @return Directory containing vd_mode.txt, vd_keep_main.txt, and vd_active.txt, or nil.
+ */
+static NSString *daemonStateDir(void) {
+  if (!gSocketPath || gSocketPath.length == 0) {
+    return nil;
+  }
+  return [gSocketPath stringByDeletingLastPathComponent];
+}
+
+/**
+ * @brief Persist whether the daemon currently intends to keep a virtual display active.
+ * @param active YES when ENSURE succeeds; NO on explicit DESTROY or QUIT.
+ */
+static void saveDaemonActiveState(BOOL active) {
+  NSString *dir = daemonStateDir();
+  if (!dir) {
+    return;
+  }
+  NSString *path = [dir stringByAppendingPathComponent:@"vd_active.txt"];
+  NSString *content = active ? @"1\n" : @"0\n";
+  NSError *err = nil;
+  if (![content writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:&err]) {
+    fprintf(stderr, "[vd_helper] Warning: failed to persist active state to %s: %s\n", path.UTF8String, err.localizedDescription.UTF8String);
+  }
+}
+
+/**
+ * @brief Remove the persisted active state file when the host app is uninstalled.
+ */
+static void removeDaemonActiveState(void) {
+  NSString *dir = daemonStateDir();
+  if (!dir) {
+    return;
+  }
+  NSString *path = [dir stringByAppendingPathComponent:@"vd_active.txt"];
+  unlink(path.UTF8String);
+}
+
+/**
+ * @brief Restore the virtual display at daemon startup if it was active before exit/update/reboot.
+ */
+static void restoreDaemonDisplayIfNeeded(void) {
+  NSString *dir = daemonStateDir();
+  if (!dir) {
+    return;
+  }
+
+  NSString *activeContent = [NSString stringWithContentsOfFile:[dir stringByAppendingPathComponent:@"vd_active.txt"]
+                                                      encoding:NSUTF8StringEncoding
+                                                         error:nil];
+  NSString *trimmedActive = [activeContent stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+  if (![trimmedActive isEqualToString:@"1"]) {
+    return;
+  }
+
+  NSString *modeContent = [NSString stringWithContentsOfFile:[dir stringByAppendingPathComponent:@"vd_mode.txt"]
+                                                    encoding:NSUTF8StringEncoding
+                                                       error:nil];
+  if (!modeContent) {
+    return;
+  }
+  int width = 0;
+  int height = 0;
+  int fps = 0;
+  if (sscanf(modeContent.UTF8String, "%d %d %d", &width, &height, &fps) != 3 || width <= 0 || height <= 0 || fps <= 0) {
+    return;
+  }
+
+  NSString *keepMainContent = [NSString stringWithContentsOfFile:[dir stringByAppendingPathComponent:@"vd_keep_main.txt"]
+                                                        encoding:NSUTF8StringEncoding
+                                                           error:nil];
+  NSString *trimmedKeepMain = [keepMainContent stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+  BOOL keepMain = [trimmedKeepMain isEqualToString:@"1"];
+
+  NSString *errReason = nil;
+  uint32_t newID = createAndActivateDisplay(width, height, fps, keepMain, &errReason);
+  if (newID != 0) {
+    fprintf(stderr, "[vd_helper] Restored persistent virtual display %u (%dx%d@%dHz, keepMain=%d)\n", newID, width, height, fps, keepMain ? 1 : 0);
+  } else {
+    fprintf(stderr, "[vd_helper] Failed to restore persistent virtual display (%dx%d@%dHz): %s\n", width, height, fps, (errReason ?: @"unknown").UTF8String);
+  }
+}
+
+/**
  * @brief Process a single line-based IPC command from a daemon client.
  *
  * @param rawLine Command line without trailing newline.
@@ -690,6 +775,7 @@ static void handleDaemonCommand(NSString *rawLine, int clientFd) {
       } else {
         restoreOriginalMain(activeDisplayID, originalMainID);
       }
+      saveDaemonActiveState(YES);
       writeResponse(clientFd, [NSString stringWithFormat:@"OK %u", activeDisplayID]);
       return;
     }
@@ -704,6 +790,7 @@ static void handleDaemonCommand(NSString *rawLine, int clientFd) {
       writeResponse(clientFd, [NSString stringWithFormat:@"ERR %@", errReason ?: @"create_failed"]);
       return;
     }
+    saveDaemonActiveState(YES);
     writeResponse(clientFd, [NSString stringWithFormat:@"OK %u", newID]);
     return;
   }
@@ -733,12 +820,14 @@ static void handleDaemonCommand(NSString *rawLine, int clientFd) {
 
   if ([cmd isEqualToString:@"DESTROY"]) {
     destroyActiveDisplay();
+    saveDaemonActiveState(NO);
     writeResponse(clientFd, @"OK");
     return;
   }
 
   if ([cmd isEqualToString:@"QUIT"]) {
     destroyActiveDisplay();
+    saveDaemonActiveState(NO);
     if (gSocketPath) {
       unlink(gSocketPath.UTF8String);
     }
@@ -983,6 +1072,7 @@ static void evaluateAppBundleChange(NSUInteger attempt) {
 
     fprintf(stderr, "[vd_helper] App bundle removed (%s) — performing self-cleanup\n", gAppPath.UTF8String);
     cleanupDaemonResources();
+    removeDaemonActiveState();
     NSString *plistPath = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/LaunchAgents/com.lumax.vd-helper.plist"];
     unlink(plistPath.UTF8String);
     bootoutSelfLaunchAgent(plistPath.UTF8String);
@@ -1096,6 +1186,8 @@ static int runDaemonMode(const char *sockPath, const char *appPath) {
   if (!setupDaemonSocket(sockPath)) {
     return 1;
   }
+
+  restoreDaemonDisplayIfNeeded();
 
   if (appPath) {
     setupAppWatcher(appPath);

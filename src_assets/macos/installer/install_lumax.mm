@@ -129,9 +129,13 @@ namespace {
     NSAlert *const alert = [[NSAlert alloc] init];
     alert.alertStyle = NSAlertStyleInformational;
     alert.messageText = has_existing ? [NSString stringWithFormat:@"Update %@", kAppName] : [NSString stringWithFormat:@"Install %@", kAppName];
-    alert.informativeText = has_existing
-      ? [NSString stringWithFormat:@"%@ already exists in Applications. Select the actions to perform:", kAppBundleName]
-      : [NSString stringWithFormat:@"%@ will be installed to Applications. Select the actions to perform:", kAppBundleName];
+    if (has_existing) {
+      alert.informativeText = is_running
+        ? [NSString stringWithFormat:@"Previous installation detected. Upgrading will replace the existing %@ in Applications, quit the currently running %@, and launch %@ after installation.", kAppBundleName, kAppName, kAppName]
+        : [NSString stringWithFormat:@"Previous installation detected. Upgrading will replace the existing %@ in Applications and launch %@ after installation.", kAppBundleName, kAppName];
+    } else {
+      alert.informativeText = [NSString stringWithFormat:@"%@ will be installed to Applications. Select the actions to perform:", kAppBundleName];
+    }
     [alert addButtonWithTitle:@"Install"];
     [alert addButtonWithTitle:@"Cancel"];
 
@@ -140,29 +144,23 @@ namespace {
     stack.alignment = NSLayoutAttributeLeading;
     stack.spacing = 6.0;
 
-    NSButton *replace_cb = nil;
-    if (has_existing) {
-      replace_cb = [NSButton checkboxWithTitle:[NSString stringWithFormat:@"Replace existing %@ in Applications", kAppBundleName]
-                                        target:nil
-                                        action:nil];
-      replace_cb.state = NSControlStateValueOn;
-      [stack addArrangedSubview:replace_cb];
-    }
-
     NSButton *quit_cb = nil;
-    if (is_running) {
-      quit_cb = [NSButton checkboxWithTitle:[NSString stringWithFormat:@"Quit currently running %@", kAppName]
-                                     target:nil
-                                     action:nil];
-      quit_cb.state = NSControlStateValueOn;
-      [stack addArrangedSubview:quit_cb];
-    }
+    NSButton *launch_cb = nil;
+    if (!has_existing) {
+      if (is_running) {
+        quit_cb = [NSButton checkboxWithTitle:[NSString stringWithFormat:@"Quit currently running %@", kAppName]
+                                       target:nil
+                                       action:nil];
+        quit_cb.state = NSControlStateValueOn;
+        [stack addArrangedSubview:quit_cb];
+      }
 
-    NSButton *const launch_cb = [NSButton checkboxWithTitle:[NSString stringWithFormat:@"Launch %@ after installation", kAppName]
-                                                     target:nil
-                                                     action:nil];
-    launch_cb.state = NSControlStateValueOn;
-    [stack addArrangedSubview:launch_cb];
+      launch_cb = [NSButton checkboxWithTitle:[NSString stringWithFormat:@"Launch %@ after installation", kAppName]
+                                       target:nil
+                                       action:nil];
+      launch_cb.state = NSControlStateValueOn;
+      [stack addArrangedSubview:launch_cb];
+    }
 
     NSButton *delete_cb = nil;
     if (dmg_name != nil) {
@@ -173,18 +171,20 @@ namespace {
       [stack addArrangedSubview:delete_cb];
     }
 
-    const NSSize fitting = stack.fittingSize;
-    stack.frame = NSMakeRect(0, 0, MAX(fitting.width, 340.0), fitting.height);
-    alert.accessoryView = stack;
+    if (stack.arrangedSubviews.count > 0) {
+      const NSSize fitting = stack.fittingSize;
+      stack.frame = NSMakeRect(0, 0, MAX(fitting.width, 340.0), fitting.height);
+      alert.accessoryView = stack;
+    }
 
     if ([alert runModal] != NSAlertFirstButtonReturn) {
       return opts;
     }
 
     opts.proceed = true;
-    opts.replace_existing = replace_cb ? (replace_cb.state == NSControlStateValueOn) : true;
-    opts.quit_running = quit_cb ? (quit_cb.state == NSControlStateValueOn) : false;
-    opts.launch_after = (launch_cb.state == NSControlStateValueOn);
+    opts.replace_existing = true;
+    opts.quit_running = has_existing ? is_running : (quit_cb ? (quit_cb.state == NSControlStateValueOn) : false);
+    opts.launch_after = has_existing ? true : (launch_cb ? (launch_cb.state == NSControlStateValueOn) : true);
     opts.delete_dmg = delete_cb ? (delete_cb.state == NSControlStateValueOn) : false;
     return opts;
   }

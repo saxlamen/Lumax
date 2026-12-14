@@ -51,6 +51,7 @@ TEST(VdLaunchAgentTest, PathsAreNonEmptyWithExpectedFilenames) {
   const auto sock = vd_la::socket_path();
   const auto state = vd_la::mode_state_path();
   const auto keep_main = vd_la::keep_main_state_path();
+  const auto active_state = vd_la::active_state_path();
   const auto log = vd_la::log_path();
 
   EXPECT_FALSE(plist.empty());
@@ -68,6 +69,10 @@ TEST(VdLaunchAgentTest, PathsAreNonEmptyWithExpectedFilenames) {
   EXPECT_FALSE(keep_main.empty());
   EXPECT_EQ(keep_main.filename(), "vd_keep_main.txt");
   EXPECT_EQ(keep_main.parent_path().filename(), "Lumax");
+
+  EXPECT_FALSE(active_state.empty());
+  EXPECT_EQ(active_state.filename(), "vd_active.txt");
+  EXPECT_EQ(active_state.parent_path().filename(), "Lumax");
 
   EXPECT_FALSE(log.empty());
   EXPECT_EQ(log.filename(), "vd_helper.log");
@@ -230,6 +235,25 @@ TEST(VdLaunchAgentTest, LoadKeepMainHandlesMissingAndInvalidFiles) {
     out << "1 extra\n";
   }
   EXPECT_FALSE(vd_la::load_keep_main(trailing));
+}
+
+TEST(VdLaunchAgentTest, LoadActiveStateDefaultsTrueAndRespectsExplicitZero) {
+  TempDir tmp;
+  const auto active_file = tmp.path / "vd_active.txt";
+
+  EXPECT_TRUE(vd_la::load_active_state(active_file));
+
+  {
+    std::ofstream out(active_file, std::ios::binary | std::ios::trunc);
+    out << "0\n";
+  }
+  EXPECT_FALSE(vd_la::load_active_state(active_file));
+
+  {
+    std::ofstream out(active_file, std::ios::binary | std::ios::trunc);
+    out << "1\n";
+  }
+  EXPECT_TRUE(vd_la::load_active_state(active_file));
 }
 
 #endif  // __APPLE__

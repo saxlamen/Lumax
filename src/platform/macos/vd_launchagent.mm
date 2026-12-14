@@ -158,6 +158,14 @@ namespace platf::macos::vd_launchagent {
     return home / "Library" / "Application Support" / "Lumax" / "vd_keep_main.txt";
   }
 
+  std::filesystem::path active_state_path() {
+    const auto home = home_dir();
+    if (home.empty()) {
+      return {};
+    }
+    return home / "Library" / "Application Support" / "Lumax" / "vd_active.txt";
+  }
+
   std::filesystem::path log_path() {
     const auto home = home_dir();
     if (home.empty()) {
@@ -398,5 +406,26 @@ namespace platf::macos::vd_launchagent {
       return true;
     }
     return false;
+  }
+
+  bool load_active_state(const std::filesystem::path &path) {
+    if (path.empty()) {
+      return true;
+    }
+
+    std::ifstream in(path);
+    if (!in.is_open()) {
+      return true;
+    }
+
+    std::string value;
+    if (!(in >> value)) {
+      return true;
+    }
+
+    if (value == "0" || value == "false") {
+      return false;
+    }
+    return true;
   }
 }  // namespace platf::macos::vd_launchagent

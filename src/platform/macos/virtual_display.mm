@@ -850,20 +850,22 @@ void virtual_display_ensure_persistent_on_startup(void) {
 
   if (reachable) {
     if (d_id == 0) {
-      const auto mode = platf::macos::vd_launchagent::load_last_mode();
-      if (mode.valid()) {
-        std::string ensure_resp;
-        const std::string cmd =
-          "ENSURE " + std::to_string(mode.width) + " " + std::to_string(mode.height) + " " + std::to_string(mode.fps) +
-          (platf::macos::vd_launchagent::load_keep_main() ? " 1" : " 0");
-        if (send_daemon_command(cmd, ensure_resp, 15)) {
-          uint32_t new_id = 0;
-          if (parse_ensure_response(ensure_resp, new_id)) {
-            vd_display_id = new_id;
-            vd_width = mode.width;
-            vd_height = mode.height;
-            vd_fps = mode.fps;
-            record_display_id_file(new_id);
+      if (platf::macos::vd_launchagent::load_active_state()) {
+        const auto mode = platf::macos::vd_launchagent::load_last_mode();
+        if (mode.valid()) {
+          std::string ensure_resp;
+          const std::string cmd =
+            "ENSURE " + std::to_string(mode.width) + " " + std::to_string(mode.height) + " " + std::to_string(mode.fps) +
+            (platf::macos::vd_launchagent::load_keep_main() ? " 1" : " 0");
+          if (send_daemon_command(cmd, ensure_resp, 15)) {
+            uint32_t new_id = 0;
+            if (parse_ensure_response(ensure_resp, new_id)) {
+              vd_display_id = new_id;
+              vd_width = mode.width;
+              vd_height = mode.height;
+              vd_fps = mode.fps;
+              record_display_id_file(new_id);
+            }
           }
         }
       }

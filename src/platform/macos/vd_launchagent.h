@@ -54,6 +54,12 @@ namespace platf::macos::vd_launchagent {
   std::filesystem::path keep_main_state_path();
 
   /**
+   * @brief Return the path to the persisted virtual display active state file.
+   * @return Path to `~/Library/Application Support/Lumax/vd_active.txt`, or empty if home is unavailable.
+   */
+  std::filesystem::path active_state_path();
+
+  /**
    * @brief Return the path to the virtual display daemon log file.
    * @return Path to `~/Library/Logs/Lumax/vd_helper.log`, or empty if home is unavailable.
    */
@@ -123,4 +129,11 @@ namespace platf::macos::vd_launchagent {
    * @return Persisted flag, or false when the file is missing or invalid.
    */
   bool load_keep_main(const std::filesystem::path &path = keep_main_state_path());
+
+  /**
+   * @brief Load whether the persistent virtual display should be active after daemon/app restart.
+   * @param path Source state file path.
+   * @return True unless the state file explicitly records an inactive ("0") state.
+   */
+  bool load_active_state(const std::filesystem::path &path = active_state_path());
 }  // namespace platf::macos::vd_launchagent
