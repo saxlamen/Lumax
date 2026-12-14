@@ -161,20 +161,26 @@ namespace {
       "Open Lumax",
   #ifdef __APPLE__
       "Permissions",
+      "-",
+      "Virtual Display",
       "Prevent Sleep - On",
       "Install Virtual Microphone...",
-      "Virtual Display",
-      "Check for Updates",
   #endif
       "-",
   #if defined(_WIN32) || defined(__APPLE__)
       "Virtual HID Broker",
       "-",
   #endif
+  #ifdef __APPLE__
+      "Check for Updates",
+  #endif
   #ifdef _WIN32
       "Reset Display Device Config",
   #endif
       "Support Lumax (Ko-fi)",
+  #ifdef __APPLE__
+      "-",
+  #endif
       "Restart",
       "Quit",
     };
@@ -540,11 +546,20 @@ TEST_F(SystemTrayTest, HidesThePermissionMenuAndLiftsStartAtLoginWhenEverythingI
   ASSERT_NE(autostart, nullptr);
   EXPECT_NE(autostart->cb, nullptr);
 
-  std::vector<std::string> expected_labels {"Open Lumax"};
+  std::vector<std::string> expected_labels {
+    "Open Lumax",
+    "-",
+    "Virtual Display",
+    "Prevent Sleep - On",
+    "Install Virtual Microphone...",
+    "-",
+    "Virtual HID Broker",
+    "-",
+  };
   expected_labels.emplace_back(autostart->text);
   expected_labels.insert(
     expected_labels.end(),
-    {"Prevent Sleep - On", "Install Virtual Microphone...", "Virtual Display", "Check for Updates", "-", "Virtual HID Broker", "-", "Support Lumax (Ko-fi)", "Restart", "Quit"}
+    {"Check for Updates", "Support Lumax (Ko-fi)", "-", "Restart", "Quit"}
   );
   EXPECT_EQ(menu_labels(tray_data.menu), expected_labels);
 }
@@ -698,16 +713,22 @@ TEST_F(SystemTrayTest, HidesTheVirtualHidBrokerWhenTheNativeGamepadPathWorks) {
     "Open Lumax",
     #ifdef __APPLE__
     "Permissions",
+    "-",
+    "Virtual Display",
     "Prevent Sleep - On",
     "Install Virtual Microphone...",
-    "Virtual Display",
-    "Check for Updates",
     #endif
     "-",
+    #ifdef __APPLE__
+    "Check for Updates",
+    #endif
     #ifdef _WIN32
     "Reset Display Device Config",
     #endif
     "Support Lumax (Ko-fi)",
+    #ifdef __APPLE__
+    "-",
+    #endif
     "Restart",
     "Quit",
   };

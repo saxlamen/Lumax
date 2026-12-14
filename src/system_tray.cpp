@@ -541,10 +541,10 @@ namespace system_tray {
   /**
    * @brief Number of slots in the top-level tray menu storage.
    *
-   * The longest layout is macOS with both optional submenus shown: twelve entries and the empty
-   * entry that terminates them.
+   * The longest layout is macOS with both optional submenus shown: fourteen entries (including
+   * group separators) and the empty entry that terminates them.
    */
-  constexpr std::size_t TOP_LEVEL_MENU_CAPACITY = 13;
+  constexpr std::size_t TOP_LEVEL_MENU_CAPACITY = 16;
 
   #ifdef __APPLE__
   /**
@@ -676,13 +676,12 @@ namespace system_tray {
     menu[index++] = {.text = "Open Lumax", .cb = tray_open_ui_cb};
 
   #ifdef __APPLE__
-    if (all_permissions_granted()) {
-      auto &autostart_text = autostart_menu_text_storage();
-      autostart_text = std::format("Start at login - {}", platf::autostart_enabled() ? "On" : "Off");
-      menu[index++] = {.text = autostart_text.c_str(), .cb = tray_autostart_item_cb};
-    } else {
+    if (!all_permissions_granted()) {
       menu[index++] = {.text = "Permissions", .submenu = permission_menu.data()};
     }
+
+    menu[index++] = {.text = "-"};
+    menu[index++] = {.text = "Virtual Display", .submenu = virtual_display_menu.data()};
 
     auto &prevent_sleep_text = prevent_sleep_menu_text_storage();
     prevent_sleep_text = std::format("Prevent Sleep - {}", config::sunshine.prevent_sleep ? "On" : "Off");
@@ -692,12 +691,10 @@ namespace system_tray {
     virtual_mic_text = virtual_mic_menu_label();
     menu[index++] = {.text = virtual_mic_text.c_str(), .cb = tray_virtual_mic_item_cb};
 
-    menu[index++] = {.text = "Virtual Display", .submenu = virtual_display_menu.data()};
-
-    menu[index++] = {.text = "Check for Updates", .cb = tray_check_for_updates_cb};
-  #endif
-
     menu[index++] = {.text = "-"};
+  #else
+    menu[index++] = {.text = "-"};
+  #endif
 
   #if defined(_WIN32) || defined(__APPLE__)
     if (!native_gamepad_path_available()) {
@@ -706,12 +703,25 @@ namespace system_tray {
     }
   #endif
 
+  #ifdef __APPLE__
+    if (all_permissions_granted()) {
+      auto &autostart_text = autostart_menu_text_storage();
+      autostart_text = std::format("Start at login - {}", platf::autostart_enabled() ? "On" : "Off");
+      menu[index++] = {.text = autostart_text.c_str(), .cb = tray_autostart_item_cb};
+    }
+
+    menu[index++] = {.text = "Check for Updates", .cb = tray_check_for_updates_cb};
+  #endif
+
   // Currently display device settings are only supported on Windows
   #ifdef _WIN32
     menu[index++] = {.text = "Reset Display Device Config", .cb = tray_reset_display_device_config_cb};
   #endif
 
     menu[index++] = {.text = "Support Lumax (Ko-fi)", .cb = tray_support_cb};
+  #ifdef __APPLE__
+    menu[index++] = {.text = "-"};
+  #endif
     menu[index++] = {.text = "Restart", .cb = tray_restart_cb};
     menu[index++] = {.text = "Quit", .cb = tray_quit_cb};
 
