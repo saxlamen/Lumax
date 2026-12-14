@@ -10,6 +10,23 @@ a long release timeline.
 
 ## [Unreleased]
 
+## [1.0.8] - 2026-12-14
+
+### Added
+
+- **Client microphone streaming & `LumaxMic` virtual microphone driver.** Receives Opus client microphone audio over UDP (`MIC_STREAM_PORT`), decodes to mono 48 kHz with jitter concealment, and feeds a native CoreAudio HAL virtual microphone plug-in (`LumaxMic.driver`) manageable from the menu bar, Web UI, and an automatic update prompt on startup when an installed driver is outdated.
+- **Persistent virtual display management.** Added `Keep Always On` (`LaunchAgent` IPC with automatic state restoration across restarts, updates, and reboots) and `Keep as Main Display` options, two-stage bundle watching with `launchctl bootout` self-cleanup on uninstall, and Sparkle update handoff.
+- **Web UI virtual device controls & session diagnostics.** Added `GET /api/macos/virtual-devices`, `POST /api/macos/virtual-display`, and `POST /api/macos/virtual-mic` endpoints with a new `macOS Virtual Devices` card on the Troubleshooting page, plus `GET /api/sessions` with per-stage pipeline timings.
+
+### Changed
+
+- **Native-first slimming.** Dropped unused `Boost::locale` and `icu4c` linkage, replaced `Qt6::Gui` in macOS tray screenshot tests with CoreGraphics/ImageIO, and marked `LizardByte/tray` `DOWNLOAD_ONLY YES` on macOS so builds carry no Qt or ICU runtimes.
+- **Menu bar, Web UI, and DMG updater polish.** Reordered the macOS menu bar items by frequency with group separators, prioritized `Audio/Video` and macOS display toggles in Web UI settings, cleared active search filters on manual tab switches, and replaced the three mandatory upgrade checkboxes in `Install Lumax.app` with an informative summary.
+
+### Fixed
+
+- Ported 10 upstream Sunshine stability fixes across RTSP, pairing, encoder/audio cleanup, and macOS capture mode change detection (`display_mode_matches()`).
+
 ## [1.0.7] - 2026-12-12
 
 ### Fixed
