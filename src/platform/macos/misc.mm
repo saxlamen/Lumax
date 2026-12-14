@@ -758,7 +758,7 @@ namespace platf {
      * it makes AppKit tear the application down underneath the loop. The force-shutdown timeout in
      * main.cpp bounds how long a quit that never completes can hold on.
      *
-     * @param self_ The delegate instance, which is Qt's.
+     * @param self_ The application delegate instance.
      * @param app The application asking to terminate.
      * @return NSTerminateLater, because we terminate on our own schedule.
      */

@@ -225,9 +225,9 @@ namespace system_tray {
   #endif
 
   /**
-   * @brief Forwards Qt log messages to Sunshine's BOOST_LOG logger.
+   * @brief Forwards tray backend log messages to Sunshine's BOOST_LOG logger.
    * @param level Log level: 0=debug, 1=info, 2=warning, 3=error.
-   * @param msg The message string from Qt.
+   * @param msg The message string from the tray backend.
    */
   static void qt_log_to_boost(int level, const char *msg) {
     if (msg == nullptr) {
@@ -301,10 +301,10 @@ namespace system_tray {
 
   #ifdef __APPLE__
   /**
-   * @brief Leave macOS tray menu presentation to Qt's native status item.
+   * @brief Leave macOS tray menu presentation to AppKit's native status item.
    *
-   * Qt opens an attached context menu on mouse press. Supplying a callback
-   * prevents the tray library from opening a second popup on activation.
+   * NSStatusItem opens an attached context menu on mouse press. Supplying a
+   * callback prevents the tray library from opening a second popup on activation.
    *
    * @param tray_icon Tray icon that received the click.
    */
@@ -1609,9 +1609,9 @@ namespace system_tray {
     tray.notification_text = msg.c_str();
     tray.tooltip = msg.c_str();
     tray.notification_icon = tray.allIconPaths[2];
-#ifdef __APPLE__
+  #ifdef __APPLE__
     fill_virtual_display_menu(virtual_display_menu);
-#endif
+  #endif
     tray_update(&tray);
   }
 
@@ -1690,9 +1690,9 @@ namespace system_tray {
     tray.notification_text = msg.c_str();
     tray.tooltip = msg.c_str();
     tray.notification_icon = tray.allIconPaths[3];
-#ifdef __APPLE__
+  #ifdef __APPLE__
     fill_virtual_display_menu(virtual_display_menu);
-#endif
+  #endif
     tray_update(&tray);
   }
 
@@ -1715,9 +1715,9 @@ namespace system_tray {
     tray.notification_title = "Application Stopped";
     tray.notification_text = msg.c_str();
     tray.tooltip = PROJECT_NAME " " LUMAX_VERSION;
-#ifdef __APPLE__
+  #ifdef __APPLE__
     fill_virtual_display_menu(virtual_display_menu);
-#endif
+  #endif
     tray_update(&tray);
   }
 

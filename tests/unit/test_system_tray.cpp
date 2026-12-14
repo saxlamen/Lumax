@@ -114,7 +114,7 @@ namespace {
 
   #ifndef _WIN32
   /**
-   * @brief Process pending Qt tray events without blocking.
+   * @brief Process pending tray events without blocking.
    *
    * @param iterations Maximum number of event iterations to process.
    * @param delay Delay between event iterations.

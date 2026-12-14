@@ -72,7 +72,7 @@ jobs:
       # The formulae the macOS jobs install. The cache key step and the install step both read
       # this, so the key always describes what gets installed. Node.js is installed separately via
       # actions/setup-node so Intel does not have to compile node, rust, llvm and z3 from source.
-      BREW_FORMULAE: boost cmake pkgconf icu4c@78 miniupnpc openssl@4 opus qtbase qtsvg
+      BREW_FORMULAE: boost cmake pkgconf miniupnpc openssl@4 opus
       # The architecture keeps the two Cellars apart, and the counter is bumped whenever the
       # layout of the cached paths changes.
       BREW_CACHE_PREFIX: ${{ matrix.os }}-${{ matrix.arch }}-brew-cache-v2
@@ -385,11 +385,6 @@ jobs:
         env:
           APPLE_CODESIGN_IDENTITY: ${{ secrets.APPLE_CODESIGN_IDENTITY }}
         run: |
-          icu4c_root="$(brew --prefix icu4c@78 2>/dev/null)"
-          export CPPFLAGS="${CPPFLAGS:+${CPPFLAGS} }-I${icu4c_root}/include"
-          export LDFLAGS="${LDFLAGS:+${LDFLAGS} }-L${icu4c_root}/lib"
-          export LIBRARY_PATH="${icu4c_root}/lib${LIBRARY_PATH:+:${LIBRARY_PATH}}"
-
           mkdir -p build
           cmake \
             -B build \
@@ -397,11 +392,8 @@ jobs:
             -DBUILD_DOCS="${{ matrix.build_docs }}" \
             -DBUILD_WERROR=ON \
             -DCMAKE_BUILD_TYPE=Release \
-            -DICU_ROOT="${icu4c_root}" \
             -DOPENSSL_ROOT_DIR="$(brew --prefix openssl@4 2>/dev/null)" \
             -DOpus_ROOT_DIR="$(brew --prefix opus 2>/dev/null)" \
-            -DQt6_DIR="$(brew --prefix qtbase 2>/dev/null)/lib/cmake/Qt6" \
-            -DQt6Svg_DIR="$(brew --prefix qtsvg 2>/dev/null)/lib/cmake/Qt6Svg" \
             -DSUNSHINE_PUBLISHER_NAME="LizardByte" \
             -DSUNSHINE_PUBLISHER_WEBSITE="https://app.lizardbyte.dev" \
             -DSUNSHINE_PUBLISHER_ISSUE_URL="https://app.lizardbyte.dev/support" \

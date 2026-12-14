@@ -32,7 +32,6 @@ required_formulas=(
   "graphviz"
   "node"
   "pkgconf"
-  "icu4c@79"
   "miniupnpc"
   "openssl@4"
   "opus"
@@ -90,17 +89,14 @@ function run_step_deps() {
 function run_step_cmake() {
   echo "Running step: CMake configure"
 
-  local icu_root=""
   local openssl_root=""
   local opus_root=""
   if [[ -n "${LUMAX_PIXI_PREFIX:-}" && -d "${LUMAX_PIXI_PREFIX}" ]]; then
     echo "Using Pixi macOS 15+ dependency prefix: ${LUMAX_PIXI_PREFIX}"
     export PKG_CONFIG_LIBDIR="${LUMAX_PIXI_PREFIX}/lib/pkgconfig"
-    icu_root="${LUMAX_PIXI_PREFIX}"
     openssl_root="${LUMAX_PIXI_PREFIX}"
     opus_root="${LUMAX_PIXI_PREFIX}"
   else
-    icu_root="$(brew --prefix icu4c@79 2>/dev/null || true)"
     openssl_root="$(brew --prefix openssl@4 2>/dev/null || true)"
     opus_root="$(brew --prefix opus 2>/dev/null || true)"
   fi
@@ -113,7 +109,6 @@ function run_step_cmake() {
     "-DBUILD_TESTS=${build_tests}"
     "-DBUILD_WERROR=ON"
     "-DCMAKE_BUILD_TYPE=${build_type}"
-    "-DICU_ROOT=${icu_root}"
     "-DOPENSSL_ROOT_DIR=${openssl_root}"
     "-DOpus_ROOT_DIR=${opus_root}"
     "-DSUNSHINE_ENABLE_TRAY=ON"

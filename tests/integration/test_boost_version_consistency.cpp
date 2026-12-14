@@ -153,8 +153,10 @@ TEST(BoostVersionConsistencyTest, SupportedBuildsInstallStaticSystemPackages) {
   // list lives in the job environment rather than in the brew command line, because the cache key
   // and the install step have to describe the same set of formulae.
   EXPECT_EQ(macos_script.find("\"boost\""), std::string::npos);
+  EXPECT_EQ(macos_script.find("icu4c"), std::string::npos);
   EXPECT_NE(macos_workflow.find("BREW_FORMULAE: boost"), std::string::npos);
-  EXPECT_NE(macos_workflow.find("LIBRARY_PATH"), std::string::npos);
+  EXPECT_EQ(macos_workflow.find("-DICU_ROOT"), std::string::npos);
+  EXPECT_EQ(macos_workflow.find("LIBRARY_PATH"), std::string::npos);
 #endif
   EXPECT_NE(documentation.find("packaged static Boost libraries"), std::string::npos);
 }

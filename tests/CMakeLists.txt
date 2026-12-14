@@ -131,9 +131,17 @@ if(SUNSHINE_ENABLE_TRAY AND (WIN32 OR APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux
                 COPYONLY)
     endforeach()
 
+    if(APPLE)
+        set(SUNSHINE_TRAY_TEST_SCREENSHOT_SOURCE
+                "${CMAKE_CURRENT_SOURCE_DIR}/unit/platform/macos/screenshot_utils_macos.mm")
+    else()
+        set(SUNSHINE_TRAY_TEST_SCREENSHOT_SOURCE
+                "${tray_SOURCE_DIR}/tests/screenshot_utils.cpp")
+    endif()
+
     add_library(sunshine_tray_test_helpers STATIC
             "${tray_SOURCE_DIR}/tests/notification_utils.cpp"
-            "${tray_SOURCE_DIR}/tests/screenshot_utils.cpp")
+            "${SUNSHINE_TRAY_TEST_SCREENSHOT_SOURCE}")
     set_target_properties(sunshine_tray_test_helpers PROPERTIES
             CXX_STANDARD 17
             CXX_STANDARD_REQUIRED ON)
@@ -145,6 +153,12 @@ if(SUNSHINE_ENABLE_TRAY AND (WIN32 OR APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux
         target_link_libraries(sunshine_tray_test_helpers PRIVATE
                 gdi32
                 gdiplus)
+    elseif(APPLE)
+        target_link_libraries(sunshine_tray_test_helpers PRIVATE
+                "-framework Cocoa"
+                "-framework CoreFoundation"
+                "-framework CoreGraphics"
+                "-framework ImageIO")
     else()
         find_package(QT NAMES Qt6 Qt5 REQUIRED COMPONENTS Gui)
         find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Gui)
@@ -152,16 +166,14 @@ if(SUNSHINE_ENABLE_TRAY AND (WIN32 OR APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux
 
         target_link_libraries(sunshine_tray_test_helpers PRIVATE
                 ${SUNSHINE_TRAY_TEST_QT_GUI_TARGET})
-        if(APPLE)
-            target_link_libraries(sunshine_tray_test_helpers PRIVATE
-                    "-framework Cocoa")
-        endif()
     endif()
 endif()
 # Add macOS-specific test files only when building tests for macOS
 if (APPLE)
     file(GLOB_RECURSE MACOS_TEST_SOURCES CONFIGURE_DEPENDS
             ${CMAKE_SOURCE_DIR}/tests/*.mm)
+    list(REMOVE_ITEM MACOS_TEST_SOURCES
+            "${CMAKE_SOURCE_DIR}/tests/unit/platform/macos/screenshot_utils_macos.mm")
     list(APPEND TEST_SOURCES
             ${MACOS_TEST_SOURCES}
             ${CMAKE_SOURCE_DIR}/tests/unit/platform/macos/test_mic_ring.cpp
