@@ -140,13 +140,25 @@ CPMDeclarePackage(tpcircularbuffer
 # System tray
 # renovate: datasource=github-tags depName=LizardByte/tray
 set(TRAY_TAG v2026.1117.200659)
-CPMDeclarePackage(tray
-        NAME tray
-        GIT_REPOSITORY https://github.com/LizardByte/tray.git
-        GIT_TAG ${TRAY_TAG}
-        GIT_SHALLOW TRUE
-        GIT_CONFIG "submodule.active=:(exclude)third-party"
-)
+if(APPLE)
+    # macOS uses native AppKit tray_macos.mm and only needs tray.h without configuring tray's Qt build.
+    CPMDeclarePackage(tray
+            NAME tray
+            GIT_REPOSITORY https://github.com/LizardByte/tray.git
+            GIT_TAG ${TRAY_TAG}
+            GIT_SHALLOW TRUE
+            GIT_CONFIG "submodule.active=:(exclude)third-party"
+            DOWNLOAD_ONLY YES
+    )
+else()
+    CPMDeclarePackage(tray
+            NAME tray
+            GIT_REPOSITORY https://github.com/LizardByte/tray.git
+            GIT_TAG ${TRAY_TAG}
+            GIT_SHALLOW TRUE
+            GIT_CONFIG "submodule.active=:(exclude)third-party"
+    )
+endif()
 
 # ViGEmClient
 # renovate: datasource=git-refs depName=LizardByte/Virtual-Gamepad-Emulation-Client
