@@ -51,6 +51,7 @@ TEST(VdLaunchAgentTest, PathsAreNonEmptyWithExpectedFilenames) {
   const auto sock = vd_la::socket_path();
   const auto state = vd_la::mode_state_path();
   const auto keep_main = vd_la::keep_main_state_path();
+  const auto log = vd_la::log_path();
 
   EXPECT_FALSE(plist.empty());
   EXPECT_EQ(plist.filename(), "com.lumax.vd-helper.plist");
@@ -67,6 +68,11 @@ TEST(VdLaunchAgentTest, PathsAreNonEmptyWithExpectedFilenames) {
   EXPECT_FALSE(keep_main.empty());
   EXPECT_EQ(keep_main.filename(), "vd_keep_main.txt");
   EXPECT_EQ(keep_main.parent_path().filename(), "Lumax");
+
+  EXPECT_FALSE(log.empty());
+  EXPECT_EQ(log.filename(), "vd_helper.log");
+  EXPECT_EQ(log.parent_path().filename(), "Lumax");
+  EXPECT_EQ(log.parent_path().parent_path().filename(), "Logs");
 }
 
 TEST(VdLaunchAgentTest, BuildPlistXmlContainsRequiredKeysAndArguments) {
@@ -90,6 +96,20 @@ TEST(VdLaunchAgentTest, BuildPlistXmlContainsRequiredKeysAndArguments) {
   EXPECT_NE(xml.find("<key>KeepAlive</key>\n  <true/>"), std::string::npos);
   EXPECT_NE(xml.find("<key>RunAtLoad</key>\n  <true/>"), std::string::npos);
   EXPECT_NE(xml.find("<key>LimitLoadToSessionType</key>\n  <string>Aqua</string>"), std::string::npos);
+  EXPECT_EQ(xml.find("<key>StandardOutPath</key>"), std::string::npos);
+  EXPECT_EQ(xml.find("<key>StandardErrorPath</key>"), std::string::npos);
+}
+
+TEST(VdLaunchAgentTest, BuildPlistXmlIncludesEscapedLogPathsWhenProvided) {
+  const std::string xml = vd_la::build_plist_xml(
+    "/Applications/Lumax.app/Contents/MacOS/vd_helper",
+    "/Users/test/Library/Application Support/Lumax/vd_helper.sock",
+    "/Applications/Lumax.app",
+    "/Users/test/Library/Logs/Lumax/vd&helper<1>.log"
+  );
+
+  EXPECT_NE(xml.find("<key>StandardOutPath</key>\n  <string>/Users/test/Library/Logs/Lumax/vd&amp;helper&lt;1&gt;.log</string>"), std::string::npos);
+  EXPECT_NE(xml.find("<key>StandardErrorPath</key>\n  <string>/Users/test/Library/Logs/Lumax/vd&amp;helper&lt;1&gt;.log</string>"), std::string::npos);
 }
 
 TEST(VdLaunchAgentTest, BuildPlistXmlEscapesSpecialXmlCharacters) {

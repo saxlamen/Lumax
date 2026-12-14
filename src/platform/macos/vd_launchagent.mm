@@ -158,7 +158,20 @@ namespace platf::macos::vd_launchagent {
     return home / "Library" / "Application Support" / "Lumax" / "vd_keep_main.txt";
   }
 
-  std::string build_plist_xml(const std::string &vd_helper_path, const std::string &sock_path, const std::string &app_path) {
+  std::filesystem::path log_path() {
+    const auto home = home_dir();
+    if (home.empty()) {
+      return {};
+    }
+    return home / "Library" / "Logs" / "Lumax" / "vd_helper.log";
+  }
+
+  std::string build_plist_xml(
+    const std::string &vd_helper_path,
+    const std::string &sock_path,
+    const std::string &app_path,
+    const std::string &log_file_path
+  ) {
     std::ostringstream os;
     os << "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
        << "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" "
@@ -181,8 +194,15 @@ namespace platf::macos::vd_launchagent {
        << "  <key>RunAtLoad</key>\n"
        << "  <true/>\n"
        << "  <key>LimitLoadToSessionType</key>\n"
-       << "  <string>Aqua</string>\n"
-       << "</dict>\n"
+       << "  <string>Aqua</string>\n";
+    if (!log_file_path.empty()) {
+      const std::string escaped_log = xml_escape(log_file_path);
+      os << "  <key>StandardOutPath</key>\n"
+         << "  <string>" << escaped_log << "</string>\n"
+         << "  <key>StandardErrorPath</key>\n"
+         << "  <string>" << escaped_log << "</string>\n";
+    }
+    os << "</dict>\n"
        << "</plist>\n";
     return os.str();
   }
@@ -221,7 +241,15 @@ namespace platf::macos::vd_launchagent {
       BOOST_LOG(warning) << "vd_launchagent: failed to create Application Support directory: " << ec.message();
     }
 
-    const std::string xml = build_plist_xml(vd_helper_path, sock.string(), app_path);
+    const auto log_file = log_path();
+    if (!log_file.empty()) {
+      std::filesystem::create_directories(log_file.parent_path(), ec);
+      if (ec) {
+        BOOST_LOG(warning) << "vd_launchagent: failed to create Logs directory: " << ec.message();
+      }
+    }
+
+    const std::string xml = build_plist_xml(vd_helper_path, sock.string(), app_path, log_file.string());
     {
       std::ofstream out(plist, std::ios::binary | std::ios::trunc);
       if (!out.is_open()) {

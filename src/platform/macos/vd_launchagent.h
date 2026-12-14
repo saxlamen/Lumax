@@ -54,13 +54,25 @@ namespace platf::macos::vd_launchagent {
   std::filesystem::path keep_main_state_path();
 
   /**
+   * @brief Return the path to the virtual display daemon log file.
+   * @return Path to `~/Library/Logs/Lumax/vd_helper.log`, or empty if home is unavailable.
+   */
+  std::filesystem::path log_path();
+
+  /**
    * @brief Build the LaunchAgent property list XML for the persistent virtual display daemon.
    * @param vd_helper_path Path to the `vd_helper` executable.
    * @param sock_path Path to the UNIX domain socket the daemon listens on.
    * @param app_path Path to the parent Lumax application bundle or executable.
+   * @param log_file_path Optional log file path for StandardOutPath/StandardErrorPath.
    * @return Formatted XML property list string with XML-escaped paths.
    */
-  std::string build_plist_xml(const std::string &vd_helper_path, const std::string &sock_path, const std::string &app_path);
+  std::string build_plist_xml(
+    const std::string &vd_helper_path,
+    const std::string &sock_path,
+    const std::string &app_path,
+    const std::string &log_file_path = {}
+  );
 
   /**
    * @brief Check whether the persistent virtual display LaunchAgent plist is installed.

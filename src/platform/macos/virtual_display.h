@@ -105,6 +105,11 @@ extern "C" {
    */
   void virtual_display_ensure_persistent_on_startup(void);
 
+  /**
+   * @brief Notify any persistent virtual display daemon before the host app relaunches for an update.
+   */
+  void virtual_display_prepare_for_update(void);
+
 #ifdef __cplusplus
 }
 #endif

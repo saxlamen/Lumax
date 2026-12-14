@@ -31,8 +31,13 @@
 #include <unistd.h>
 
 // local includes
+#include "lumax_version.h"
 #include "src/platform/macos/vd_launchagent.h"
 #include "virtual_display.h"
+
+#ifndef PROJECT_VERSION_COMMIT
+  #define PROJECT_VERSION_COMMIT "dev"
+#endif
 
 extern char **environ;
 
@@ -190,6 +195,25 @@ namespace {
     out_fps = fps;
     out_is_main = (is_main_int != 0);
     return true;
+  }
+
+  /**
+   * @brief Query whether the reachable daemon binary matches the running Lumax build version.
+   * @return True if `VERSION` returned `OK <LUMAX_VERSION>-<PROJECT_VERSION_COMMIT>`.
+   */
+  bool daemon_version_matches() {
+    std::string resp;
+    if (!send_daemon_command("VERSION", resp, 2)) {
+      return false;
+    }
+    std::istringstream is(resp);
+    std::string tag;
+    std::string version;
+    if (!(is >> tag >> version) || tag != "OK") {
+      return false;
+    }
+    const std::string expected = std::string(LUMAX_VERSION) + "-" + PROJECT_VERSION_COMMIT;
+    return version == expected;
   }
 
   /**
@@ -808,6 +832,11 @@ void virtual_display_ensure_persistent_on_startup(void) {
   bool d_is_main = false;
   bool reachable = query_daemon_status(d_id, d_w, d_h, d_fps, d_is_main);
 
+  if (reachable && !daemon_version_matches()) {
+    NSLog(@"[Sunshine] Persistent vd_helper version mismatch detected; reloading LaunchAgent with current helper");
+    reachable = false;
+  }
+
   if (!reachable) {
     NSString *helper = helperPath();
     if (helper && [[NSFileManager defaultManager] isExecutableFileAtPath:helper]) {
@@ -846,5 +875,17 @@ void virtual_display_ensure_persistent_on_startup(void) {
     }
   }
 
+  pthread_mutex_unlock(&vd_mutex);
+}
+
+void virtual_display_prepare_for_update(void) {
+  if (!platf::macos::vd_launchagent::is_persistent_enabled()) {
+    return;
+  }
+  pthread_mutex_lock(&vd_mutex);
+  std::string resp;
+  if (send_daemon_command("PREPARE_UPDATE", resp, 2)) {
+    NSLog(@"[Sunshine] Notified persistent vd_helper of upcoming app update relaunch");
+  }
   pthread_mutex_unlock(&vd_mutex);
 }

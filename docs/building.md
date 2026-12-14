@@ -46,7 +46,6 @@ dependencies=(
   "cmake"
   "doxygen"  # Optional, for docs
   "graphviz"  # Optional, for docs
-  "icu4c@79"
   "llvm"
   "miniupnpc"
   "node"

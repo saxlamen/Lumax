@@ -7,10 +7,38 @@
 
 // local includes
 #include "src/platform/macos/updates.h"
+#include "src/platform/macos/virtual_display.h"
+
+/**
+ * @brief Sparkle updater delegate that coordinates helper handoff before app relaunch.
+ */
+@interface LumaxUpdaterDelegate: NSObject <SPUUpdaterDelegate>
+@end
+
+@implementation LumaxUpdaterDelegate
+
+- (void)updaterWillRelaunchApplication:(SPUUpdater *)updater {
+  (void) updater;
+  virtual_display_prepare_for_update();
+}
+
+@end
 
 namespace platf {
   namespace macos {
     namespace {
+      /**
+       * @brief Singleton delegate retained for the lifetime of the Sparkle updater.
+       * @return Shared LumaxUpdaterDelegate instance.
+       */
+      LumaxUpdaterDelegate *updater_delegate() {
+        static LumaxUpdaterDelegate *delegate = nil;
+        if (delegate == nil) {
+          delegate = [[LumaxUpdaterDelegate alloc] init];
+        }
+        return delegate;
+      }
+
       /**
        * @brief The controller that owns the updater.
        *
@@ -24,8 +52,8 @@ namespace platf {
         if (controller == nil) {
           // SUUpdater is deprecated in Sparkle 2, so the controller is used instead.
           controller = [[SPUStandardUpdaterController alloc] initWithStartingUpdater:YES
-                                                                     updaterDelegate:nil
-                                                                 userDriverDelegate:nil];
+                                                                     updaterDelegate:updater_delegate()
+                                                                  userDriverDelegate:nil];
         }
 
         return controller;

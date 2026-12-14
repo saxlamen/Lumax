@@ -120,6 +120,8 @@ add_executable(vd_helper "${CMAKE_SOURCE_DIR}/src/platform/macos/vd_helper.m")
 set_source_files_properties(
         "${CMAKE_SOURCE_DIR}/src/platform/macos/vd_helper.m"
         PROPERTIES COMPILE_FLAGS "-fobjc-arc")
+target_compile_definitions(vd_helper PRIVATE
+        LUMAX_HELPER_VERSION="${LUMAX_VERSION_STR}-${GITHUB_COMMIT}")
 target_link_libraries(vd_helper PRIVATE
         "-framework Foundation"
         "-framework AppKit"

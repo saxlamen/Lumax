@@ -19,11 +19,18 @@
 #include <fcntl.h>
 #import <Foundation/Foundation.h>
 #include <signal.h>
+#include <spawn.h>
 #include <string.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/un.h>
 #include <unistd.h>
+
+#ifndef LUMAX_HELPER_VERSION
+  #define LUMAX_HELPER_VERSION "dev"
+#endif
+
+extern char **environ;
 
 // Private CGVirtualDisplay API interface declarations (macOS 14+)
 @interface CGVirtualDisplayMode: NSObject
@@ -651,6 +658,17 @@ static void handleDaemonCommand(NSString *rawLine, int clientFd) {
     return;
   }
 
+  if ([cmd isEqualToString:@"VERSION"]) {
+    writeResponse(clientFd, [NSString stringWithFormat:@"OK %s", LUMAX_HELPER_VERSION]);
+    return;
+  }
+
+  if ([cmd isEqualToString:@"PREPARE_UPDATE"]) {
+    fprintf(stderr, "[vd_helper] Received PREPARE_UPDATE notification from host app\n");
+    writeResponse(clientFd, @"OK");
+    return;
+  }
+
   if ([cmd isEqualToString:@"ENSURE"]) {
     if (tokens.count != 5) {
       writeResponse(clientFd, @"ERR invalid_args");
@@ -915,11 +933,85 @@ static BOOL setupDaemonSocket(const char *sockPath) {
 }
 
 /**
+ * @brief Ask launchd to boot out this LaunchAgent when the host app is uninstalled.
+ *
+ * Uses posix_spawn without waiting so launchd can unload the job cleanly even if it sends
+ * SIGTERM back to this process during bootout.
+ *
+ * @param plistPath Full path to the LaunchAgent plist file.
+ */
+static void bootoutSelfLaunchAgent(const char *plistPath) {
+  if (!plistPath || plistPath[0] == '\0') {
+    return;
+  }
+  char domain[32];
+  snprintf(domain, sizeof(domain), "gui/%u", (unsigned int) getuid());
+  char *argv[] = {
+    (char *) "/bin/launchctl",
+    (char *) "bootout",
+    domain,
+    (char *) plistPath,
+    NULL,
+  };
+  pid_t pid = 0;
+  int rc = posix_spawn(&pid, "/bin/launchctl", NULL, NULL, argv, environ);
+  if (rc != 0) {
+    fprintf(stderr, "[vd_helper] Failed to spawn launchctl bootout: %s\n", strerror(rc));
+  }
+}
+
+/**
+ * @brief Evaluate the app bundle state after a DELETE/RENAME vnode notification.
+ *
+ * Uses a two-stage confirmation when the bundle appears missing (2.0s + 3.0s) to avoid
+ * misclassifying Finder drag-replace updates as uninstalls, and verifies the new vd_helper
+ * binary is executable before exiting for KeepAlive relaunch.
+ *
+ * @param attempt Current confirmation attempt index (0-based).
+ */
+static void evaluateAppBundleChange(NSUInteger attempt) {
+  NSFileManager *fm = [NSFileManager defaultManager];
+  BOOL exists = [fm fileExistsAtPath:gAppPath];
+  if (!exists) {
+    if (attempt == 0) {
+      fprintf(stderr, "[vd_helper] App bundle not found yet (%s), rechecking in 3.0s...\n", gAppPath.UTF8String);
+      dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t) (3.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        evaluateAppBundleChange(attempt + 1);
+      });
+      return;
+    }
+
+    fprintf(stderr, "[vd_helper] App bundle removed (%s) — performing self-cleanup\n", gAppPath.UTF8String);
+    cleanupDaemonResources();
+    NSString *plistPath = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/LaunchAgents/com.lumax.vd-helper.plist"];
+    unlink(plistPath.UTF8String);
+    bootoutSelfLaunchAgent(plistPath.UTF8String);
+    _exit(0);
+  }
+
+  NSString *helperBin = [gAppPath stringByAppendingPathComponent:@"Contents/MacOS/vd_helper"];
+  if (![fm isExecutableFileAtPath:helperBin]) {
+    if (attempt < 3) {
+      fprintf(stderr, "[vd_helper] App bundle present but vd_helper not ready yet, rechecking in 1.5s...\n");
+      dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t) (1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        evaluateAppBundleChange(attempt + 1);
+      });
+      return;
+    }
+    fprintf(stderr, "[vd_helper] Timed out waiting for executable vd_helper inside %s\n", gAppPath.UTF8String);
+    gAppWatchPending = NO;
+    return;
+  }
+
+  fprintf(stderr, "[vd_helper] App bundle still exists (%s) — exiting 0 for KeepAlive relaunch\n", gAppPath.UTF8String);
+  cleanupDaemonResources();
+  exit(0);
+}
+
+/**
  * @brief Watch the host application bundle for deletion or rename (trash/uninstall/update).
  *
- * On DELETE or RENAME, waits 2.0 seconds:
- * - If the bundle still exists (e.g. Sparkle update), exits 0 so launchd KeepAlive relaunches.
- * - If the bundle is gone (trashed/uninstalled), cleans up display, LaunchAgent plist, and socket, then _exit(0).
+ * On DELETE or RENAME, waits 2.0 seconds and delegates to evaluateAppBundleChange().
  *
  * @param appPath Path to the host .app bundle to monitor.
  */
@@ -952,18 +1044,7 @@ static void setupAppWatcher(const char *appPath) {
     gAppWatchPending = YES;
     fprintf(stderr, "[vd_helper] App bundle change detected (%s), checking in 2.0s\n", gAppPath.UTF8String);
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t) (2.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-      BOOL exists = [[NSFileManager defaultManager] fileExistsAtPath:gAppPath];
-      if (exists) {
-        fprintf(stderr, "[vd_helper] App bundle still exists (%s) — exiting 0 for KeepAlive relaunch\n", gAppPath.UTF8String);
-        cleanupDaemonResources();
-        exit(0);
-      } else {
-        fprintf(stderr, "[vd_helper] App bundle removed (%s) — performing self-cleanup\n", gAppPath.UTF8String);
-        cleanupDaemonResources();
-        NSString *plistPath = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/LaunchAgents/com.lumax.vd-helper.plist"];
-        unlink(plistPath.UTF8String);
-        _exit(0);
-      }
+      evaluateAppBundleChange(0);
     });
   });
 
