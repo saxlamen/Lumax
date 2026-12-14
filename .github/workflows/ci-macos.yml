@@ -70,8 +70,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       # The formulae the macOS jobs install. The cache key step and the install step both read
-      # this, so the key always describes what gets installed.
-      BREW_FORMULAE: boost cmake node pkgconf icu4c@78 miniupnpc openssl@4 opus qtbase qtsvg
+      # this, so the key always describes what gets installed. Node.js is installed separately via
+      # actions/setup-node so Intel does not have to compile node, rust, llvm and z3 from source.
+      BREW_FORMULAE: boost cmake pkgconf icu4c@78 miniupnpc openssl@4 opus qtbase qtsvg
       # The architecture keeps the two Cellars apart, and the counter is bumped whenever the
       # layout of the cached paths changes.
       BREW_CACHE_PREFIX: ${{ matrix.os }}-${{ matrix.arch }}-brew-cache-v2
@@ -89,14 +90,19 @@ jobs:
           # BUILD_DOCS pulls in third-party/dockle and expects a Doxyfile. This branch has neither
           # the Doxyfile nor the publishing configuration it fed, and a release DMG does not carry
           # API documentation, so leaving it on could only fail the build.
+          # Apple Silicon pours bottles and clears the dependency step in about a minute, so a
+          # cache buys it nothing while every restored Cellar arrives unlinked and has to be
+          # repaired by hand. Only Intel compiles from source, and that is where the cache pays.
           - os: "macos-15"
             name: "macOS-arm64"
             arch: "arm64"
             build_docs: "OFF"
+            brew_cache: "false"
           - os: "macos-15-intel"
             name: "macOS-x86_64"
             arch: "x86_64"
             build_docs: "OFF"
+            brew_cache: "true"
     steps:
       - name: Install Apple certificate
         uses: apple-actions/import-codesign-certs@288b8ec97b82c66b6f2a6baaf7acc8dfbcbe331c  # v7.2.0
@@ -115,6 +121,7 @@ jobs:
           fetch-depth: 0
 
       - name: Resolve the Homebrew cache key
+        if: ${{ matrix.brew_cache == 'true' }}
         id: brew_key
         # The key describes the Cellar the install step needs: every formula below plus every
         # formula they declare, resolved to a name and a version and hashed. A version bump
@@ -127,15 +134,16 @@ jobs:
           # below is therefore held as one name per line and handed to xargs, which keeps each
           # expansion quoted.
           to_lines() { printf '%s\n' "$1" | tr ' ' '\n' | sed '/^$/d'; }
-          # Both fields carry a bare name or an object; both name a formula. build_dependencies
-          # matters because a formula with no bottle is compiled, and the tools it compiles with
-          # are build dependencies rather than runtime ones.
-          dependency_filter='[.formulae[] | ((.dependencies // []) + (.build_dependencies // []))[] | (if type == "string" then . else .name end)] | unique | .[]'
           version_filter='.formulae[] | "\(.name)=\(.versions.stable // .versions.head // "unknown")"'
 
           requested="$(to_lines "${BREW_FORMULAE}")"
-          top_level="$(printf '%s\n' "${requested}" | xargs brew info --json=v2 --formula || true)"
-          dependencies="$(jq -r "${dependency_filter}" <<<"${top_level}" | sed '/^$/d' || true)"
+          # brew deps walks the graph, which the formulae JSON does not: it lists only what each
+          # formula declares, one level deep. Run 49076265842 therefore collected glib but not
+          # gobject-introspection, which is harfbuzz's build dependency two levels down, and
+          # qtbase failed with "/usr/local/opt/gobject-introspection not present or broken".
+          # --include-build covers the tools a formula compiles with, which is where the missing
+          # entry lived.
+          dependencies="$(printf '%s\n' "${requested}" | xargs brew deps --include-build 2>/dev/null | sed '/^$/d' || true)"
           # What this job needs, as one list: what was asked for plus the closure they declare.
           formulae="$(printf '%s\n%s\n' "${requested}" "${dependencies}" | sed '/^$/d' | sort -u)"
 
@@ -164,12 +172,24 @@ jobs:
             # The whole Cellar is cached rather than a list of formulae because brew installs
             # beyond what the API declares: on Intel, node pulled llvm, z3 and python@3.15, and
             # llvm alone ran longer than three hours in run 48980765547.
+            # The prefix lib holds what brew installs outside a keg, and python's site-packages
+            # lives there. Run 49080229427 restored a Cellar whose python reported "No module
+            # named pip", because the module python3.15 -m pip resolves to sits in the prefix and
+            # not in the keg. It costs 253 MB against the Cellar's 7.2 GB.
             echo "cache_paths<<EOF"
-            printf '%s/Cellar\n%s/opt\n' "${brew_root}" "${brew_root}"
+            printf '%s/Cellar\n%s/opt\n%s/lib\n' "${brew_root}" "${brew_root}" "${brew_root}"
+            echo "EOF"
+            # The install step reads this to learn what node needs beyond its own name. Run
+            # 49042576315 left it unset, so the closure fell back to the requested formulas, which
+            # name no dependency: node installed without llhttp and the web UI died loading
+            # libllhttp.9.5.dylib. Emitting the resolved closure is what makes that step complete.
+            echo "cache_formulae<<EOF"
+            printf '%s\n' "${formulae}"
             echo "EOF"
           } >>"${GITHUB_OUTPUT}"
 
       - name: Restore the Homebrew cache
+        if: ${{ matrix.brew_cache == 'true' }}
         id: brew_restore
         # /usr/local itself is not writable on the runner (root:wheel, touch denied), so the
         # cached paths have to be subdirectories. Both of them are needed: the receipts brew
@@ -211,6 +231,9 @@ jobs:
         env:
           # The closure the key step resolved, so the dependency install knows what node needs.
           BREW_CLOSURE: ${{ steps.brew_key.outputs.cache_formulae }}
+          # Apple Silicon pours bottles in about a minute, so it skips the cache and installs
+          # every formula normally. Only Intel pays for a restored Cellar.
+          BREW_CACHE: ${{ matrix.brew_cache }}
         run: |
           set -eu
           to_lines() { printf '%s\n' "$1" | tr ' ' '\n' | sed '/^$/d'; }
@@ -235,12 +258,35 @@ jobs:
           # configure only needs cargo for V8's Temporal support and degrades without it, and
           # the runner image already carries a rust, so skipping the check does not remove the
           # toolchain, only the upgrade that drags llvm in behind it.
-          printf '%s\n' "$(printf '%s\n' "${closure}" | grep -v -x -e node -e rust || true)" |
-            xargs brew install --force
-          if ! brew install --force --ignore-dependencies node; then
-            echo "node without its dependencies failed; installing the full dependency chain."
-            brew install --force node
-          fi
+          # A restored Cellar leaves python importable but missing pip.__main__, so
+          # "python3.15 -m pip" fails and gobject-introspection cannot build, which takes qtbase
+          # and qtsvg down with it. Run 49098325413 reinstalled python after the closure and so
+          # after qtbase had already failed; this has to run first.
+          brew reinstall --force python@3.15 >/dev/null 2>&1 || echo "Could not reinstall python@3.15"
+
+          # A restored Cellar carries kegs without their opt symlinks, so brew reports each one
+          # installed but unlinked and only prints `brew link` rather than running it. Run
+          # 49057005904 left thirteen of them unlinked and Configure then failed on
+          # "Package 'miniupnpc' not found", because pkg-config and CMake resolve through those
+          # symlinks. Link the whole closure so the restored Cellar behaves like a fresh install.
+          # One formula per invocation: a single xargs hands the whole list to one brew, so the
+          # first refusal stops the rest and `|| true` hides it. Run 49069322765 linked nothing,
+          # which is why Configure still reported "Package 'miniupnpc' not found".
+          # Link everything in the Cellar rather than the resolved closure. The closure lists
+          # only the direct dependencies of the requested formulae, so run 49076265842 linked
+          # glib but not gobject-introspection, which is glib's own dependency, and qtbase then
+          # failed with "/usr/local/opt/gobject-introspection not present or broken". Recursing
+          # the dependency graph would fix the same gap; walking the Cellar covers every keg a
+          # restored cache happens to carry, including ones brew pulled in itself.
+          # shellcheck disable=SC2012
+          ls -1 "${brew_root}/Cellar" | while IFS= read -r formula; do
+            [[ -n "${formula}" ]] || continue
+            brew link --force --overwrite "${formula}" >/dev/null 2>&1 ||
+              echo "Could not link ${formula}"
+          done
+
+
+          printf '%s\n' "${requested}" | xargs brew install --force
 
           # A partial run is worth keeping, so this only reports; the next step decides.
           missing=""
@@ -256,7 +302,7 @@ jobs:
         # live in the install step. This one runs after it either way, and whatever brew did
         # finish is still on the runner, which is what lets a cold Cellar be filled over several
         # runs rather than in one.
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.brew_cache == 'true' }}
         timeout-minutes: 10
         env:
           # The save key hangs the Cellar hash off this, so the two stay in step.
@@ -298,7 +344,7 @@ jobs:
         #
         # The path list is the one the restore step used, because the cache service looks an entry
         # up by a version hashed from it. See the key step.
-        if: ${{ !cancelled() && steps.brew_cache.outputs.cache_changed == 'true' }}
+        if: ${{ !cancelled() && matrix.brew_cache == 'true' && steps.brew_cache.outputs.cache_changed == 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         timeout-minutes: 20
         with:
@@ -307,6 +353,12 @@ jobs:
 
       - name: Configure macOS screen recording
         uses: LizardByte/tray/.github/actions/configure-macos-screen-recording@master
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: '24'
+          cache: 'npm'
 
       - name: Setup Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0

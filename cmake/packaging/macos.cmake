@@ -82,6 +82,15 @@ else()
             PATTERN ".DS_Store" EXCLUDE
             PATTERN "._*" EXCLUDE)
 
+    set(_lumax_brew_lib "")
+    if(DEFINED ENV{HOMEBREW_PREFIX} AND EXISTS "$ENV{HOMEBREW_PREFIX}/lib")
+        set(_lumax_brew_lib "$ENV{HOMEBREW_PREFIX}/lib")
+    elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "arm64|aarch64" AND EXISTS "/opt/homebrew/lib")
+        set(_lumax_brew_lib "/opt/homebrew/lib")
+    elseif(EXISTS "/usr/local/lib")
+        set(_lumax_brew_lib "/usr/local/lib")
+    endif()
+
     # Pull in non-system dylibs for a self-contained .app
     install(CODE "
         set(_app \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${MAC_BUNDLE_PATH}\")
@@ -93,19 +102,27 @@ else()
 
         set(_fixup_dirs \"\")
         if(NOT \"${LUMAX_PIXI_PREFIX}\" STREQUAL \"\" AND EXISTS \"${LUMAX_PIXI_PREFIX}/lib\")
-          set(_fixup_dirs \"${LUMAX_PIXI_PREFIX}/lib\")
+          list(APPEND _fixup_dirs \"${LUMAX_PIXI_PREFIX}/lib\")
+        endif()
+        if(NOT \"${_lumax_brew_lib}\" STREQUAL \"\" AND EXISTS \"${_lumax_brew_lib}\")
+          list(APPEND _fixup_dirs \"${_lumax_brew_lib}\")
         endif()
 
-        # Resolve @rpath items that Qt or Pixi already deployed or provide in prefix/lib.
+        # Resolve @rpath items that Qt, Pixi or Homebrew already deployed or provide in prefix/lib.
         function(gp_resolve_item_override context item exepath dirs resolved_item_var resolved_var)
           if(\"\${item}\" MATCHES \"^@rpath/(.+)$\")
             set(_embedded_item \"\${_app}/Contents/Frameworks/\${CMAKE_MATCH_1}\")
             if(EXISTS \"\${_embedded_item}\")
               set(\${resolved_item_var} \"\${_embedded_item}\" PARENT_SCOPE)
               set(\${resolved_var} TRUE PARENT_SCOPE)
-            elseif(NOT \"${LUMAX_PIXI_PREFIX}\" STREQUAL \"\" AND EXISTS \"${LUMAX_PIXI_PREFIX}/lib/\${CMAKE_MATCH_1}\")
-              set(\${resolved_item_var} \"${LUMAX_PIXI_PREFIX}/lib/\${CMAKE_MATCH_1}\" PARENT_SCOPE)
-              set(\${resolved_var} TRUE PARENT_SCOPE)
+            else()
+              foreach(_search_dir IN LISTS _fixup_dirs)
+                if(EXISTS \"\${_search_dir}/\${CMAKE_MATCH_1}\")
+                  set(\${resolved_item_var} \"\${_search_dir}/\${CMAKE_MATCH_1}\" PARENT_SCOPE)
+                  set(\${resolved_var} TRUE PARENT_SCOPE)
+                  break()
+                endif()
+              endforeach()
             endif()
           endif()
         endfunction()
