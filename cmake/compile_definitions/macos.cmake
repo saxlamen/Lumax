@@ -65,6 +65,8 @@ set(PLATFORM_TARGET_FILES
         "${CMAKE_SOURCE_DIR}/src/platform/macos/gamepad.m"
         "${CMAKE_SOURCE_DIR}/src/platform/macos/hid_gamepad.m"
         "${CMAKE_SOURCE_DIR}/src/platform/macos/gamepad_bridge.mm"
+        "${CMAKE_SOURCE_DIR}/src/platform/macos/mic_ring.h"
+        "${CMAKE_SOURCE_DIR}/src/platform/macos/mic_ring.cpp"
         "${CMAKE_SOURCE_DIR}/src/platform/macos/microphone.mm"
         "${CMAKE_SOURCE_DIR}/src/platform/macos/misc.mm"
         "${CMAKE_SOURCE_DIR}/src/platform/macos/misc.h"
@@ -83,6 +85,8 @@ set(PLATFORM_TARGET_FILES
         "${CMAKE_SOURCE_DIR}/src/platform/macos/vt_encoder.mm"
         "${CMAKE_SOURCE_DIR}/src/platform/macos/virtual_display.h"
         "${CMAKE_SOURCE_DIR}/src/platform/macos/virtual_display.m"
+        "${CMAKE_SOURCE_DIR}/src/platform/macos/virtual_mic.h"
+        "${CMAKE_SOURCE_DIR}/src/platform/macos/virtual_mic.mm"
         "${tpcircularbuffer_SOURCE_DIR}/TPCircularBuffer.c"
         "${tpcircularbuffer_SOURCE_DIR}/TPCircularBuffer.h"
         ${APPLE_ENTITLEMENTS_FILE}
@@ -104,6 +108,7 @@ endif()
 # virtual_display.m uses ARC (required for CGVirtualDisplay private API lifecycle management)
 set_source_files_properties(
         "${CMAKE_SOURCE_DIR}/src/platform/macos/virtual_display.m"
+        "${CMAKE_SOURCE_DIR}/src/platform/macos/virtual_mic.mm"
         "${CMAKE_SOURCE_DIR}/src/platform/macos/clipboard_macos.mm"
         PROPERTIES COMPILE_FLAGS "-fobjc-arc")
 

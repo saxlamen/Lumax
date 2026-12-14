@@ -51,9 +51,11 @@
 #include "src/config.h"
 #include "src/entry_handler.h"
 #include "src/logging.h"
+#include "src/mic_stream.h"
 #include "src/platform/common.h"
 #include "src/platform/macos/permissions.h"
 #include "src/platform/macos/updates.h"
+#include "src/platform/macos/virtual_mic.h"
 #include "virtual_display.h"
 
 using namespace std::literals;
@@ -452,8 +454,17 @@ namespace platf {
     // Record that we determined that we have the screen capture permission.
     screen_capture_allowed = true;
 
+    auto &vmic = platf::macos::host_virtual_mic();
+    if (vmic.start()) {
+      mic_stream::host_receiver().set_consumer(&vmic);
+    } else {
+      BOOST_LOG(warning) << "Virtual microphone bridge failed to start; client microphone audio will be dropped"sv;
+    }
+
     struct macos_deinit_t: deinit_t {
       ~macos_deinit_t() override {
+        mic_stream::host_receiver().set_consumer(nullptr);
+        platf::macos::host_virtual_mic().stop();
         ::virtual_display_destroy();
       }
     };

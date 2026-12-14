@@ -63,6 +63,10 @@ else()
         RUNTIME DESTINATION "${MAC_BUNDLE_CONTENTS}/MacOS"
         COMPONENT Runtime)
 
+    install(TARGETS LumaxMic
+        LIBRARY DESTINATION "${MAC_BUNDLE_CONTENTS}/Library/Audio/Plug-Ins/HAL"
+        COMPONENT Runtime)
+
     install(TARGETS sunshine
         BUNDLE DESTINATION "${MAC_PAYLOAD_DIR}"
         COMPONENT Runtime)
@@ -217,6 +221,18 @@ else()
           )
           if(NOT helper_rc EQUAL 0)
               message(FATAL_ERROR \"codesign failed while signing vd_helper\")
+          endif()
+
+          # Sign the bundled HAL audio plug-in bare before sealing the app bundle.
+          if(EXISTS \"\${_app}/Contents/Library/Audio/Plug-Ins/HAL/LumaxMic.driver\")
+              execute_process(COMMAND /usr/bin/codesign --verbose=2
+                  --sign \"${APPLE_CODESIGN_IDENTITY}\" \"\${_app}/Contents/Library/Audio/Plug-Ins/HAL/LumaxMic.driver\"
+                  --force --timestamp --options=runtime
+                  RESULT_VARIABLE mic_driver_rc
+              )
+              if(NOT mic_driver_rc EQUAL 0)
+                  message(FATAL_ERROR \"codesign failed while signing LumaxMic.driver\")
+              endif()
           endif()
 
           # Embed provisioning profile and virtual HID entitlements when a matching local profile is present.

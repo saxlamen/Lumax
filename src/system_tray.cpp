@@ -88,6 +88,7 @@
     #include "platform/macos/misc.h"
     #include "platform/macos/permissions.h"
     #include "platform/macos/updates.h"
+    #include "platform/macos/virtual_mic.h"
 
     #include <dispatch/dispatch.h>
   #endif
@@ -204,7 +205,7 @@ namespace system_tray {
     BOOST_LOG(info) << "Checking for updates from system tray"sv;
     platf::macos::check_for_updates();
   }
-#endif
+  #endif
 
   #if defined(_WIN32) || defined(__APPLE__)
   void tray_virtualhid_license_cb([[maybe_unused]] struct tray_menu *item) {
@@ -346,6 +347,16 @@ namespace system_tray {
   }
 
   /**
+   * @brief Access the persistent string storage backing the virtual microphone tray label.
+   *
+   * @return Persistent string storage backing the virtual microphone tray label.
+   */
+  std::string &virtual_mic_menu_text_storage() {
+    static std::string storage;
+    return storage;
+  }
+
+  /**
    * @brief Assign text and behavior to one permission submenu item.
    *
    * @tparam Callback Callback type accepted by the tray library.
@@ -375,6 +386,7 @@ namespace system_tray {
   void tray_permission_item_cb(struct tray_menu *item);
   void tray_autostart_item_cb(struct tray_menu *item);
   void tray_prevent_sleep_item_cb(struct tray_menu *item);
+  void tray_virtual_mic_item_cb(struct tray_menu *item);
 
   /**
    * @brief Fill a permission submenu from what macOS says right now.
@@ -439,6 +451,9 @@ namespace system_tray {
   struct menu_condition_overrides_t {
     std::optional<bool> native_gamepad_available;  ///< Reported native gamepad availability.
     std::optional<bool> permissions_granted;  ///< Reported answer for every permission being granted.
+    #ifdef __APPLE__
+    std::optional<platf::macos::driver_state_e> virtual_mic_driver_state;  ///< Reported virtual microphone driver state.
+    #endif
   };
 
   /**
@@ -511,10 +526,43 @@ namespace system_tray {
   /**
    * @brief Number of slots in the top-level tray menu storage.
    *
-   * The longest layout is macOS with both optional submenus shown: ten entries and the empty
+   * The longest layout is macOS with both optional submenus shown: eleven entries and the empty
    * entry that terminates them.
    */
-  constexpr std::size_t TOP_LEVEL_MENU_CAPACITY = 11;
+  constexpr std::size_t TOP_LEVEL_MENU_CAPACITY = 12;
+
+  #ifdef __APPLE__
+  /**
+   * @brief Return the effective virtual microphone driver state, honoring test overrides.
+   *
+   * @return Current or overridden `platf::macos::driver_state_e`.
+   */
+  platf::macos::driver_state_e effective_virtual_mic_driver_state() {
+    #ifdef SUNSHINE_TESTS
+    if (const auto override = menu_condition_overrides().virtual_mic_driver_state; override.has_value()) {
+      return override.value();
+    }
+    #endif
+    return platf::macos::driver_state();
+  }
+
+  /**
+   * @brief Return the macOS tray menu label for managing `LumaxMic.driver`.
+   *
+   * @return User-visible menu item text.
+   */
+  std::string virtual_mic_menu_label() {
+    switch (effective_virtual_mic_driver_state()) {
+      case platf::macos::driver_state_e::installed:
+        return "Uninstall Virtual Microphone...";
+      case platf::macos::driver_state_e::update_available:
+        return "Update Virtual Microphone...";
+      case platf::macos::driver_state_e::not_installed:
+      default:
+        return "Install Virtual Microphone...";
+    }
+  }
+  #endif
 
   /**
    * @brief Build the top-level tray menu from the conditions that apply right now.
@@ -553,6 +601,10 @@ namespace system_tray {
     auto &prevent_sleep_text = prevent_sleep_menu_text_storage();
     prevent_sleep_text = std::format("Prevent Sleep - {}", config::sunshine.prevent_sleep ? "On" : "Off");
     menu[index++] = {.text = prevent_sleep_text.c_str(), .cb = tray_prevent_sleep_item_cb};
+
+    auto &virtual_mic_text = virtual_mic_menu_text_storage();
+    virtual_mic_text = virtual_mic_menu_label();
+    menu[index++] = {.text = virtual_mic_text.c_str(), .cb = tray_virtual_mic_item_cb};
 
     menu[index++] = {.text = "Check for Updates", .cb = tray_check_for_updates_cb};
   #endif
@@ -709,6 +761,55 @@ namespace system_tray {
   }
 
   /**
+   * @brief Republish the tray menu on the main queue after a virtual microphone driver action.
+   *
+   * @param context Unused.
+   */
+  void tray_virtual_mic_item_republish([[maybe_unused]] void *context) {
+    const std::scoped_lock lock(tray_state_mutex());
+    if (tray_initialized_state().load()) {
+      republish_tray_menus();
+    }
+  }
+
+  /**
+   * @brief Run the privileged virtual microphone driver install or uninstall off the main queue.
+   *
+   * @param context Non-null to uninstall; null to install or update.
+   */
+  void tray_virtual_mic_item_worker(void *context) {
+    if (context != nullptr) {
+      platf::macos::uninstall_driver();
+    } else {
+      platf::macos::install_driver();
+    }
+    dispatch_async_f(dispatch_get_main_queue(), nullptr, tray_virtual_mic_item_republish);
+  }
+
+  /**
+   * @brief Handle a virtual microphone tray menu action on the main queue.
+   *
+   * @param context Unused.
+   */
+  void tray_virtual_mic_item_request([[maybe_unused]] void *context) {
+    const bool uninstall = effective_virtual_mic_driver_state() == platf::macos::driver_state_e::installed;
+    dispatch_async_f(
+      dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0),
+      uninstall ? reinterpret_cast<void *>(1) : nullptr,
+      tray_virtual_mic_item_worker
+    );
+  }
+
+  /**
+   * @brief Handle a click on the virtual microphone menu item.
+   *
+   * @param item The clicked menu item.
+   */
+  void tray_virtual_mic_item_cb([[maybe_unused]] struct tray_menu *item) {
+    dispatch_async_f(dispatch_get_main_queue(), nullptr, tray_virtual_mic_item_request);
+  }
+
+  /**
    * @brief Handle a click on one of the permission submenu items.
    *
    * @param item The clicked submenu item.
@@ -759,6 +860,10 @@ namespace system_tray {
   void run_prevent_sleep_item_request_for_testing() {
     tray_prevent_sleep_item_request(nullptr);
   }
+
+  void set_virtual_mic_driver_state_for_testing(const std::optional<platf::macos::driver_state_e> state) {
+    menu_condition_overrides().virtual_mic_driver_state = state;
+  }
     #endif
 
   void reset_tray_data_for_testing() {
@@ -778,6 +883,7 @@ namespace system_tray {
     #ifdef __APPLE__
     autostart_menu_text_storage().clear();
     prevent_sleep_menu_text_storage().clear();
+    virtual_mic_menu_text_storage().clear();
     #endif
     top_level_menu = initial_top_level_menu();
   }

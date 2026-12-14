@@ -55,6 +55,32 @@ if (NOT SUNSHINE_BUILD_HOMEBREW)
             VERBATIM)
 endif()
 
+# Build LumaxMic.driver: AudioServerPlugIn bundle for the virtual microphone.
+add_library(LumaxMic MODULE
+        "${PROJECT_SOURCE_DIR}/src/platform/macos/mic_driver/LumaxMicDriver.mm"
+        "${PROJECT_SOURCE_DIR}/src/platform/macos/mic_ring.cpp")
+set_target_properties(LumaxMic PROPERTIES
+        BUNDLE TRUE
+        BUNDLE_EXTENSION "driver"
+        OUTPUT_NAME "LumaxMic"
+        MACOSX_BUNDLE_INFO_PLIST "${PROJECT_SOURCE_DIR}/src/platform/macos/mic_driver/Info.plist"
+        MACOSX_BUNDLE_BUNDLE_NAME "LumaxMic"
+        MACOSX_BUNDLE_GUI_IDENTIFIER "com.lumax.driver.LumaxMic")
+target_include_directories(LumaxMic PRIVATE "${PROJECT_SOURCE_DIR}")
+target_compile_options(LumaxMic PRIVATE -Wall -Wextra -Werror)
+target_link_libraries(LumaxMic PRIVATE "-framework CoreFoundation")
+
+add_dependencies(sunshine LumaxMic)
+if (NOT SUNSHINE_BUILD_HOMEBREW)
+    set(_hal_plugins_dir "$<TARGET_FILE_DIR:sunshine>/../Library/Audio/Plug-Ins/HAL")
+    add_custom_command(TARGET sunshine POST_BUILD
+            COMMAND "${CMAKE_COMMAND}" -E make_directory "${_hal_plugins_dir}"
+            COMMAND "${CMAKE_COMMAND}" -E rm -rf "${_hal_plugins_dir}/LumaxMic.driver"
+            COMMAND /usr/bin/ditto "$<TARGET_BUNDLE_DIR:LumaxMic>" "${_hal_plugins_dir}/LumaxMic.driver"
+            COMMENT "Copying LumaxMic.driver into the app bundle"
+            VERBATIM)
+endif()
+
 # Tell linker to dynamically load these symbols at runtime, in case they're unavailable:
 target_link_options(sunshine PRIVATE -Wl,-U,_CGPreflightScreenCaptureAccess -Wl,-U,_CGRequestScreenCaptureAccess)
 

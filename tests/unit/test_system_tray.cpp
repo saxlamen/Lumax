@@ -43,6 +43,9 @@
   #include <src/config.h>
   #include <src/file_handler.h>
   #include <src/system_tray.h>
+  #ifdef __APPLE__
+    #include <src/platform/macos/virtual_mic.h>
+  #endif
   #include <src/thread_safe.h>
   #include <src/utility.h>
   #ifdef __APPLE__
@@ -159,6 +162,7 @@ namespace {
   #ifdef __APPLE__
       "Permissions",
       "Prevent Sleep - On",
+      "Install Virtual Microphone...",
       "Check for Updates",
   #endif
       "-",
@@ -314,6 +318,9 @@ protected:
     // tests choose their own.
     system_tray::set_native_gamepad_available_for_testing(false);
     system_tray::set_permissions_all_granted_for_testing(false);
+  #ifdef __APPLE__
+    system_tray::set_virtual_mic_driver_state_for_testing(platf::macos::driver_state_e::not_installed);
+  #endif
     system_tray::rebuild_tray_menu_for_testing();
   }
 
@@ -530,7 +537,7 @@ TEST_F(SystemTrayTest, HidesThePermissionMenuAndLiftsStartAtLoginWhenEverythingI
   expected_labels.emplace_back(autostart->text);
   expected_labels.insert(
     expected_labels.end(),
-    {"Prevent Sleep - On", "Check for Updates", "-", "Virtual HID Broker", "-", "Support Lumax (Ko-fi)", "Restart", "Quit"}
+    {"Prevent Sleep - On", "Install Virtual Microphone...", "Check for Updates", "-", "Virtual HID Broker", "-", "Support Lumax (Ko-fi)", "Restart", "Quit"}
   );
   EXPECT_EQ(menu_labels(tray_data.menu), expected_labels);
 }
@@ -588,6 +595,26 @@ TEST_F(SystemTrayTest, PreventSleepToggleFlipsTheOptionPersistsItAndUpdatesTheLa
   EXPECT_FALSE(platf::sleep_assertion_held());
   std::filesystem::remove(config_file);
 }
+
+TEST_F(SystemTrayTest, VirtualMicrophoneMenuItemReflectsDriverState) {
+  system_tray::set_virtual_mic_driver_state_for_testing(platf::macos::driver_state_e::not_installed);
+  system_tray::rebuild_tray_menu_for_testing();
+  const auto *install_item = menu_item(system_tray::tray_data_for_testing().menu, "Install Virtual Microphone...");
+  ASSERT_NE(install_item, nullptr);
+  EXPECT_NE(install_item->cb, nullptr);
+
+  system_tray::set_virtual_mic_driver_state_for_testing(platf::macos::driver_state_e::update_available);
+  system_tray::rebuild_tray_menu_for_testing();
+  const auto *update_item = menu_item(system_tray::tray_data_for_testing().menu, "Update Virtual Microphone...");
+  ASSERT_NE(update_item, nullptr);
+  EXPECT_NE(update_item->cb, nullptr);
+
+  system_tray::set_virtual_mic_driver_state_for_testing(platf::macos::driver_state_e::installed);
+  system_tray::rebuild_tray_menu_for_testing();
+  const auto *uninstall_item = menu_item(system_tray::tray_data_for_testing().menu, "Uninstall Virtual Microphone...");
+  ASSERT_NE(uninstall_item, nullptr);
+  EXPECT_NE(uninstall_item->cb, nullptr);
+}
   #endif
 
   #if defined(_WIN32) || defined(__APPLE__)
@@ -607,6 +634,7 @@ TEST_F(SystemTrayTest, HidesTheVirtualHidBrokerWhenTheNativeGamepadPathWorks) {
     #ifdef __APPLE__
     "Permissions",
     "Prevent Sleep - On",
+    "Install Virtual Microphone...",
     "Check for Updates",
     #endif
     "-",

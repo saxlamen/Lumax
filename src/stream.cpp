@@ -45,6 +45,10 @@
 #include "thread_safe.h"
 #include "utility.h"
 
+#ifdef __APPLE__
+  #include "platform/macos/virtual_mic.h"
+#endif
+
 constexpr int IDX_START_A = 0;  ///< Control-stream message index for the first stream-start packet.
 constexpr int IDX_START_B = 1;  ///< Control-stream message index for the second stream-start packet.
 constexpr int IDX_INVALIDATE_REF_FRAMES = 2;  ///< Control-stream message index for invalidate ref frames.
@@ -1982,6 +1986,10 @@ namespace stream {
       mic_io.run();
     }
 
+#ifdef __APPLE__
+    platf::macos::deactivate_virtual_mic();
+#endif
+
     BOOST_LOG(debug) << "Microphone receive thread ended"sv;
   }
 
@@ -2717,6 +2725,10 @@ namespace stream {
       BOOST_LOG(debug) << "Waiting for microphone thread to end..."sv;
       ctx.mic_thread.join();
     }
+    mic_stream::host_receiver().reset();
+#ifdef __APPLE__
+    platf::macos::deactivate_virtual_mic();
+#endif
     BOOST_LOG(debug) << "All broadcasting threads ended"sv;
 
     broadcast_shutdown_event->reset();

@@ -162,7 +162,11 @@ endif()
 if (APPLE)
     file(GLOB_RECURSE MACOS_TEST_SOURCES CONFIGURE_DEPENDS
             ${CMAKE_SOURCE_DIR}/tests/*.mm)
-    list(APPEND TEST_SOURCES ${MACOS_TEST_SOURCES})
+    list(APPEND TEST_SOURCES
+            ${MACOS_TEST_SOURCES}
+            ${CMAKE_SOURCE_DIR}/tests/unit/platform/macos/test_mic_ring.cpp
+            ${CMAKE_SOURCE_DIR}/src/platform/macos/mic_ring.cpp)
+    list(REMOVE_DUPLICATES TEST_SOURCES)
 endif ()
 
 set(SUNSHINE_SOURCES
@@ -178,6 +182,7 @@ list(REMOVE_ITEM SUNSHINE_SOURCES ${CMAKE_SOURCE_DIR}/src/main.cpp)
 # still names it, and the tray tests die inside objc_msgSend on the freed object.
 set_source_files_properties(
         "${CMAKE_SOURCE_DIR}/src/platform/macos/tray_macos.mm"
+        "${CMAKE_SOURCE_DIR}/src/platform/macos/virtual_mic.mm"
         PROPERTIES COMPILE_FLAGS "-fobjc-arc")
 
 add_executable(${PROJECT_NAME}

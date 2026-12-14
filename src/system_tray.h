@@ -21,6 +21,12 @@ namespace lvh {
 }
 #endif
 
+#ifdef __APPLE__
+namespace platf::macos {
+  enum class driver_state_e;
+}
+#endif
+
 /**
  * @brief Handles the system tray icon and notification system.
  */
@@ -261,6 +267,13 @@ namespace system_tray {
    * without an event loop.
    */
   void run_prevent_sleep_item_request_for_testing();
+
+  /**
+   * @brief Override the virtual microphone driver state used to build the macOS tray label.
+   *
+   * @param state Reported driver state, or no value to query the filesystem.
+   */
+  void set_virtual_mic_driver_state_for_testing(const std::optional<platf::macos::driver_state_e> state);
   #endif
 
   /**
