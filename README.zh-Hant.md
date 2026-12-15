@@ -163,6 +163,7 @@ Lumax 為它實作的東西：
 | [docs/macos_latency_audit.md](docs/macos_latency_audit.md) | 擷取、編解碼、音訊與輸入的延遲稽核，含它的 review 與收斂兩者的 thread。 |
 | [docs/troubleshooting.md](docs/troubleshooting.md) | 常見失敗，與怎麼讀 log。 |
 | [docs/usb-stream-tunnel.md](docs/usb-stream-tunnel.md) | 串流到以 USB 連線的用戶端：通道、它提供的服務，與直連影像通道。 |
+| [docs/voidlink_alignment.md](docs/voidlink_alignment.md) | macOS 主機與 VoidLink 的對齊程度：哪些已落地、還剩什麼，以及每一項主張的依據。 |
 | [docs/api.md](docs/api.md) | 上游提供的 REST API。 |
 
 有些繼承自上游的文件還在講 Linux、Windows 或 FreeBSD 的 build；那些還沒有適配這個分支。

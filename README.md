@@ -213,6 +213,7 @@ sync — are in the same tabs as everything else. Every option is documented in
 | [docs/macos_latency_audit.md](docs/macos_latency_audit.md) | The capture, encode, audio and input latency audit, with its review and the thread that converged the two. |
 | [docs/troubleshooting.md](docs/troubleshooting.md) | Common failures and how to read the log. |
 | [docs/usb-stream-tunnel.md](docs/usb-stream-tunnel.md) | Streaming to a client connected over USB: the tunnel, the services it exposes, and the direct video channel. |
+| [docs/voidlink_alignment.md](docs/voidlink_alignment.md) | How far the macOS host is aligned with VoidLink: what landed, what is left, and the evidence behind each claim. |
 | [docs/api.md](docs/api.md) | The REST API upstream exposes. |
 
 Some documents inherited from upstream still describe Linux, Windows or FreeBSD builds; those have
