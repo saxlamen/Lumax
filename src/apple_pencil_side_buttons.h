@@ -20,6 +20,7 @@ namespace input::apple_pencil_wire {
   };
 
 #pragma pack(push, 1)
+
   /** @brief Gesture and normalized video coordinates. */
   struct packet_t {
     NV_INPUT_HEADER header;  ///< Input packet header.
@@ -27,6 +28,7 @@ namespace input::apple_pencil_wire {
     netfloat x;  ///< Horizontal position.
     netfloat y;  ///< Vertical position.
   };
+
 #pragma pack(pop)
   static_assert(sizeof(packet_t) == 17);
-}
+}  // namespace input::apple_pencil_wire

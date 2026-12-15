@@ -45,7 +45,12 @@ namespace platf::macos {
   void hscroll(int high_res_distance);
 
   /** @brief Phases for injected Quartz trackpad gestures. */
-  enum class gesture_phase { began = 1, changed = 2, ended = 4, cancelled = 8 };
+  enum class gesture_phase {
+    began = 1,
+    changed = 2,
+    ended = 4,
+    cancelled = 8
+  };
 
   /**
    * @brief Post dominant-axis touchscreen scrolling.

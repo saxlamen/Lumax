@@ -337,6 +337,7 @@ namespace config {
     std::string macos_smooth_scrolling_diagnostics;  ///< "disabled", "enabled" or "trace": macOS scrolling diagnostics verbosity.
     bool native_pen_touch;  ///< Enable native pen and touch injection.
     bool clipboard_sync;  ///< Enable bidirectional clipboard sync during streaming sessions.
+    bool mac_native_touch;  ///< Prefer the macOS DriverKit touchscreen backend.
   };
 
   namespace flag {

@@ -16,6 +16,7 @@ namespace {
   using namespace std::chrono_literals;
   using steady_clock = std::chrono::steady_clock;
   using enum config::penInjectMode;
+
   /** @brief Own event copies until the device has finished cleanup. */
   class MacosPenTest: public ::testing::Test {
   protected:
@@ -69,7 +70,9 @@ TEST_F(MacosPenTest, ApplePencilGestureEnvelope) {
   constexpr auto subtype_field = static_cast<CGEventField>(0x6e);
   for (const auto gesture : {double_tap, squeeze_begin, squeeze_change, squeeze_end, squeeze_cancel}) {
     const std::unique_ptr<__CGEvent, decltype(&CFRelease)> event {
-      platf::macos::create_apple_pencil_gesture(gesture, {-500, 300}), CFRelease};
+      platf::macos::create_apple_pencil_gesture(gesture, {-500, 300}),
+      CFRelease
+    };
     ASSERT_TRUE(event);
     EXPECT_EQ(CGEventGetType(event.get()), 29);
     EXPECT_EQ(CGEventGetIntegerValueField(event.get(), subtype_field), 39);

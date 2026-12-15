@@ -3,10 +3,10 @@
  * @brief High-resolution pixel scrolling using immediate native macOS events.
  */
 
-#include "src/platform/macos/native_touch_workaround.h"
 #include "src/platform/macos/smooth_scroll.h"
 
 #include "src/logging.h"
+#include "src/platform/macos/native_touch_workaround.h"
 
 #include <algorithm>
 #import <ApplicationServices/ApplicationServices.h>

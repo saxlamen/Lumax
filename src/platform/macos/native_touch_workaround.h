@@ -53,7 +53,12 @@ namespace platf::macos {
   }
 
   /** @brief Output mode locked for a touch sequence until all contacts lift. */
-  enum class touch_gesture_mode { undecided, magnify, vertical, horizontal };
+  enum class touch_gesture_mode {
+    undecided,
+    magnify,
+    vertical,
+    horizontal
+  };
 
   /** @brief Result of classifying one sample of two-finger movement. */
   struct touch_motion_t {
@@ -103,4 +108,4 @@ namespace platf::macos {
       mode == touch_gesture_mode::magnify ? separation : 0,
     };
   }
-}
+}  // namespace platf::macos

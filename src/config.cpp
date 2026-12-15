@@ -886,6 +886,7 @@ namespace config {
     "disabled"s,  // macos_smooth_scrolling_diagnostics
     true,  // native pen/touch support
     true,  // bidirectional clipboard sync enabled by default
+    true,  // mac_native_touch
   };
 
   /**
@@ -1957,6 +1958,7 @@ namespace config {
     string_restricted_f(vars, "macos_smooth_scrolling_diagnostics", input.macos_smooth_scrolling_diagnostics, {"disabled", "enabled", "trace"});
     bool_f(vars, "native_pen_touch", input.native_pen_touch);
     bool_f(vars, "clipboard_sync", input.clipboard_sync);
+    bool_f(vars, "mac_native_touch", input.mac_native_touch);
     std::string pen_mode;
     string_f(vars, "pen_inject_mode", pen_mode);
     pen_inject_mode.store(parse_pen_inject_mode(pen_mode).value_or(default_pen_inject_mode), std::memory_order_relaxed);

@@ -42,6 +42,7 @@ extern "C" {
 #include "thread_pool.h"
 #include "utility.h"
 #ifdef __APPLE__
+  #include "platform/macos/native_touch.h"
   #include "platform/macos/native_touch_workaround.h"
   #include "platform/macos/pen.h"
   #include "platform/macos/smooth_scroll.h"
@@ -386,6 +387,7 @@ namespace input {
       std::vector<uint8_t> bytes;  ///< Validated wire payload.
       std::chrono::steady_clock::time_point received_at {};  ///< Host arrival time for macOS pen packets.
     };
+
     std::list<queued_input_t> input_queue;  ///< Validated input packets waiting for processing.
     std::mutex input_queue_lock;  ///< Input queue lock.
     bool input_task_scheduled {};  ///< Whether one worker task owns packet dispatch for this stream; guarded by input_queue_lock.
@@ -402,6 +404,7 @@ namespace input {
     bool mac_rotate_active = false;  ///< Whether the client has an active Quartz rotation.
     bool scroll_brake_left_down = false;  ///< Left press consumed to brake inertia, awaiting release.
     native_touch_state_t native_touch;  ///< Touchscreen compatibility state.
+    platf::macos::native_touch_t native_digitizer;  ///< Native touchscreen for this stream.
     bool relative_mouse_positioned = false;  ///< Whether the remote relative mouse has started on the capture display.
 #endif
     input::touch_port_t touch_port {{0, 0, 0, 0, 0, 0}, 0, 0, 0.0f, 0.0f, 1.0f, 1.0f, 0, 0};  ///< Touch coordinate bounds for the current stream.
@@ -1059,8 +1062,7 @@ namespace input {
     auto button = util::endian::big(packet->button);
 #ifdef __APPLE__
     if (button == BUTTON_LEFT) {
-      if (config::input.macos_smooth_scrolling_diagnostics == "trace" ||
-          (std::getenv("LUMEN_SCROLL_DIAGNOSTICS") && std::string_view {std::getenv("LUMEN_SCROLL_DIAGNOSTICS")} == "trace")) {
+      if (config::input.macos_smooth_scrolling_diagnostics == "trace" || (std::getenv("LUMEN_SCROLL_DIAGNOSTICS") && std::string_view {std::getenv("LUMEN_SCROLL_DIAGNOSTICS")} == "trace")) {
         BOOST_LOG(info) << "macOS scroll trace: mouse packet"
                         << " button=" << static_cast<int>(button) << " release=" << release
                         << " pressed=" << static_cast<bool>(mouse_press[button])
@@ -1779,8 +1781,7 @@ namespace input {
         }
         break;
       case gesture_phase::changed:
-        if (const auto amount = from_netfloat(packet.amount);
-            active && std::isfinite(amount) && (rotate ? std::abs(amount) <= 180 : amount > -1)) {
+        if (const auto amount = from_netfloat(packet.amount); active && std::isfinite(amount) && (rotate ? std::abs(amount) <= 180 : amount > -1)) {
           post(phase, amount);
         }
         break;
@@ -1840,16 +1841,17 @@ namespace input {
   void native_touch_workaround(std::shared_ptr<input_t> &input, PSS_TOUCH_PACKET packet) {
     auto &state = input->native_touch;
     const auto id = util::endian::little(packet->pointerId);
-    const auto type = packet->eventType;
+    const bool known = state.contacts.contains(id);
+    const auto type = packet->eventType == LI_TOUCH_EVENT_MOVE && !known ? LI_TOUCH_EVENT_DOWN : packet->eventType;
     const bool release = type == LI_TOUCH_EVENT_UP || type == LI_TOUCH_EVENT_CANCEL || type == LI_TOUCH_EVENT_CANCEL_ALL;
     if (type != LI_TOUCH_EVENT_DOWN && type != LI_TOUCH_EVENT_MOVE && !release) {
       return;
     }
-    if (type != LI_TOUCH_EVENT_DOWN && type != LI_TOUCH_EVENT_CANCEL_ALL && !state.contacts.contains(id)) {
+    if (type != LI_TOUCH_EVENT_DOWN && type != LI_TOUCH_EVENT_CANCEL_ALL && !known) {
       return;
     }
 
-    if (type == LI_TOUCH_EVENT_DOWN && (state.contacts.size() >= 16 || state.contacts.contains(id))) {
+    if (type == LI_TOUCH_EVENT_DOWN && (state.contacts.size() >= 16 || known)) {
       return;
     }
 
@@ -1857,8 +1859,7 @@ namespace input {
       if (state.sample_task) {
         task_pool.cancel(state.sample_task);
         state.sample_task = nullptr;
-        if (state.gesture_mode != platf::macos::touch_gesture_mode::undecided &&
-            type != LI_TOUCH_EVENT_CANCEL && type != LI_TOUCH_EVENT_CANCEL_ALL) {
+        if (state.gesture_mode != platf::macos::touch_gesture_mode::undecided && type != LI_TOUCH_EVENT_CANCEL && type != LI_TOUCH_EVENT_CANCEL_ALL) {
           sample_native_touch_pair(state);
         } else {
           state.pending_pair_motion = {};
@@ -1873,14 +1874,11 @@ namespace input {
     if (type == LI_TOUCH_EVENT_DOWN || type == LI_TOUCH_EVENT_MOVE || type == LI_TOUCH_EVENT_UP) {
       if (auto data = prepare_absolute_pointer_data(input, packet)) {
         const auto &port = data->touch_port;
-        const auto bounds = port.native_display_id
-          ? CGDisplayBounds(port.native_display_id)
-          : CGRectMake(port.offset_x, port.offset_y, port.width, port.height);
+        const auto bounds = port.native_display_id ? CGDisplayBounds(port.native_display_id) : CGRectMake(port.offset_x, port.offset_y, port.width, port.height);
         const auto [x, y] = data->coords;
         if (!CGRectIsEmpty(bounds) && std::isfinite(x) && std::isfinite(y)) {
           extent = bounds.size;
-          position = CGPointMake(bounds.origin.x + std::clamp(x, 0.f, 1.f) * (bounds.size.width - 1),
-                                 bounds.origin.y + std::clamp(y, 0.f, 1.f) * (bounds.size.height - 1));
+          position = CGPointMake(bounds.origin.x + std::clamp(x, 0.f, 1.f) * (bounds.size.width - 1), bounds.origin.y + std::clamp(y, 0.f, 1.f) * (bounds.size.height - 1));
         }
       }
     }
@@ -1899,8 +1897,11 @@ namespace input {
       }
       if (tap) {
         const bool double_tap = state.last_tap_up && platf::macos::touch_is_double_tap(
-          state.last_tap_position, *position, extent, state.down_time - *state.last_tap_up
-        );
+                                                       state.last_tap_position,
+                                                       *position,
+                                                       extent,
+                                                       state.down_time - *state.last_tap_up
+                                                     );
         state.left_click_count = double_tap ? 2 : 1;
         state.mouse_position = double_tap ? state.last_tap_position : *position;
         state.last_tap_position = state.mouse_position;
@@ -1908,12 +1909,14 @@ namespace input {
         post_native_touch_mouse(kCGEventLeftMouseDown, state.mouse_position, kCGMouseButtonLeft, state.left_click_count);
         state.left_down = true;
         state.tap_task = task_pool.pushDelayed([weak_input]() {
-          if (auto input = weak_input.lock()) {
-            auto &state = input->native_touch;
-            state.tap_task = nullptr;
-            release_native_touch_left(state);
-          }
-        }, 30ms).task_id;
+                                    if (auto input = weak_input.lock()) {
+                                      auto &state = input->native_touch;
+                                      state.tap_task = nullptr;
+                                      release_native_touch_left(state);
+                                    }
+                                  },
+                                               30ms)
+                           .task_id;
       } else {
         state.last_tap_up.reset();
       }
@@ -1958,36 +1961,42 @@ namespace input {
       state.stationary = true;
       state.right_clicked = false;
       state.cursor_task = task_pool.pushDelayed([weak_input]() {
-        if (auto input = weak_input.lock()) {
-          auto &state = input->native_touch;
-          state.cursor_task = nullptr;
-          if (!state.multi_touch && !platf::macos::touch_is_stationary(state.origin, state.mouse_position)) {
-            post_native_touch_mouse(kCGEventMouseMoved, state.mouse_position);
-            state.cursor_started = true;
-          }
-        }
-      }, platf::macos::touch_cursor_wait).task_id;
+                                     if (auto input = weak_input.lock()) {
+                                       auto &state = input->native_touch;
+                                       state.cursor_task = nullptr;
+                                       if (!state.multi_touch && !platf::macos::touch_is_stationary(state.origin, state.mouse_position)) {
+                                         post_native_touch_mouse(kCGEventMouseMoved, state.mouse_position);
+                                         state.cursor_started = true;
+                                       }
+                                     }
+                                   },
+                                                platf::macos::touch_cursor_wait)
+                            .task_id;
       state.hold_task = task_pool.pushDelayed([weak_input]() {
-        if (auto input = weak_input.lock()) {
-          auto &state = input->native_touch;
-          state.hold_task = nullptr;
-          if (!state.stationary || state.multi_touch) {
-            return;
-          }
-          release_native_touch_left(state);
-          state.right_clicked = true;
-          state.right_position = state.mouse_position;
-          post_native_touch_mouse(kCGEventMouseMoved, state.right_position);
-          post_native_touch_mouse(kCGEventRightMouseDown, state.right_position, kCGMouseButtonRight);
-          state.right_task = task_pool.pushDelayed([weak_input]() {
-            if (auto input = weak_input.lock()) {
-              auto &state = input->native_touch;
-              state.right_task = nullptr;
-              post_native_touch_mouse(kCGEventRightMouseUp, state.right_position, kCGMouseButtonRight);
-            }
-          }, 10ms).task_id;
-        }
-      }, 650ms).task_id;
+                                   if (auto input = weak_input.lock()) {
+                                     auto &state = input->native_touch;
+                                     state.hold_task = nullptr;
+                                     if (!state.stationary || state.multi_touch) {
+                                       return;
+                                     }
+                                     release_native_touch_left(state);
+                                     state.right_clicked = true;
+                                     state.right_position = state.mouse_position;
+                                     post_native_touch_mouse(kCGEventMouseMoved, state.right_position);
+                                     post_native_touch_mouse(kCGEventRightMouseDown, state.right_position, kCGMouseButtonRight);
+                                     state.right_task = task_pool.pushDelayed([weak_input]() {
+                                                                   if (auto input = weak_input.lock()) {
+                                                                     auto &state = input->native_touch;
+                                                                     state.right_task = nullptr;
+                                                                     post_native_touch_mouse(kCGEventRightMouseUp, state.right_position, kCGMouseButtonRight);
+                                                                   }
+                                                                 },
+                                                                              10ms)
+                                                          .task_id;
+                                   }
+                                 },
+                                              650ms)
+                          .task_id;
       return;
     }
 
@@ -2008,16 +2017,16 @@ namespace input {
 
       if (!state.sample_task) {
         state.pair_sample_started = received;
-        const auto delay = undecided
-          ? platf::macos::touch_gesture_decision_window
-          : platf::macos::touch_gesture_output_interval;
+        const auto delay = undecided ? platf::macos::touch_gesture_decision_window : platf::macos::touch_gesture_output_interval;
         state.sample_task = task_pool.pushDelayed([weak_input]() {
-          if (auto input = weak_input.lock()) {
-            auto &state = input->native_touch;
-            state.sample_task = nullptr;
-            sample_native_touch_pair(state);
-          }
-        }, delay).task_id;
+                                       if (auto input = weak_input.lock()) {
+                                         auto &state = input->native_touch;
+                                         state.sample_task = nullptr;
+                                         sample_native_touch_pair(state);
+                                       }
+                                     },
+                                                  delay)
+                              .task_id;
       }
     } else if (!state.multi_touch && !state.right_clicked) {
       state.stationary &= platf::macos::touch_is_stationary(state.origin, *position);
@@ -2048,9 +2057,29 @@ namespace input {
   void passthrough(std::shared_ptr<input_t> &input, PSS_TOUCH_PACKET packet) {
 #ifdef __APPLE__
     if (config::input.mouse && config::input.native_pen_touch) {
+      if (!config::input.mac_native_touch) {
+        input->native_digitizer.reset();
+        native_touch_workaround(input, packet);
+        return;
+      }
+      auto &digitizer = input->native_digitizer;
+      const auto type = packet->eventType;
+      const bool has_position = type == LI_TOUCH_EVENT_DOWN || type == LI_TOUCH_EVENT_MOVE;
+      if (digitizer.connected() || (has_position && input->native_touch.contacts.empty())) {
+        const auto data = has_position ? prepare_absolute_pointer_data(input, packet) : std::nullopt;
+        const auto display = data ? data->touch_port.native_display_id : 0;
+        if (digitizer.connected() || (data && digitizer.connect(display))) {
+          const auto position = data ? std::optional {std::array {data->coords.first, data->coords.second}} : std::nullopt;
+          digitizer.update(display, type, util::endian::little(packet->pointerId), position);
+          return;
+        }
+      }
       native_touch_workaround(input, packet);
       return;
     }
+    // Without the native paths the shared path still delivers contacts, so release the device
+    // rather than dropping the packet.
+    input->native_digitizer.reset();
 #endif
     const auto pointer_data = prepare_absolute_pointer_data(input, packet);
     if (!pointer_data) {
@@ -3017,6 +3046,7 @@ namespace input {
       platf::macos::touch_rotate(platf::macos::gesture_phase::cancelled, 0);
       input->mac_rotate_active = false;
     }
+    input->native_digitizer.reset();
     auto &touch = input->native_touch;
     release_native_touch_left(touch);
     finish_native_touch_magnify(touch, true);

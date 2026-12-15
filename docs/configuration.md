@@ -919,6 +919,33 @@ consent prompt for directory ACLs, so the Web UI shows setup steps for correctin
     </tr>
 </table>
 
+
+### mac_native_touch
+
+<table>
+    <tr>
+        <td>Description</td>
+        <td colspan="2">
+            macOS only. When enabled, Lumax creates a native virtual touchscreen for the session,
+            so macOS receives real multi-touch contacts instead of classified gestures.
+            <br>
+            Disable it to fall back to classifying contacts into taps, drags, scrolls and pinches.
+        </td>
+    </tr>
+    <tr>
+        <td>Default</td>
+        <td colspan="2">@code{}
+            enabled
+            @endcode</td>
+    </tr>
+    <tr>
+        <td>Example</td>
+        <td colspan="2">@code{}
+            mac_native_touch = disabled
+            @endcode</td>
+    </tr>
+</table>
+
 ### pen_inject_mode
 
 <table>
