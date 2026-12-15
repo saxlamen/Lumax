@@ -66,6 +66,9 @@ Core Audio taps，需要 macOS 14 或更新。因為 Lumax 本來就要求 15.0�
 | 平滑捲動 | 帶慣性的像素級平滑捲動，另有捲動診斷工具可供量測。 |
 | 權限處理 | 首次執行時引導精靈，直接打開還缺的那個 macOS 權限設定面板；開機自動啟動；選單列裡列出每一項權限的狀態。 |
 | 輸入細節 | drop-one-oldest 音訊佇列策略、可套用到進行中工作階段的游標開關，以及該選擇的持久化。 |
+| 筆與觸控 | 筆透過原生 Quartz 手寫板送達，barrel rotation 與筆尖方位並行承載，並支援 Apple Pencil 側鍵。工作階段等級的分類器把觸控點轉成點按、拖曳、雙指捲動與捏合；`mac_native_touch` 也可以改為交給 macOS 一個真正的虛擬觸控螢幕。 |
+| 觸控板 | 用戶端上的 Magic Keyboard 或 Magic Trackpad 會以真正觸控板的身分到達主機，而不是滑鼠與滾輪，所以雙指捲動與捏合與筆記型電腦相同。 |
+| USB 串流 | 以 USB 連線的用戶端透過同一條連線取得影像，而不是走那裡不存在的 UDP 路徑。 |
 | 選單列程式 | 用原生 AppKit tray 取代 Qt 的那個，所以程式不必背著 Qt runtime。 |
 | 擷取路徑 | 圍繞明確的工作階段迴圈（`sc_capture_loop`）重寫，並支援工作階段等級的 display name 覆寫，這是 HDR 與虛擬螢幕行為能跨工作階段保持一致的原因。 |
 | 編解碼 | 獨立的 VideoToolbox 編解碼模組，含動態位元速率。 |
@@ -159,6 +162,7 @@ Lumax 為它實作的東西：
 | [docs/macos_migration.md](docs/macos_migration.md) | 在 build 之間移動，以及之後要檢查什麼。 |
 | [docs/macos_latency_audit.md](docs/macos_latency_audit.md) | 擷取、編解碼、音訊與輸入的延遲稽核，含它的 review 與收斂兩者的 thread。 |
 | [docs/troubleshooting.md](docs/troubleshooting.md) | 常見失敗，與怎麼讀 log。 |
+| [docs/usb-stream-tunnel.md](docs/usb-stream-tunnel.md) | 串流到以 USB 連線的用戶端：通道、它提供的服務，與直連影像通道。 |
 | [docs/api.md](docs/api.md) | 上游提供的 REST API。 |
 
 有些繼承自上游的文件還在講 Linux、Windows 或 FreeBSD 的 build；那些還沒有適配這個分支。

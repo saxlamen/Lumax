@@ -10,6 +10,15 @@ a long release timeline.
 
 ## [Unreleased]
 
+### Added
+
+- **A native stylus backend with barrel roll.** Pens are delivered through a native Quartz tablet instead of the libvirtualhid pen device, and the 40-byte extended pen packet carries barrel rotation beside the tip azimuth. The host keeps reporting the tip azimuth until hardware roll is observed to vary, so a pen without a roll sensor keeps working. Apple Pencil side buttons arrive as their own packet, and a pen injection mode can be changed for the next stroke without a restart.
+- **Touchscreen motion classification.** A per-session classifier decides whether contacts are a tap, a drag, a two-finger scroll or a pinch, and posts the corresponding Quartz events, so a client that sends raw contacts produces the gestures macOS expects.
+- **A native virtual touchscreen.** With `mac_native_touch`, on by default, the host creates a virtual touchscreen on the capture display so macOS receives real multi-touch contacts. Turning the option off restores the classifier.
+- **Trackpad magnify and rotate gestures.** The client's Quartz magnification and rotation are delivered as native events through one shared gesture phase enumeration, so cancellation behaves the same for both.
+- **Physical trackpad gestures.** A client with a Magic Keyboard or Magic Trackpad could only send a mouse and a scroll wheel, so the host could not tell a trackpad from a mouse. The touchpad contact and hardware frame packets now reach a libvirtualhid trackpad device, and a contact the next frame stopped carrying is lifted. The two capability bits are advertised behind the native-input switch.
+- **Video streaming to a client connected over USB.** A client reached over USB has no usable UDP path for video, so the video stream rides the same connection: the host claims a video channel from the tunnel, prefixes every datagram, and answers the RTSP request with the transport version so the client does not reject the session. The session waits for the reader before capturing and closes the channel when it stops.
+
 ### Fixed
 
 - A running session was never told the bitrate the host applied. `send_bitrate_callback()` tested
@@ -18,8 +27,10 @@ a long release timeline.
   always false. The confirmation now depends only on the session holding a control peer, which is the
   reasoning already recorded for clipboard sync: a client that understands the packet answers it and
   one that does not drops it.
-- Removed the unused `controller_model` capability bit, which repeated `clipboard_text` at 0x04 and
+- Removing the unused `controller_model` capability bit, which repeated `clipboard_text` at 0x04 and
   contradicted the comment reserving that bit for clipboard sync.
+- Disabling the native input switches no longer drops touch contacts. The macOS branch returned
+  without doing anything, so the shared contact path never ran; it now falls through to it.
 
 ## [1.0.8] - 2026-12-14
 

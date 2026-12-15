@@ -69,6 +69,9 @@ targets 15.0 anyway this costs nothing today, but it is why the requirement is s
 | Smooth scrolling | Pixel-based smooth scrolling with inertia, plus scroll diagnostics for measuring it. |
 | Permission handling | A first-run guide that opens the pane for whichever macOS permission is still missing, start at login, and the state of every permission in the tray menu. |
 | Input details | Drop-one-oldest audio queue policy, a cursor toggle that applies to a running session, and persistence of that choice. |
+| Pen and touch | Pens arrive through a native Quartz tablet, with barrel rotation carried beside the tip azimuth and Apple Pencil side buttons. A per-session classifier turns touchscreen contacts into taps, drags, scrolls and pinches, and `mac_native_touch` can instead hand macOS a real virtual touchscreen. |
+| Trackpad | A Magic Keyboard or Magic Trackpad on the client reaches the host as a real touchpad rather than a mouse and scroll wheel, so two-finger scrolling and pinch behave as they do on a laptop. |
+| USB streaming | A client connected over USB receives video through the same connection instead of a UDP path that does not exist there. |
 | Menu bar app | A native AppKit tray replacing the Qt one, so the app has no Qt runtime to carry. |
 | Capture path | Rewritten around an explicit session loop (`sc_capture_loop`) with a per-session display name override, which is what makes HDR and virtual display behaviour predictable across sessions. |
 | Encoding | A dedicated VideoToolbox encoder module, including dynamic bitrate. |
@@ -209,6 +212,7 @@ sync — are in the same tabs as everything else. Every option is documented in
 | [docs/macos_migration.md](docs/macos_migration.md) | Moving between builds, and what to check afterwards. |
 | [docs/macos_latency_audit.md](docs/macos_latency_audit.md) | The capture, encode, audio and input latency audit, with its review and the thread that converged the two. |
 | [docs/troubleshooting.md](docs/troubleshooting.md) | Common failures and how to read the log. |
+| [docs/usb-stream-tunnel.md](docs/usb-stream-tunnel.md) | Streaming to a client connected over USB: the tunnel, the services it exposes, and the direct video channel. |
 | [docs/api.md](docs/api.md) | The REST API upstream exposes. |
 
 Some documents inherited from upstream still describe Linux, Windows or FreeBSD builds; those have

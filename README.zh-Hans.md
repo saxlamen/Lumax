@@ -66,6 +66,9 @@ Core Audio taps，需要 macOS 14 或更高。因为 Lumax 本来就要求 15.0�
 | 平滑滚动 | 带惯性的像素级平滑滚动，另有滚动诊断工具可供测量。 |
 | 权限处理 | 首次运行时向导，直接打开还缺的那个 macOS 权限设置面板；开机自动启动；菜单栏里列出每一项权限的状态。 |
 | 输入细节 | drop-one-oldest 音频队列策略、可应用到进行中会话的光标开关，以及该选择的持久化。 |
+| 笔与触控 | 笔通过原生 Quartz 手写板送达，barrel rotation 与笔尖方位并行承载，并支持 Apple Pencil 侧键。会话级别的分类器把触控点转成点按、拖曳、双指滚动与捏合；`mac_native_touch` 也可以改为交给 macOS 一个真正的虚拟触摸屏。 |
+| 触控板 | 客户端上的 Magic Keyboard 或 Magic Trackpad 会以真正触控板的身份到达主机，而不是鼠标与滚轮，所以双指滚动与捏合的表现与笔记本电脑相同。 |
+| USB 串流 | 以 USB 连接的客户端通过同一条连接取得影像，而不是走那里不存在的 UDP 路径。 |
 | 菜单栏程序 | 用原生 AppKit tray 取代 Qt 的那个，所以程序不必背着 Qt runtime。 |
 | 采集路径 | 围绕明确的会话循环（`sc_capture_loop`）重写，并支持会话级别的 display name 覆盖，这是 HDR 与虚拟显示器行为能跨会话保持一致的原因。 |
 | 编解码 | 独立的 VideoToolbox 编解码模块，含动态比特率。 |
@@ -159,6 +162,7 @@ Lumax 为它实现的东西：
 | [docs/macos_migration.md](docs/macos_migration.md) | 在 build 之间移动，以及之后要检查什么。 |
 | [docs/macos_latency_audit.md](docs/macos_latency_audit.md) | 采集、编解码、音频与输入的延迟审计，含它的 review 与收敛两者的 thread。 |
 | [docs/troubleshooting.md](docs/troubleshooting.md) | 常见失败，与怎么读日志。 |
+| [docs/usb-stream-tunnel.md](docs/usb-stream-tunnel.md) | 串流到以 USB 连接的客户端：通道、它提供的服务，与直连影像通道。 |
 | [docs/api.md](docs/api.md) | 上游提供的 REST API。 |
 
 有些继承自上游的文档还在讲 Linux、Windows 或 FreeBSD 的 build；那些还没有适配这个分支。
