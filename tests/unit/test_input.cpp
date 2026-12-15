@@ -32,6 +32,7 @@ extern "C" {
 #include "src/mac_trackpad_gesture.h"
 #include "src/pen_barrel_roll.h"
 #include "src/platform/virtualhid_input.h"
+#include "src/touchpad_wire.h"
 #include "src/utility.h"
 #include "src/video.h"
 #ifdef SUNSHINE_BUILD_WAYLAND
@@ -1540,3 +1541,88 @@ TEST(MacNativeTouch, IgnoresInvalidOrDuplicatePacketsAndReusesReleasedSlots) {
   EXPECT_EQ(move->contacts[1].y[1], 255);
 }
 #endif
+
+/**
+ * @brief Verify the touchpad wire layout and its normalization helpers.
+ */
+TEST(TouchpadWireTest, NormalizesWireValuesAndRejectsBadFrameSizes) {
+  using namespace input::touchpad_wire;
+  EXPECT_FLOAT_EQ(normalize_coordinate(0), 0.0F);
+  EXPECT_FLOAT_EQ(normalize_coordinate(coordinate_max), 1.0F);
+  EXPECT_FLOAT_EQ(normalize_pressure(0), 0.0F);
+  EXPECT_FLOAT_EQ(normalize_pressure(coordinate_max), 1.0F);
+
+  // The size argument is the wire value, which is big-endian on every host.
+  const auto declared = util::endian::big<std::uint32_t>(sizeof(frame_packet_t) - sizeof(std::uint32_t));
+  EXPECT_TRUE(valid_frame_size(sizeof(frame_packet_t), declared));
+  EXPECT_FALSE(valid_frame_size(sizeof(frame_packet_t) - 1, declared));
+  EXPECT_FALSE(valid_frame_size(sizeof(frame_packet_t), util::endian::big<std::uint32_t>(sizeof(frame_packet_t))));
+}
+
+/**
+ * @brief Verify the two touchpad magics are accepted at their exact wire sizes.
+ */
+TEST(InputPacketValidationTest, AcceptsTouchpadContactsAndFrames) {
+  using namespace input::touchpad_wire;
+
+  // Fixed packets are accepted with any buffer at least as large as the structure, while the
+  // frame carries its own exact-size check.
+  for (std::size_t size = 0; size <= sizeof(packet_t) + 8; ++size) {
+    const auto single = make_input_packet(magic, sizeof(packet_t) - sizeof(std::uint32_t), size);
+    EXPECT_EQ(input::testing::is_valid_input_packet(single), size >= sizeof(packet_t)) << "single size=" << size;
+  }
+
+  for (std::size_t size = 0; size <= sizeof(frame_packet_t) + 8; ++size) {
+    const auto frame = make_input_packet(frame_magic, sizeof(frame_packet_t) - sizeof(std::uint32_t), size);
+    EXPECT_EQ(input::testing::is_valid_input_packet(frame), size == sizeof(frame_packet_t)) << "frame size=" << size;
+  }
+}
+
+// A physical trackpad sends one frame per gesture, so the host must lift a contact the next
+// frame stopped carrying, otherwise a finger stays down for the rest of the session.
+TEST_F(InputGamepadSessionTest, DeliversTouchpadFramesAndLiftsDroppedContacts) {
+  auto session_mail = std::make_shared<safe::mail_raw_t>();
+  auto stream_input = input::alloc(session_mail, "touchpad-client");
+  ASSERT_NE(stream_input, nullptr);
+  auto &client = platf::virtualhid::get_client_context(input::testing::client_context(stream_input));
+  ASSERT_NE(client.trackpad, nullptr);
+  input::testing::set_input_task_sink([](std::shared_ptr<input::input_t>) {
+  });
+
+  const auto send_frame = [&](std::uint8_t contact_count, std::uint32_t first_id) {
+    input::touchpad_wire::frame_packet_t frame {};
+    frame.contact_count = contact_count;
+    frame.rotation = util::endian::little<std::uint16_t>(input::touchpad_wire::rotation_unknown);
+    frame.device_width_mm = util::endian::little<std::uint16_t>(120);
+    frame.device_height_mm = util::endian::little<std::uint16_t>(80);
+    for (std::uint8_t i = 0; i < contact_count; ++i) {
+      auto &contact = frame.contacts[i];
+      contact.event_type = LI_TOUCH_EVENT_DOWN;
+      contact.pressure = util::endian::little<std::uint16_t>(32768);
+      contact.pointer_id = util::endian::little(first_id + i);
+      contact.x = util::endian::little<std::uint16_t>(16384 + i * 16384);
+      contact.y = util::endian::little<std::uint16_t>(49152 - i * 16384);
+    }
+    frame.header.size = util::endian::big<std::uint32_t>(sizeof(frame) - sizeof(frame.header.size));
+    frame.header.magic = util::endian::little(input::touchpad_wire::frame_magic);
+
+    std::vector<std::uint8_t> bytes(sizeof(frame));
+    std::memcpy(bytes.data(), &frame, sizeof(frame));
+    input::passthrough(stream_input, std::move(bytes));
+    static_cast<void>(input::testing::process_queued_messages(stream_input));
+  };
+
+  send_frame(2, 7);
+  const auto contact = client.trackpad->last_submitted_contact();
+  EXPECT_EQ(contact.id, 8);
+  EXPECT_NEAR(contact.x, 0.5F, 0.001F);
+  EXPECT_NEAR(contact.y, 0.5F, 0.001F);
+  EXPECT_TRUE(contact.touching);
+  EXPECT_TRUE(client.active_trackpad_contacts.contains(7));
+  EXPECT_TRUE(client.active_trackpad_contacts.contains(8));
+
+  // The next frame carries only the second contact, so the first is lifted.
+  send_frame(1, 8);
+  EXPECT_FALSE(client.active_trackpad_contacts.contains(7));
+  EXPECT_TRUE(client.active_trackpad_contacts.contains(8));
+}

@@ -499,6 +499,60 @@ namespace platf::virtualhid {
       context.active_touches.clear();
     }
 
+    /**
+     * @brief Submit a trackpad button transition when the client's mask changes.
+     *
+     * @param context Per-client state.
+     * @param button_state Trackpad button mask reported by the client.
+     */
+    void apply_trackpad_button(client_context_t &context, std::uint8_t button_state) {
+      if (!context.trackpad) {
+        return;
+      }
+
+      const bool pressed = (button_state & 0x01) != 0;
+      if (pressed == context.trackpad_button_pressed) {
+        return;
+      }
+
+      context.trackpad_button_pressed = pressed;
+      log_failure("submit libvirtualhid trackpad button"sv, context.trackpad->button(pressed));
+    }
+
+    /**
+     * @brief Release every trackpad contact still held by the session.
+     *
+     * @param context Per-client state.
+     */
+    void release_all_trackpad_contacts(client_context_t &context) {
+      for (const auto id : context.active_trackpad_contacts) {
+        log_failure("release libvirtualhid trackpad contact"sv, context.trackpad->release_contact(id));
+      }
+      context.active_trackpad_contacts.clear();
+    }
+
+    /**
+     * @brief Build one trackpad contact from normalized wire values.
+     *
+     * @param id Client pointer identifier.
+     * @param x Horizontal coordinate in [0, 1].
+     * @param y Vertical coordinate in [0, 1].
+     * @param pressure Contact pressure in [0, 1].
+     * @param rotation Degrees, or the unknown sentinel.
+     * @param touching Whether the contact is on the surface.
+     * @return Contact ready to submit.
+     */
+    lvh::TouchContact make_trackpad_contact(std::int32_t id, float x, float y, float pressure, std::uint16_t rotation, bool touching) {
+      lvh::TouchContact contact;
+      contact.id = id;
+      contact.x = std::clamp(x, 0.0F, 1.0F);
+      contact.y = std::clamp(y, 0.0F, 1.0F);
+      contact.pressure = std::clamp(pressure, 0.0F, 1.0F);
+      contact.orientation = touch_orientation(rotation);
+      contact.touching = touching;
+      return contact;
+    }
+
   }  // namespace
 
   input_context_t::input_context_t():
@@ -602,6 +656,18 @@ namespace platf::virtualhid {
         pen = std::move(created.pen_tablet);
       } else {
         log_failure("create libvirtualhid pen tablet"sv, created.status);
+      }
+    }
+    if (capabilities.supports_trackpad) {
+      lvh::CreateTrackpadOptions options;
+      options.profile = lvh::profiles::trackpad();
+      apply_target_seat(options.profile);
+      options.stable_id = "sunshine-trackpad";
+      auto created = global->runtime->create_trackpad(options);
+      if (created) {
+        trackpad = std::move(created.trackpad);
+      } else {
+        log_failure("create libvirtualhid trackpad"sv, created.status);
       }
     }
   }
@@ -1133,6 +1199,78 @@ namespace platf::virtualhid {
     log_failure("submit libvirtualhid pen state"sv, context.pen->place_tool(state));
   }
 
+  void touchpad_update(client_context_t &context, const touchpad_input_t &touchpad) {
+    if (!context.trackpad) {
+      return;
+    }
+
+    apply_trackpad_button(context, touchpad.buttonState);
+
+    const auto id = static_cast<std::int32_t>(touchpad.pointerId);
+    switch (touchpad.eventType) {
+      case LI_TOUCH_EVENT_CANCEL_ALL:
+        release_all_trackpad_contacts(context);
+        return;
+      case LI_TOUCH_EVENT_UP:
+      case LI_TOUCH_EVENT_CANCEL:
+      case LI_TOUCH_EVENT_HOVER_LEAVE:
+        log_failure("release libvirtualhid trackpad contact"sv, context.trackpad->release_contact(id));
+        context.active_trackpad_contacts.erase(id);
+        return;
+      case LI_TOUCH_EVENT_HOVER:
+      case LI_TOUCH_EVENT_DOWN:
+      case LI_TOUCH_EVENT_MOVE:
+        log_failure("submit libvirtualhid trackpad contact"sv, context.trackpad->place_contact(make_trackpad_contact(id, touchpad.x, touchpad.y, touchpad.pressure, touchpad.rotation, touchpad.eventType != LI_TOUCH_EVENT_HOVER)));
+        context.active_trackpad_contacts.insert(id);
+        return;
+      default:
+        return;
+    }
+  }
+
+  void touchpad_frame_update(client_context_t &context, const touchpad_frame_t &touchpad) {
+    if (!context.trackpad) {
+      return;
+    }
+
+    apply_trackpad_button(context, touchpad.buttonState);
+
+    std::set<std::int32_t> reported;
+    for (std::size_t i = 0; i < touchpad.contactCount && i < touchpad.contacts.size(); ++i) {
+      const auto &contact = touchpad.contacts[i];
+      const auto id = static_cast<std::int32_t>(contact.pointerId);
+      reported.insert(id);
+
+      switch (contact.eventType) {
+        case LI_TOUCH_EVENT_UP:
+        case LI_TOUCH_EVENT_CANCEL:
+        case LI_TOUCH_EVENT_HOVER_LEAVE:
+          if (context.active_trackpad_contacts.erase(id) > 0) {
+            log_failure("release libvirtualhid trackpad contact"sv, context.trackpad->release_contact(id));
+          }
+          break;
+        case LI_TOUCH_EVENT_HOVER:
+        case LI_TOUCH_EVENT_DOWN:
+        case LI_TOUCH_EVENT_MOVE:
+          log_failure("submit libvirtualhid trackpad contact"sv, context.trackpad->place_contact(make_trackpad_contact(id, contact.x, contact.y, contact.pressure, touchpad.rotation, contact.eventType != LI_TOUCH_EVENT_HOVER)));
+          context.active_trackpad_contacts.insert(id);
+          break;
+        default:
+          break;
+      }
+    }
+
+    // A contact the frame stopped carrying is lifted, otherwise a finger stays down forever.
+    for (auto it = context.active_trackpad_contacts.begin(); it != context.active_trackpad_contacts.end();) {
+      if (!reported.contains(*it)) {
+        log_failure("release libvirtualhid trackpad contact"sv, context.trackpad->release_contact(*it));
+        it = context.active_trackpad_contacts.erase(it);
+      } else {
+        ++it;
+      }
+    }
+  }
+
   bool configured_gamepad_supports_touchpad() {
     if (config::input.gamepad == "auto"sv) {
       return true;
@@ -1301,6 +1439,14 @@ namespace platf {
 
   void pen_update(client_input_t *input, const touch_port_t &touch_port, const pen_input_t &pen) {
     virtualhid::pen_update(virtualhid::get_client_context(input), touch_port, pen);
+  }
+
+  void touchpad_update(client_input_t *input, const touchpad_input_t &touchpad) {
+    virtualhid::touchpad_update(virtualhid::get_client_context(input), touchpad);
+  }
+
+  void touchpad_frame_update(client_input_t *input, const touchpad_frame_t &touchpad) {
+    virtualhid::touchpad_frame_update(virtualhid::get_client_context(input), touchpad);
   }
 
 #if !defined(_WIN32) && !defined(__APPLE__)

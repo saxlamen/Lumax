@@ -45,6 +45,12 @@ namespace platf {
       caps |= platform_caps::controller_touch;
     }
 
+    // A physical trackpad needs a real touchpad device, so it follows the same native-input switch.
+    if (config::input.native_pen_touch && capabilities.supports_trackpad) {
+      caps |= platform_caps::touchpad;
+      caps |= platform_caps::touchpad_frame;
+    }
+
     return caps;
   }
 

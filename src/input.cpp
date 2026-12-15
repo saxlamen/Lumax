@@ -40,6 +40,7 @@ extern "C" {
 #include "platform/common.h"
 #include "platform/virtualhid_input.h"
 #include "thread_pool.h"
+#include "touchpad_wire.h"
 #include "utility.h"
 #ifdef __APPLE__
   #include "platform/macos/native_touch.h"
@@ -179,7 +180,7 @@ namespace input {
    * @param max The maximum value for clamping.
    * @return Decoded floating-point value clamped between min and max.
    */
-  float from_clamped_netfloat(netfloat f, float min, float max) {
+  float from_clamped_netfloat(const netfloat f, float min, float max) {
     return std::clamp(from_netfloat(f), min, max);
   }
 
@@ -2101,6 +2102,60 @@ namespace input {
   }
 
   /**
+   * @brief Called to pass a touchpad contact message to the platform backend.
+   *
+   * @param input Retained stream input state.
+   * @param packet The touchpad contact packet.
+   */
+  void passthrough(std::shared_ptr<input_t> &input, const touchpad_wire::packet_t &packet) {
+    platf::touchpad_input_t touchpad {
+      packet.event_type,
+      packet.button_state,
+      util::endian::little(packet.rotation),
+      util::endian::little(packet.device_width_mm),
+      util::endian::little(packet.device_height_mm),
+      util::endian::little(packet.pointer_id),
+      from_clamped_netfloat(packet.x, 0.0f, 1.0f),
+      from_clamped_netfloat(packet.y, 0.0f, 1.0f),
+      from_clamped_netfloat(packet.pressure, 0.0f, 1.0f),
+      from_clamped_netfloat(packet.contact_area_major, 0.0f, 1.0f),
+      from_clamped_netfloat(packet.contact_area_minor, 0.0f, 1.0f),
+    };
+
+    platf::touchpad_update(input->client_context.get(), touchpad);
+  }
+
+  /**
+   * @brief Called to pass a touchpad hardware frame to the platform backend.
+   *
+   * @param input Retained stream input state.
+   * @param packet The touchpad frame packet.
+   */
+  void passthrough(std::shared_ptr<input_t> &input, const touchpad_wire::frame_packet_t &packet) {
+    static_assert(platf::MAX_TOUCHPAD_FRAME_CONTACTS >= touchpad_wire::max_contacts, "the platform must hold every contact a frame can carry");
+
+    platf::touchpad_frame_t touchpad {};
+    touchpad.contactCount = std::min(packet.contact_count, static_cast<std::uint8_t>(platf::MAX_TOUCHPAD_FRAME_CONTACTS));
+    touchpad.buttonState = packet.button_state;
+    touchpad.rotation = util::endian::little(packet.rotation);
+    touchpad.deviceWidthMm = util::endian::little(packet.device_width_mm);
+    touchpad.deviceHeightMm = util::endian::little(packet.device_height_mm);
+
+    for (std::uint8_t i = 0; i < touchpad.contactCount; ++i) {
+      const auto &contact = packet.contacts[i];
+      touchpad.contacts[i] = {
+        contact.event_type,
+        util::endian::little(contact.pointer_id),
+        touchpad_wire::normalize_coordinate(util::endian::little(contact.x)),
+        touchpad_wire::normalize_coordinate(util::endian::little(contact.y)),
+        touchpad_wire::normalize_pressure(util::endian::little(contact.pressure)),
+      };
+    }
+
+    platf::touchpad_frame_update(input->client_context.get(), touchpad);
+  }
+
+  /**
    * @brief Called to pass a pen message to the platform backend.
    * @param input The input context pointer.
    * @param packet The pen packet.
@@ -2410,6 +2465,10 @@ namespace input {
         return validate_fixed_input_packet<mac_trackpad_wire::packet_t>(packet, declared_size);
       case SS_TOUCH_MAGIC:
         return validate_fixed_input_packet<SS_TOUCH_PACKET>(packet, declared_size);
+      case touchpad_wire::magic:
+        return validate_fixed_input_packet<touchpad_wire::packet_t>(packet, declared_size);
+      case touchpad_wire::frame_magic:
+        return touchpad_wire::valid_frame_size(packet.size(), header.size);
       case SS_PEN_MAGIC:
         return validate_fixed_input_packet<SS_PEN_PACKET>(packet, declared_size);
       case pen_wire::magic:
@@ -2854,6 +2913,12 @@ namespace input {
 #endif
       case SS_TOUCH_MAGIC:
         passthrough(input, (PSS_TOUCH_PACKET) payload);
+        break;
+      case touchpad_wire::magic:
+        passthrough(input, *reinterpret_cast<const touchpad_wire::packet_t *>(payload));
+        break;
+      case touchpad_wire::frame_magic:
+        passthrough(input, *reinterpret_cast<const touchpad_wire::frame_packet_t *>(payload));
         break;
       case SS_PEN_MAGIC:
         passthrough(input, (PSS_PEN_PACKET) payload, pen_wire::unknown, entry.received_at);

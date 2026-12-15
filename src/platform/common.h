@@ -470,6 +470,8 @@ namespace platf {
     constexpr caps_t controller_touch = 0x02;  // Controller touch and motion events
     constexpr caps_t clipboard_text = 0x04;  // Clipboard text sync
     constexpr caps_t clipboard_image = 0x08;  // Clipboard image sync
+    constexpr caps_t touchpad = 0x10;  // Single touchpad contact events
+    constexpr caps_t touchpad_frame = 0x20;  // Touchpad hardware frames carrying every contact
     constexpr caps_t bitrate_callback = 0x4000;  // Runtime bitrate updates (0x5506)
   };  // namespace platform_caps
 
@@ -584,6 +586,51 @@ namespace platf {
     float pressureOrDistance;  ///< Distance for hover and pressure for contact.
     float contactAreaMajor;  ///< Major axis of the reported contact area.
     float contactAreaMinor;  ///< Minor axis of the reported contact area.
+  };
+
+  /**
+   * @brief Single touchpad event from the client.
+   */
+  struct touchpad_input_t {
+    std::uint8_t eventType;  ///< Moonlight event type for the input packet.
+    std::uint8_t buttonState;  ///< Trackpad button mask reported by the client.
+    std::uint16_t rotation;  ///< Degrees (0..360) or LI_ROT_UNKNOWN.
+    std::uint16_t deviceWidthMm;  ///< Physical width of the client's touchpad.
+    std::uint16_t deviceHeightMm;  ///< Physical height of the client's touchpad.
+    std::uint32_t pointerId;  ///< Client-provided pointer identifier for a contact.
+    float x;  ///< Horizontal coordinate normalized to the physical surface.
+    float y;  ///< Vertical coordinate normalized to the physical surface.
+    float pressure;  ///< Contact pressure, zero when the client reports none.
+    float contactAreaMajor;  ///< Major axis of the reported contact area.
+    float contactAreaMinor;  ///< Minor axis of the reported contact area.
+  };
+
+  /**
+   * @brief Contacts a single touchpad hardware frame can carry.
+   */
+  constexpr std::size_t MAX_TOUCHPAD_FRAME_CONTACTS = 5;
+
+  /**
+   * @brief One contact inside a touchpad hardware frame.
+   */
+  struct touchpad_frame_contact_t {
+    std::uint8_t eventType;  ///< Moonlight event type for this contact.
+    std::uint32_t pointerId;  ///< Client-provided pointer identifier for this contact.
+    float x;  ///< Horizontal coordinate normalized to the physical surface.
+    float y;  ///< Vertical coordinate normalized to the physical surface.
+    float pressure;  ///< Contact pressure, zero when the client reports none.
+  };
+
+  /**
+   * @brief A touchpad hardware frame from the client, carrying every contact at once.
+   */
+  struct touchpad_frame_t {
+    std::uint8_t contactCount;  ///< Contacts present in this frame.
+    std::uint8_t buttonState;  ///< Trackpad button mask reported by the client.
+    std::uint16_t rotation;  ///< Degrees (0..360) or LI_ROT_UNKNOWN.
+    std::uint16_t deviceWidthMm;  ///< Physical width of the client's touchpad.
+    std::uint16_t deviceHeightMm;  ///< Physical height of the client's touchpad.
+    std::array<touchpad_frame_contact_t, MAX_TOUCHPAD_FRAME_CONTACTS> contacts;  ///< Per-contact state.
   };
 
   /**
@@ -1397,6 +1444,20 @@ namespace platf {
    * @param touch The touch event.
    */
   void touch_update(client_input_t *input, const touch_port_t &touch_port, const touch_input_t &touch);
+
+  /**
+   * @brief Send one touchpad contact event to the OS.
+   * @param input The client-specific input context.
+   * @param touchpad The touchpad event in normalized surface coordinates.
+   */
+  void touchpad_update(client_input_t *input, const touchpad_input_t &touchpad);
+
+  /**
+   * @brief Send one touchpad hardware frame to the OS.
+   * @param input The client-specific input context.
+   * @param touchpad The frame in normalized surface coordinates.
+   */
+  void touchpad_frame_update(client_input_t *input, const touchpad_frame_t &touchpad);
 
   /**
    * @brief Send a pen event to the OS.
