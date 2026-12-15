@@ -40,6 +40,7 @@ namespace stream {
   bool test_receive_ping_endpoints(bool session_id_pings);
   bool test_receive_mic_thread(std::span<const std::uint8_t> opus_payload, mic_stream::consumer_t &consumer);
   std::optional<std::pair<std::uint32_t, std::uint32_t>> test_accepted_peer_timeout();
+  bool send_bitrate_callback(session_t *session, int bitrate_kbps);
 
   namespace fec {
     /**
@@ -367,4 +368,25 @@ TEST(SessionSnapshotTests, ReportsThePeerAddressWhileTheSessionRuns) {
   }
 
   EXPECT_TRUE(found);
+}
+
+// The confirmation used to be gated on the client's Moonlight feature field, which carries FEC
+// status, the session identifier and DualSense haptics and no bitrate bit, so the host's own
+// `bitrate_callback` never matched and no session was ever told the applied bitrate. A client
+// that advertises nothing must still receive it.
+TEST(BitrateConfirmationTests, RequiresAPeerAndNoClientFeatureBit) {
+  EXPECT_TRUE(stream::wants_bitrate_confirmation(true));
+  EXPECT_FALSE(stream::wants_bitrate_confirmation(false));
+}
+
+// A session that has not connected a control peer has nowhere to write the confirmation, which
+// is the branch taken before any client is attached.
+TEST(BitrateConfirmationTests, RefusesWhenTheSessionHasNoPeer) {
+  auto config = make_config(true);
+  auto launch_session = make_launch_session();
+
+  auto session = stream::session::alloc(config, launch_session);
+  ASSERT_NE(session.get(), nullptr);
+
+  EXPECT_FALSE(stream::send_bitrate_callback(session.get(), 20000));
 }

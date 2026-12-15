@@ -10,6 +10,17 @@ a long release timeline.
 
 ## [Unreleased]
 
+### Fixed
+
+- A running session was never told the bitrate the host applied. `send_bitrate_callback()` tested
+  the host's own `bitrate_callback` bit against the client's Moonlight feature field, which carries
+  FEC status, the session identifier and DualSense haptics and no bitrate bit, so the comparison was
+  always false. The confirmation now depends only on the session holding a control peer, which is the
+  reasoning already recorded for clipboard sync: a client that understands the packet answers it and
+  one that does not drops it.
+- Removed the unused `controller_model` capability bit, which repeated `clipboard_text` at 0x04 and
+  contradicted the comment reserving that bit for clipboard sync.
+
 ## [1.0.8] - 2026-12-14
 
 ### Added

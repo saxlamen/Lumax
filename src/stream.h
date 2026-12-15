@@ -31,6 +31,23 @@ namespace stream {
   struct session_t;
 
   /**
+   * @brief Decide whether a session is to be sent a runtime bitrate confirmation.
+   *
+   * There is no client-side capability to consult. The Moonlight feature field
+   * carries FEC status, the session identifier and DualSense haptics, and carries
+   * no bitrate bit, so testing the host's own `bitrate_callback` — a bit of the
+   * Sunshine field the host advertises — against it compares two different bit
+   * spaces and suppresses every confirmation. The host advertises
+   * `bitrate_callback` in its own field; a client that understands 0x5506 answers
+   * the confirmation and one that does not drops the packet, so the only
+   * host-side requirement is a peer to write to.
+   *
+   * @param has_control_peer Whether the session holds a control peer.
+   * @return True when the confirmation is to be sent.
+   */
+  bool wants_bitrate_confirmation(bool has_control_peer);
+
+  /**
    * @brief Read-only description of one streaming session.
    *
    * The snapshot copies the observable state out of the session so a caller on

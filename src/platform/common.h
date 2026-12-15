@@ -469,7 +469,6 @@ namespace platf {
     constexpr caps_t clipboard_text = 0x04;  // Clipboard text sync
     constexpr caps_t clipboard_image = 0x08;  // Clipboard image sync
     constexpr caps_t bitrate_callback = 0x4000;  // Runtime bitrate updates (0x5506)
-    constexpr caps_t controller_model = 0x04;  ///< Controller arrival uses the high nibble for an optional model.
   };  // namespace platform_caps
 
   /**

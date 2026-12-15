@@ -1241,14 +1241,28 @@ namespace stream {
   }
 
   /**
-   * @brief Send a runtime bitrate confirmation callback (0x5506) to a capable client.
+   * @brief Decide whether a session is to be sent a runtime bitrate confirmation.
+   *
+   * See the declaration in stream.h for why the client's feature field is not
+   * consulted: it belongs to a different bit space than the host's own
+   * `bitrate_callback`, and comparing the two suppressed every confirmation.
+   *
+   * @param has_control_peer Whether the session holds a control peer.
+   * @return True when the confirmation is to be sent.
+   */
+  bool wants_bitrate_confirmation(bool has_control_peer) {
+    return has_control_peer;
+  }
+
+  /**
+   * @brief Send a runtime bitrate confirmation (0x5506) to a session.
    *
    * @param session Active streaming session.
    * @param bitrate_kbps Applied bitrate in Kbps.
    * @return True if the packet was sent.
    */
   bool send_bitrate_callback(session_t *session, int bitrate_kbps) {
-    if (!session->control.peer || !(session->config.mlFeatureFlags & platf::platform_caps::bitrate_callback)) {
+    if (!wants_bitrate_confirmation(static_cast<bool>(session->control.peer))) {
       return false;
     }
 
