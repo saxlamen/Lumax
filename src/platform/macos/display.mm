@@ -654,6 +654,7 @@ namespace platf {
       } else if ([SCCapture isAvailable]) {
         auto display = std::make_shared<sc_display_t>();
         display->display_id = display_id;
+        display->native_display_id = display_id;
         display->display_power_guard = std::move(display_power_guard);
         display->sc_capture = [[SCCapture alloc] initWithDisplay:display_id frameRate:config.framerate];
 
@@ -695,6 +696,7 @@ namespace platf {
 
     auto display = std::make_shared<av_display_t>();
     display->display_id = display_id;
+    display->native_display_id = display_id;
     display->display_power_guard = std::move(display_power_guard);
 
     display_helpers::init_display_geometry(*display, display->display_id);

@@ -2895,6 +2895,7 @@ namespace video {
         display->env_offset_y,
         display->output_name,
         display->transform,
+        display->native_display_id,
       },
       display->env_width,
       display->env_height,

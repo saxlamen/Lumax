@@ -985,6 +985,10 @@ namespace rtsp_stream {
     if (config::input.clipboard_sync) {
       caps |= platf::platform_caps::clipboard_text | platf::platform_caps::clipboard_image;
     }
+    // Foundation clients send the extended pen packet only after this negotiation.
+    if (config::input.mouse && (caps & platf::platform_caps::pen_touch)) {
+      ss << "a=x-ss-general.penBarrelRoll:1" << std::endl;
+    }
 #endif
     ss << "a=x-ss-general.featureFlags:" << caps << std::endl;
 
