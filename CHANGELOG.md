@@ -8,7 +8,7 @@ adhere to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Lumax 1.0.0 is the first published release, so the categories below describe this fork rather than
 a long release timeline.
 
-## [Unreleased]
+## [1.0.9] - 2026-12-15
 
 ### Added
 
