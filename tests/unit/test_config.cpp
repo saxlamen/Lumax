@@ -87,25 +87,6 @@ TEST(ConfigDefaultsTest, PreservesAmdEncoderNumericDefaults) {
   EXPECT_EQ(config::video.amd.amd_coder, 0);
 }
 
-/** @brief Load the persisted pen policy and restore the default when the key is absent. */
-TEST(PenInjectConfigTest, LoadsPersistedMode) {
-  using enum config::penInjectMode;
-  const auto original_mode = config::pen_inject_mode.load();
-  const auto restore = util::fail_guard([&]() {
-    config::pen_inject_mode.store(original_mode);
-  });
-  config::apply_config_for_test("pen_inject_mode = tablet\n");
-  EXPECT_EQ(config::pen_inject_mode.load(), tablet);
-  config::apply_config_for_test("pen_inject_mode = mixed\n");
-  EXPECT_EQ(config::pen_inject_mode.load(), mixed);
-  config::apply_config_for_test("pen_inject_mode = regular\n");
-  EXPECT_EQ(config::pen_inject_mode.load(), regular);
-  config::apply_config_for_test("pen_inject_mode = mixed\n");
-  config::apply_config_for_test("");
-  EXPECT_EQ(config::pen_inject_mode.load(), regular);
-  EXPECT_FALSE(config::parse_pen_inject_mode("invalid"));
-}
-
 using NvencPresetNameParam = std::pair<int, std::string_view>;
 
 /**
@@ -247,6 +228,29 @@ TEST_F(ConfigPersistenceTest, ParsesFp16SdrGammaEncodedOption) {
 
   config::apply_config_for_test("fp16_sdr_gamma_encoded = disabled\n");
   EXPECT_FALSE(config::video.fp16_sdr_gamma_encoded);
+}
+
+/** @brief Load the persisted pen policy and restore the default when the key is absent. */
+TEST_F(ConfigPersistenceTest, LoadsPersistedPenInjectMode) {
+  const auto apps_file = config_file().parent_path() / "sunshine_test_config_apps.json";
+  ASSERT_EQ(file_handler::write_file(apps_file.string().c_str(), "{}"), 0);
+  config::stream.file_apps = apps_file.string();
+
+  using enum config::penInjectMode;
+  const auto original_mode = config::pen_inject_mode.load();
+  const auto restore = util::fail_guard([&]() {
+    config::pen_inject_mode.store(original_mode);
+  });
+  config::apply_config_for_test("pen_inject_mode = tablet\n");
+  EXPECT_EQ(config::pen_inject_mode.load(), tablet);
+  config::apply_config_for_test("pen_inject_mode = mixed\n");
+  EXPECT_EQ(config::pen_inject_mode.load(), mixed);
+  config::apply_config_for_test("pen_inject_mode = regular\n");
+  EXPECT_EQ(config::pen_inject_mode.load(), regular);
+  config::apply_config_for_test("pen_inject_mode = mixed\n");
+  config::apply_config_for_test("");
+  EXPECT_EQ(config::pen_inject_mode.load(), regular);
+  EXPECT_FALSE(config::parse_pen_inject_mode("invalid"));
 }
 
 /**
