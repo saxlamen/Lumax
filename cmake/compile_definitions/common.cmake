@@ -131,6 +131,8 @@ set(SUNSHINE_TARGET_FILES
         "${CMAKE_SOURCE_DIR}/src/mic_stream.cpp"
         "${CMAKE_SOURCE_DIR}/src/mic_stream.h"
         "${CMAKE_SOURCE_DIR}/src/pipeline_perf.h"
+        "${CMAKE_SOURCE_DIR}/src/usb_stream_tunnel.cpp"
+        "${CMAKE_SOURCE_DIR}/src/usb_stream_tunnel.h"
         "${CMAKE_SOURCE_DIR}/src/video.cpp"
         "${CMAKE_SOURCE_DIR}/src/video.h"
         "${CMAKE_SOURCE_DIR}/src/video_colorspace.cpp"
