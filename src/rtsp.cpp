@@ -990,6 +990,10 @@ namespace rtsp_stream {
       ss << "a=x-ss-general.penBarrelRoll:1" << std::endl;
       ss << "a=x-ss-general.macNativeTouchWorkaround:1" << std::endl;
     }
+    if (config::input.mouse) {
+      ss << "a=x-ss-general.macTrackpadSimulation:1" << std::endl;
+      ss << "a=x-ss-general.macTrackpadRotate:1" << std::endl;
+    }
 #endif
     ss << "a=x-ss-general.featureFlags:" << caps << std::endl;
 
