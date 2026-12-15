@@ -198,7 +198,9 @@ namespace platf::macos {
   }
 
   bool native_touch_t::connect(uint32_t display) {
-    if (!__builtin_available(macOS 27.0, *)) {
+    if (__builtin_available(macOS 27.0, *)) {
+      // DigitizerCollectionDispatch and the virtual touchscreen path require macOS 27.0+.
+    } else {
       return false;
     }
     display = display ? display : CGMainDisplayID();
