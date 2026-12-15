@@ -97,6 +97,10 @@ tools/macos-dmg/notarytool-local.sh
 # Agent instructions live on this machine only
 AGENTS.md
 
+# Working notes live on this machine only
+/docs/macos_roadmap.md
+/docs/voidlink_alignment.md
+
 # Harness state lives on this machine only
 .pi/
 
