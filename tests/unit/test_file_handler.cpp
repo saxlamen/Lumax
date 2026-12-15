@@ -7,10 +7,28 @@
 #include "../tests_common.h"
 
 // standard includes
+#include <filesystem>
 #include <format>
 
 // local includes
 #include <src/file_handler.h>
+
+namespace {
+  /**
+   * @brief Directory the write and read tests share, so a run leaves nothing in a checkout.
+   *
+   * The system temporary directory is used rather than the working directory because the tests
+   * write a file per parameter and the working directory belongs to whoever runs the suite.
+   *
+   * @return Path to the directory, created when missing.
+   */
+  std::string scratch_directory() {
+    std::error_code ec;
+    const auto path = std::filesystem::temp_directory_path(ec) / "lumax-file-handler-tests";
+    std::filesystem::create_directories(path, ec);
+    return path.string();
+  }
+}  // namespace
 
 struct FileHandlerParentDirectoryTest: BaseTest, testing::WithParamInterface<std::tuple<std::string, std::string>> {};
 
@@ -85,17 +103,18 @@ Hey, hey, hey!
 
 TEST_P(FileHandlerTests, WriteFileTest) {
   auto [fileNum, content] = GetParam();
-  const std::string fileName = std::format("write_file_test_{}.txt", fileNum);
+  const auto fileName = std::filesystem::path {scratch_directory()} / std::format("write_file_test_{}.txt", fileNum);
   EXPECT_EQ(file_handler::write_file(fileName.c_str(), content), 0);
 }
 
 TEST_P(FileHandlerTests, ReadFileTest) {
   auto [fileNum, content] = GetParam();
-  const std::string fileName = std::format("write_file_test_{}.txt", fileNum);
+  const auto fileName = std::filesystem::path {scratch_directory()} / std::format("write_file_test_{}.txt", fileNum);
   EXPECT_EQ(file_handler::read_file(fileName.c_str()), content);
 }
 
 TEST(FileHandlerTests, ReadMissingFileTest) {
   // read missing file
-  EXPECT_EQ(file_handler::read_file("non-existing-file.txt"), "");
+  const auto fileName = std::filesystem::path {scratch_directory()} / "non-existing-file.txt";
+  EXPECT_EQ(file_handler::read_file(fileName.c_str()), "");
 }

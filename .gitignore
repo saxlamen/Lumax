@@ -65,9 +65,7 @@ cmake-*/
 /var/
 /test_sunshine.log*
 
-# The file-handler test writes into the working directory and does not clean up, and the host
-# keeps its paired-client state next to itself when it is run from a checkout.
-/write_file_test_*.txt
+# The host keeps its paired-client state next to itself when it is run from a checkout.
 /lumax_state.json
 
 # npm
