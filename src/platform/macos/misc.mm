@@ -753,6 +753,14 @@ namespace platf {
   }
 
   namespace {
+    using quit_reply_scheduler_t = void (*)(void (^block)());
+
+    void default_quit_reply_scheduler(void (^block)()) {
+      dispatch_async(dispatch_get_main_queue(), block);
+    }
+
+    quit_reply_scheduler_t g_quit_reply_scheduler = default_quit_reply_scheduler;
+
     /**
      * @brief Answer a quit request from macOS by shutting down and replying to AppKit.
      *
@@ -767,7 +775,7 @@ namespace platf {
     NSApplicationTerminateReply quit_requested([[maybe_unused]] id self_, NSApplication *app) {
       BOOST_LOG(info) << "macOS asked Lumax to quit, exiting so it can be relaunched"sv;
       lifetime::exit_sunshine(0, true);
-      dispatch_async(dispatch_get_main_queue(), ^{
+      g_quit_reply_scheduler(^{
         logging::log_flush();
         [app replyToApplicationShouldTerminate:YES];
       });
@@ -789,6 +797,10 @@ namespace platf {
   }  // namespace
 
   namespace testing {
+    void set_quit_reply_scheduler(quit_reply_scheduler_t scheduler) {
+      g_quit_reply_scheduler = scheduler ? scheduler : default_quit_reply_scheduler;
+    }
+
     unsigned long quit_requested(id self_, id app) {
       return platf::quit_requested(self_, static_cast<NSApplication *>(app));
     }

@@ -184,11 +184,23 @@ namespace platf {
 #ifdef __OBJC__
   namespace testing {
     /**
+     * @brief Callback type used by tests to intercept main-queue quit replies without pumping CFRunLoop.
+     */
+    using quit_reply_scheduler_t = void (*)(void (^block)());
+
+    /**
+     * @brief Override how quit_requested schedules its termination reply (pass nullptr to restore).
+     *
+     * @param scheduler Custom scheduler, or nullptr to restore dispatch_async on the main queue.
+     */
+    void set_quit_reply_scheduler(quit_reply_scheduler_t scheduler);
+
+    /**
      * @brief Invoke the macOS applicationShouldTerminate handler directly in unit tests.
      *
      * @param self_ The application delegate instance.
      * @param app The application (or test double) receiving replyToApplicationShouldTerminate:.
-     * @return The NSApplicationTerminateReply returned by the handler.
+     * @return The NSApplicationTerminateReply value returned by the handler.
      */
     unsigned long quit_requested(id self_, id app);
   }  // namespace testing

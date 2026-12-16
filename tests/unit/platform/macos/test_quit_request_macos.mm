@@ -34,20 +34,31 @@
 
 @end
 
+namespace {
+  void (^g_captured_reply_block)() = nil;
+
+  void capture_reply_block(void (^block)()) {
+    g_captured_reply_block = [block copy];
+  }
+}  // namespace
+
 TEST(QuitRequestMacosTest, QuitRequestRepliesYesOnMainQueueAfterSchedulingShutdown) {
   RecordingQuitApplication *fake_app = [[RecordingQuitApplication alloc] init];
+  g_captured_reply_block = nil;
+  platf::testing::set_quit_reply_scheduler(capture_reply_block);
 
   auto *previous_sigint = std::signal(SIGINT, SIG_IGN);
   const auto reply = static_cast<NSApplicationTerminateReply>(platf::testing::quit_requested(nil, fake_app));
-
-  // Pump the main run loop briefly so the queued main-queue reply runs.
-  for (int i = 0; i < 10 && !fake_app.replied; ++i) {
-    CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.02, false);
-  }
-
   std::signal(SIGINT, previous_sigint);
+  platf::testing::set_quit_reply_scheduler(nullptr);
 
   EXPECT_EQ(reply, NSTerminateLater);
+  ASSERT_NE(g_captured_reply_block, nil);
+  EXPECT_FALSE(fake_app.replied);
+
+  g_captured_reply_block();
+  g_captured_reply_block = nil;
+
   EXPECT_TRUE(fake_app.replied);
   EXPECT_TRUE(fake_app.terminateAnswer);
 }
