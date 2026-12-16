@@ -273,9 +273,15 @@ TEST(VirtualMicTests, SetActiveFalseOutputsSilenceAndOnMicFrameReactivates) {
     return v == 0.0f;
   }));
 
-  // Delivering another frame reactivates the stream.
+  // A subsequent broadcast must not begin with unread audio from the old one.
+  ASSERT_EQ(peer.layout->ring.available(), 0u);
+  std::fill(samples.begin(), samples.end(), -8192);
   mic.on_mic_frame(samples);
   EXPECT_EQ(peer.layout->ring.active.load(std::memory_order_acquire), 1u);
+  ASSERT_EQ(reader.read(peer.layout->ring, out).valid_frames, out.size());
+  EXPECT_TRUE(std::all_of(out.begin(), out.end(), [](float value) {
+    return value == -0.25f;
+  }));
 }
 
 TEST(VirtualMicTests, StopClearsIndicesDeactivatesAndIsIdempotent) {
@@ -326,6 +332,43 @@ TEST(VirtualMicTests, StartReopensExistingSharedMemoryWithoutEInval) {
   ASSERT_NE(second.layout(), nullptr);
   EXPECT_EQ(second.layout()->magic, k_shm_magic);
   EXPECT_EQ(second.layout()->version, k_shm_version);
+}
+
+TEST(VirtualMicTests, HostRestartKeepsExistingHalMappingConnected) {
+  const std::string shm_name = make_test_shm_name();
+  shm_unlink_guard_t guard(shm_name);
+  peer_shm_mapping_t hal;
+  mr::servo_reader_t reader;
+  {
+    virtual_mic_t first(shm_name);
+    ASSERT_TRUE(first.start());
+    ASSERT_TRUE(hal.open(shm_name));
+
+    // Leave part of the first broadcast unread, as a running HAL reader might.
+    std::vector<std::int16_t> previous(mr::target_level, -8192);
+    first.on_mic_frame(previous);
+    std::array<float, 64> prefix {};
+    ASSERT_EQ(reader.read(hal.layout->ring, prefix).valid_frames, prefix.size());
+    ASSERT_FLOAT_EQ(prefix.front(), -0.25f);
+    ASSERT_GT(hal.layout->ring.available(), 0u);
+    first.stop();
+  }
+
+  // The driver retains this view even across StopIO/StartIO if the header
+  // remains valid. Successfully starting a new writer is not sufficient.
+  virtual_mic_t next(shm_name);
+  ASSERT_TRUE(next.start());
+  std::vector<std::int16_t> samples(mr::target_level, 4096);
+  next.on_mic_frame(samples);
+  ASSERT_EQ(hal.layout->ring.active.load(std::memory_order_acquire), 1u);
+  ASSERT_EQ(hal.layout->ring.available(), samples.size());
+  std::vector<float> output(samples.size());
+  const auto result = reader.read(hal.layout->ring, output);
+  EXPECT_EQ(result.valid_frames, samples.size());
+  EXPECT_TRUE(std::all_of(output.begin(), output.end(), [](float value) {
+    return value == 0.125f;
+  }));
+  EXPECT_EQ(next.layout()->ring.available(), 0u);
 }
 
 TEST(VirtualMicTests, IsDriverInstalledMatchesFilesystem) {

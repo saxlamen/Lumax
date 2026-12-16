@@ -134,10 +134,14 @@ namespace platf::macos {
     }
 
     constexpr auto required_size = static_cast<off_t>(sizeof(shm_layout_t));
+    // Darwin may report a page-rounded size for POSIX shm. Unlinking a valid
+    // mapping on restart would strand the HAL reader on the previous object.
+    const auto page_size = static_cast<off_t>(::getpagesize());
+    const auto rounded_size = ((required_size + page_size - 1) / page_size) * page_size;
     int fd = ::shm_open(shm_name_.c_str(), O_RDWR, 0666);
     if (fd >= 0) {
       struct stat st {};
-      if (::fstat(fd, &st) != 0 || (st.st_size != 0 && st.st_size != required_size) || (st.st_mode & 0066) != 0066) {
+      if (::fstat(fd, &st) != 0 || (st.st_size != 0 && st.st_size != required_size && st.st_size != rounded_size) || (st.st_mode & 0066) != 0066) {
         ::close(fd);
         fd = -1;
         ::shm_unlink(shm_name_.c_str());
@@ -220,6 +224,12 @@ namespace platf::macos {
     }
 
     layout_->ring.active.store(active ? 1U : 0U, std::memory_order_release);
+    if (!active) {
+      // The receiver has stopped writing at broadcast teardown. Discard any
+      // unread tail before a new broadcast can reactivate this same ring.
+      const auto end = layout_->ring.write_index.load(std::memory_order_acquire);
+      layout_->ring.read_index.store(end, std::memory_order_release);
+    }
   }
 
   bool virtual_mic_t::is_started() const noexcept {
