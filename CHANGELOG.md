@@ -10,6 +10,11 @@ a long release timeline.
 
 ## [1.0.9] - 2026-12-16
 
+> **Upgrading from 1.0.8:** If the in-app Sparkle updater stalls or exits unexpectedly while upgrading
+> from `1.0.8`, quit any lingering `Autoupdate` / `Updater` processes (or reboot) and install `1.0.9`
+> manually from the `.dmg` (`Install Lumax.app`). Future updates from `1.0.9` onward include the fix
+> below.
+
 ### Added
 
 - **A native stylus backend with barrel roll.** Pens are delivered through a native Quartz tablet instead of the libvirtualhid pen device, and the 40-byte extended pen packet carries barrel rotation beside the tip azimuth. The host keeps reporting the tip azimuth until hardware roll is observed to vary, so a pen without a roll sensor keeps working. Apple Pencil side buttons arrive as their own packet, and a pen injection mode can be changed for the next stroke without a restart.
