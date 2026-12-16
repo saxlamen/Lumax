@@ -8,7 +8,7 @@ adhere to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Lumax 1.0.0 is the first published release, so the categories below describe this fork rather than
 a long release timeline.
 
-## [1.0.9] - 2026-12-15
+## [1.0.9] - 2026-12-16
 
 ### Added
 
@@ -31,6 +31,9 @@ a long release timeline.
   contradicted the comment reserving that bit for clipboard sync.
 - Disabling the native input switches no longer drops touch contacts. The macOS branch returned
   without doing anything, so the shared contact path never ran; it now falls through to it.
+- macOS quit requests (`applicationShouldTerminate:`) now reply `YES` on the main queue after
+  scheduling shutdown and `tray_exit()` posts its wakeup event at the head of the queue, preventing
+  the three-second `SIGTRAP` force-shutdown crash that stalled Sparkle in-app updates.
 
 ## [1.0.8] - 2026-12-14
 

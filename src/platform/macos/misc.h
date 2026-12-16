@@ -181,6 +181,19 @@ namespace platf {
    */
   void handle_quit_requests();
 
+#ifdef __OBJC__
+  namespace testing {
+    /**
+     * @brief Invoke the macOS applicationShouldTerminate handler directly in unit tests.
+     *
+     * @param self_ The application delegate instance.
+     * @param app The application (or test double) receiving replyToApplicationShouldTerminate:.
+     * @return The NSApplicationTerminateReply returned by the handler.
+     */
+    unsigned long quit_requested(id self_, id app);
+  }  // namespace testing
+#endif
+
   /**
    * @brief Ask macOS for screen-capture permission, prompting the user.
    *

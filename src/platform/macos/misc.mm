@@ -754,19 +754,23 @@ namespace platf {
 
   namespace {
     /**
-     * @brief Answer a quit request from macOS by shutting the process down ourselves.
+     * @brief Answer a quit request from macOS by shutting down and replying to AppKit.
      *
-     * The shutdown runs on this thread and the main loop finishes it, so NSTerminateNow is not used:
-     * it makes AppKit tear the application down underneath the loop. The force-shutdown timeout in
-     * main.cpp bounds how long a quit that never completes can hold on.
+     * Returns NSTerminateLater so exit_sunshine() and tray_exit() can tear down cleanly first, then
+     * replies YES on the main queue so -[NSApplication _shouldTerminate] does not stay blocked in
+     * its nested event loop until the three-second force-shutdown SIGTRAP fires.
      *
      * @param self_ The application delegate instance.
      * @param app The application asking to terminate.
-     * @return NSTerminateLater, because we terminate on our own schedule.
+     * @return NSTerminateLater, followed by replyToApplicationShouldTerminate:YES on the main queue.
      */
-    NSApplicationTerminateReply quit_requested([[maybe_unused]] id self_, [[maybe_unused]] NSApplication *app) {
+    NSApplicationTerminateReply quit_requested([[maybe_unused]] id self_, NSApplication *app) {
       BOOST_LOG(info) << "macOS asked Lumax to quit, exiting so it can be relaunched"sv;
       lifetime::exit_sunshine(0, true);
+      dispatch_async(dispatch_get_main_queue(), ^{
+        logging::log_flush();
+        [app replyToApplicationShouldTerminate:YES];
+      });
       return NSTerminateLater;
     }
 
@@ -783,6 +787,12 @@ namespace platf {
       return nil;
     }
   }  // namespace
+
+  namespace testing {
+    unsigned long quit_requested(id self_, id app) {
+      return platf::quit_requested(self_, static_cast<NSApplication *>(app));
+    }
+  }  // namespace testing
 
   void handle_quit_requests() {
     static std::once_flag once;

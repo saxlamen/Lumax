@@ -441,7 +441,7 @@ extern "C" {
                                                 data1:0
                                                 data2:0];
         if (wakeup) {
-          [NSApp postEvent:wakeup atStart:NO];
+          [NSApp postEvent:wakeup atStart:YES];
         }
       }
     });
