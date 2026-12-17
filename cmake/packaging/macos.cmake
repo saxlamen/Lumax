@@ -133,6 +133,11 @@ else()
 
         fixup_bundle(\"\${_app}\" \"\" \"\${_fixup_dirs}\")
 
+        # The installer links a Homebrew dylib through an absolute path, so it needs its own pass: without
+        # one it keeps referencing the keg it was linked against and dyld aborts before any file is copied
+        # on a machine that does not hold that exact keg.
+        fixup_bundle(\"\${_installer}\" \"\" \"\${_fixup_dirs}\")
+
         # Remove Finder/resource-fork metadata that breaks codesign.
         execute_process(COMMAND /usr/bin/xattr -rc \"\${_app}\")
         execute_process(COMMAND /usr/bin/xattr -rc \"\${_installer}\")
@@ -264,6 +269,23 @@ else()
           )
           if(NOT rc3 EQUAL 0)
               message(FATAL_ERROR \"codesign failed while signing .app\")
+          endif()
+
+          # Sign the libraries the installer pass copied into it before sealing the installer, so the
+          # bundle seal covers signed members rather than ad-hoc ones.
+          set(_installer_fw_dir \"\${_installer}/Contents/Frameworks\")
+          if(EXISTS \"\${_installer_fw_dir}\")
+              file(GLOB _installer_sign_items \"\${_installer_fw_dir}/*.dylib\")
+              foreach(installer_item IN LISTS _installer_sign_items)
+                  execute_process(COMMAND /usr/bin/codesign --verbose=2
+                      --sign \"${APPLE_CODESIGN_IDENTITY}\" \"\${installer_item}\"
+                      --force --timestamp --options=runtime
+                      RESULT_VARIABLE installer_fw_rc
+                  )
+                  if(NOT installer_fw_rc EQUAL 0)
+                      message(FATAL_ERROR \"codesign failed while signing installer library: \${installer_item}\")
+                  endif()
+              endforeach()
           endif()
 
           # Sign the installer app
