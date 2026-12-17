@@ -20,10 +20,14 @@ a long release timeline.
   least as large as the layout, which is the check the plug-in already makes, and logs the size it
   rejected whenever it does replace one. Unread samples left by a finished session are discarded too, so
   reconnecting no longer replays the tail of the previous one.
+- **An install that already kept a mapping of a replaced object stays broken across an update.** The
+  shared-memory generation moved from 1 to 2, and the plug-in replaces a mapping carrying an older
+  generation at its next start of input rather than reading silence from it. The bundled plug-in's version
+  moved with it, so Lumax offers to install the updated driver the next time it starts.
 
-> **Upgrading:** An install that already lost its mapping only recovers once the plug-in remaps, which the
-> host cannot force. Run "Uninstall Virtual Microphone..." and then "Install Virtual Microphone..." from
-> the tray menu once after updating, or reboot.
+> **Upgrading:** Install the updated driver when Lumax offers it, or run "Uninstall Virtual Microphone..."
+> and then "Install Virtual Microphone..." from the tray menu. An application that already holds the
+> microphone open keeps silence until it opens the microphone again.
 
 ## [1.0.9] - 2026-12-16
 

@@ -119,6 +119,20 @@ namespace {
   std::uint32_t constexpr k_stale_magic = 0xDEADBEEFU;  ///< Magic value a test writes to prove which object a mapping still belongs to.
 
   /**
+   * @brief Report whether a mapped layout passes the validation `LumaxMicDriver.mm` runs before reading.
+   *
+   * The plug-in is a separate bundle, so its check is mirrored here: a mapping whose magic or generation
+   * differs is replaced at the next `StartIO`, which is what lets an upgraded host recover an install that
+   * kept a mapping of a replaced object.
+   *
+   * @param layout Mapped shared-memory layout.
+   * @return True when the magic and generation match this build.
+   */
+  bool mapping_is_current(const shm_layout_t &layout) {
+    return layout.magic == k_shm_magic && layout.version == k_shm_version;
+  }
+
+  /**
    * @brief Create a world-readable POSIX shared-memory object of a requested size.
    *
    * The umask is cleared for the same reason `virtual_mic_t::start()` clears it, because `fchmod` on a
@@ -195,7 +209,10 @@ namespace {
 TEST(VirtualMicTests, SharedMemoryLayoutAndConstantsMatchSpec) {
   EXPECT_STREQ(k_shm_name, "/lumax_mic_v1");
   EXPECT_EQ(k_shm_magic, 0x4C4D4943U);
-  EXPECT_EQ(k_shm_version, 1U);
+  // The plug-in remaps when this generation differs, so it has to move with the ring version and with the
+  // bundled driver's `CFBundleVersion`, which is what makes Lumax offer the driver update.
+  EXPECT_EQ(k_shm_version, 2U);
+  EXPECT_EQ(mr::shm_version, 2U);
   EXPECT_TRUE(std::is_standard_layout_v<shm_layout_t>);
   EXPECT_EQ(offsetof(shm_layout_t, magic), 0u);
   EXPECT_EQ(offsetof(shm_layout_t, version), sizeof(std::uint32_t));
@@ -395,6 +412,29 @@ TEST(VirtualMicTests, HostRestartKeepsExistingHalMappingConnected) {
     return value == 0.125f;
   }));
   EXPECT_EQ(next.layout()->ring.available(), 0u);
+}
+
+TEST(VirtualMicTests, AStartedHostStampsItsGenerationSoAStaleMappingIsReplaced) {
+  const std::string shm_name = make_test_shm_name();
+  shm_unlink_guard_t guard(shm_name);
+
+  ASSERT_EQ(create_world_readable_shm(shm_name, static_cast<off_t>(sizeof(shm_layout_t))), 0);
+
+  // This view survives a host restart, and generation 1 is what an object written before the bump carries.
+  peer_shm_mapping_t peer;
+  ASSERT_TRUE(peer.open(shm_name));
+  peer.layout->magic = k_shm_magic;
+  peer.layout->version = k_shm_version - 1U;
+  EXPECT_FALSE(mapping_is_current(*peer.layout));
+
+  {
+    virtual_mic_t mic(shm_name);
+    ASSERT_TRUE(mic.start());
+  }
+
+  // The host stamps its own generation, so the plug-in replaces the mapping instead of serving silence.
+  EXPECT_TRUE(mapping_is_current(*peer.layout));
+  EXPECT_EQ(peer.layout->version, k_shm_version);
 }
 
 TEST(VirtualMicTests, StartReusesAnOversizedObjectAndReplacesOneSmallerThanTheLayout) {

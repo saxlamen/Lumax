@@ -15,7 +15,7 @@
 namespace platf::macos::mic_ring {
 
   constexpr std::uint32_t shm_magic = 0x4C554D49;  ///< Magic identifier ('LUMI') for shared-memory validation.
-  constexpr std::uint32_t shm_version = 1;  ///< Shared-memory layout version.
+  constexpr std::uint32_t shm_version = 2;  ///< Shared-memory layout generation, kept equal to `mic_shm::k_shm_version`.
   constexpr std::uint32_t sample_rate = 48000;  ///< Fixed mono sample rate in hertz.
   constexpr std::size_t ring_capacity = 8192;  ///< Ring capacity in samples (power of two).
   constexpr std::size_t ring_mask = ring_capacity - 1;  ///< Bitmask for power-of-two ring indexing.
