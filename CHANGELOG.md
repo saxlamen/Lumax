@@ -8,6 +8,16 @@ adhere to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Lumax 1.0.0 is the first published release, so the categories below describe this fork rather than
 a long release timeline.
 
+## [1.0.11] - 2026-12-17
+
+### Fixed
+
+- **The installer no longer aborts before it copies anything.** `Install Lumax.app` carried the absolute
+  path of the Homebrew keg its build machine happened to hold, so a machine without that exact keg stopped
+  at launch with a missing-library error and never reached the copy. The packaging pass now bundles the
+  library the installer needs and signs it before sealing the installer, the way it already does for
+  `Lumax.app`.
+
 ## [1.0.10] - 2026-12-17
 
 ### Fixed
