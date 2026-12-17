@@ -116,6 +116,32 @@ namespace {
     }
   };
 
+  std::uint32_t constexpr k_stale_magic = 0xDEADBEEFU;  ///< Magic value a test writes to prove which object a mapping still belongs to.
+
+  /**
+   * @brief Create a world-readable POSIX shared-memory object of a requested size.
+   *
+   * The umask is cleared for the same reason `virtual_mic_t::start()` clears it, because `fchmod` on a
+   * POSIX shm descriptor fails with `EINVAL` on macOS.
+   *
+   * @param shm_name Shared-memory object name.
+   * @param size Requested object size in bytes.
+   * @return Zero on success, or non-zero when `shm_open` or `ftruncate` failed.
+   */
+  int create_world_readable_shm(const std::string &shm_name, off_t size) {
+    const mode_t prev_umask = ::umask(0);
+    const int fd = ::shm_open(shm_name.c_str(), O_CREAT | O_RDWR, 0666);
+    ::umask(prev_umask);
+
+    if (fd < 0) {
+      return -1;
+    }
+
+    const int result = ::ftruncate(fd, size);
+    ::close(fd);
+    return result;
+  }
+
   /**
    * @brief Encode mono 48 kHz PCM into a 12-byte-header client microphone datagram.
    *
@@ -369,6 +395,48 @@ TEST(VirtualMicTests, HostRestartKeepsExistingHalMappingConnected) {
     return value == 0.125f;
   }));
   EXPECT_EQ(next.layout()->ring.available(), 0u);
+}
+
+TEST(VirtualMicTests, StartReusesAnOversizedObjectAndReplacesOneSmallerThanTheLayout) {
+  const std::string shm_name = make_test_shm_name();
+  shm_unlink_guard_t guard(shm_name);
+
+  // Darwin rounds a POSIX shm object up to a page multiple, so a healthy object can report a size that
+  // is neither the layout nor its page-rounded size. Replacing it strands the plug-in on the old one.
+  ASSERT_EQ(create_world_readable_shm(shm_name, static_cast<off_t>(sizeof(shm_layout_t)) + 20000), 0);
+
+  peer_shm_mapping_t peer;
+  ASSERT_TRUE(peer.open(shm_name));
+  ASSERT_EQ(peer.mode, 0666u);
+  peer.layout->magic = k_stale_magic;
+
+  {
+    virtual_mic_t mic(shm_name);
+    ASSERT_TRUE(mic.start());
+  }
+
+  // The host wrote through the object the peer already holds rather than replacing it.
+  EXPECT_EQ(peer.layout->magic, k_shm_magic);
+
+  ::shm_unlink(shm_name.c_str());
+  ASSERT_EQ(create_world_readable_shm(shm_name, 1024), 0);
+
+  // macOS rejects an `mmap` longer than the object, so a single page cannot hold the layout at all.
+  // This is the size the driver checks before it maps, and the case `start()` has to replace.
+  peer_shm_mapping_t undersized;
+  EXPECT_FALSE(undersized.open(shm_name));
+
+  {
+    virtual_mic_t mic(shm_name);
+    ASSERT_TRUE(mic.start());
+  }
+
+  // The short object is gone, so the full layout maps and carries the header again.
+  peer_shm_mapping_t replaced;
+  ASSERT_TRUE(replaced.open(shm_name));
+  EXPECT_EQ(replaced.layout->magic, k_shm_magic);
+  EXPECT_EQ(replaced.layout->version, k_shm_version);
+  EXPECT_EQ(replaced.mode, 0666u);
 }
 
 TEST(VirtualMicTests, IsDriverInstalledMatchesFilesystem) {

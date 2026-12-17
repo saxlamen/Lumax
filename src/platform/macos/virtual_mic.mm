@@ -11,6 +11,7 @@
 #include <cstring>
 #include <fcntl.h>
 #include <filesystem>
+#include <ios>
 #include <mach-o/dyld.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
@@ -134,14 +135,24 @@ namespace platf::macos {
     }
 
     constexpr auto required_size = static_cast<off_t>(sizeof(shm_layout_t));
-    // Darwin may report a page-rounded size for POSIX shm. Unlinking a valid
-    // mapping on restart would strand the HAL reader on the previous object.
-    const auto page_size = static_cast<off_t>(::getpagesize());
-    const auto rounded_size = ((required_size + page_size - 1) / page_size) * page_size;
     int fd = ::shm_open(shm_name_.c_str(), O_RDWR, 0666);
     if (fd >= 0) {
+      // Keep any object at least as large as the layout, which is the check the HAL plug-in already
+      // makes. Darwin rounds a POSIX shm object up to a page multiple, so a valid object reports more
+      // than `required_size`; unlinking it would strand the plug-in on the previous object and it would
+      // keep serving silence while this process wrote to a new one.
       struct stat st {};
-      if (::fstat(fd, &st) != 0 || (st.st_size != 0 && st.st_size != required_size && st.st_size != rounded_size) || (st.st_mode & 0066) != 0066) {
+      const bool stat_ok = ::fstat(fd, &st) == 0;
+      if (!stat_ok || (st.st_size != 0 && st.st_size < required_size) || (st.st_mode & 0066) != 0066) {
+        if (stat_ok) {
+          BOOST_LOG(warning) << "virtual_mic: " << shm_name_ << " is not usable (" << st.st_size << " of "
+                             << required_size << " bytes, mode " << std::oct << (st.st_mode & 0777) << std::dec
+                             << "); replacing it strands a plug-in still mapped to the old object";
+        } else {
+          BOOST_LOG(warning) << "virtual_mic: fstat(" << shm_name_ << ") failed: " << std::strerror(errno)
+                             << "; replacing the object";
+        }
+
         ::close(fd);
         fd = -1;
         ::shm_unlink(shm_name_.c_str());

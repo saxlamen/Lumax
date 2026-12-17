@@ -8,6 +8,23 @@ adhere to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Lumax 1.0.0 is the first published release, so the categories below describe this fork rather than
 a long release timeline.
 
+## [Unreleased]
+
+### Fixed
+
+- **The virtual microphone went silent after restarting Lumax.** The host and the CoreAudio plug-in share
+  one ring in POSIX shared memory. macOS rounds that object up to a page multiple, so on Apple silicon a
+  16,640-byte layout reports 32,768 bytes, and the host read the larger size as a stale object: it
+  unlinked it and created a new one while the plug-in kept reading the object it had already mapped, so a
+  restarted host decoded client audio that no application could hear. The host now keeps any object at
+  least as large as the layout, which is the check the plug-in already makes, and logs the size it
+  rejected whenever it does replace one. Unread samples left by a finished session are discarded too, so
+  reconnecting no longer replays the tail of the previous one.
+
+> **Upgrading:** An install that already lost its mapping only recovers once the plug-in remaps, which the
+> host cannot force. Run "Uninstall Virtual Microphone..." and then "Install Virtual Microphone..." from
+> the tray menu once after updating, or reboot.
+
 ## [1.0.9] - 2026-12-16
 
 > **Upgrading from 1.0.8:** If the in-app Sparkle updater stalls or exits unexpectedly while upgrading
