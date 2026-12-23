@@ -2953,7 +2953,7 @@ namespace video {
     } else if (dynamic_cast<const encoder_platform_formats_nvenc *>(encoder.platform_formats.get())) {
       result = disp.make_nvenc_encode_device(pix_fmt);
     } else if (dynamic_cast<const encoder_platform_formats_vt *>(encoder.platform_formats.get())) {
-      result = disp.make_vt_encode_device(pix_fmt);
+      result = disp.make_vt_encode_device(pix_fmt, colorspace.full_range);
     }
 
     if (result) {

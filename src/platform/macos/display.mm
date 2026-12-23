@@ -64,14 +64,14 @@ namespace platf {
      *
      * @param config Stream configuration including chroma sampling and bit depth.
      * @param is_hdr Whether the display is currently in HDR mode.
-     * @return A CVPixelFormatType matching the requested chroma sampling and depth.
+     * @return A CVPixelFormatType matching the requested chroma sampling, depth and range.
      */
     OSType videotoolbox_pixel_format(const video::config_t &config, bool is_hdr = false) {
       const auto colorspace {video::colorspace_from_client_config(config, is_hdr)};
       if (config.chromaSamplingType == 1) {
-        return colorspace.bit_depth == 10 ? kCVPixelFormatType_444YpCbCr10BiPlanarVideoRange : kCVPixelFormatType_444YpCbCr8BiPlanarVideoRange;
+        return vt::capture_pixel_format(colorspace.bit_depth == 10 ? pix_fmt_e::yuv444p16 : pix_fmt_e::yuv444p, colorspace.full_range);
       }
-      return colorspace.bit_depth == 10 ? kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange : kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange;
+      return vt::capture_pixel_format(colorspace.bit_depth == 10 ? pix_fmt_e::p010 : pix_fmt_e::nv12, colorspace.full_range);
     }
 
     /**
@@ -447,12 +447,14 @@ namespace platf {
      * @brief Create a native VideoToolbox encode device.
      *
      * @param pix_fmt Sunshine pixel format to convert or allocate for.
+     * @param full_range Whether to capture full-range YUV.
      * @return Constructed VideoToolbox encode device object.
      */
-    std::unique_ptr<vt_encode_device_t> make_vt_encode_device(pix_fmt_e pix_fmt) override {
+    std::unique_ptr<vt_encode_device_t> make_vt_encode_device(pix_fmt_e pix_fmt, bool full_range) override {
       auto *capture = av_capture;
       return vt::make_encode_device(
         pix_fmt,
+        full_range,
         [capture](int width, int height) {
           [capture setFrameWidth:width frameHeight:height];
         },
@@ -563,12 +565,14 @@ namespace platf {
      * @brief Create a native VideoToolbox encode device.
      *
      * @param pix_fmt Sunshine pixel format to convert or allocate for.
+     * @param full_range Whether to capture full-range YUV.
      * @return Constructed VideoToolbox encode device object.
      */
-    std::unique_ptr<vt_encode_device_t> make_vt_encode_device(pix_fmt_e pix_fmt) override {
+    std::unique_ptr<vt_encode_device_t> make_vt_encode_device(pix_fmt_e pix_fmt, bool full_range) override {
       auto *capture = sc_capture;
       return vt::make_encode_device(
         pix_fmt,
+        full_range,
         [capture](int width, int height) {
           [capture setFrameWidth:width frameHeight:height];
         },

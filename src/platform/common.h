@@ -948,9 +948,10 @@ namespace platf {
      * @brief Create a native VideoToolbox encode device.
      *
      * @param pix_fmt Sunshine pixel format to convert or allocate for.
+     * @param full_range Whether to capture full-range YUV.
      * @return Constructed VideoToolbox encode device object.
      */
-    virtual std::unique_ptr<vt_encode_device_t> make_vt_encode_device(pix_fmt_e pix_fmt) {
+    virtual std::unique_ptr<vt_encode_device_t> make_vt_encode_device(pix_fmt_e pix_fmt, bool full_range) {
       return nullptr;
     }
 

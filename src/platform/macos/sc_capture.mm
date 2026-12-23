@@ -389,12 +389,13 @@ API_AVAILABLE(macos(14.0))
 
   // Apple documents only BGRA, l10r, 420v and 420f for SCStreamConfiguration.pixelFormat;
   // 10-bit sessions request the undocumented (but in practice accepted) x420. If the
-  // runtime rejects it, retry with 8-bit 420v: VideoToolbox accepts 8-bit input into a
+  // runtime rejects it, retry with 8-bit 420v/420f: VideoToolbox accepts 8-bit input into a
   // Main10 encode session, so the negotiated stream survives with 8-bit-sourced content.
-  if (!stream && self.pixelFormat == kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange) {
+  const bool fullRange = self.pixelFormat == kCVPixelFormatType_420YpCbCr10BiPlanarFullRange;
+  if (!stream && (fullRange || self.pixelFormat == kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange)) {
     BOOST_LOG(warning) << "SCCapture 10-bit capture format was rejected, falling back to 8-bit capture"sv;
     @synchronized(self) {
-      self.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange;
+      self.pixelFormat = fullRange ? kCVPixelFormatType_420YpCbCr8BiPlanarFullRange : kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange;
       self.streamConfiguration.pixelFormat = self.pixelFormat;
     }
     stream = [self startConfiguredStream];
