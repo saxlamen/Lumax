@@ -317,18 +317,6 @@ namespace platf::macos {
       return driver_state_e::update_available;
     }
 
-    const fs::path installed_bin = installed / "Contents" / "MacOS" / "LumaxMic";
-    const fs::path bundled_bin = bundled / "Contents" / "MacOS" / "LumaxMic";
-    if (fs::exists(installed_bin, ec) && fs::exists(bundled_bin, ec)) {
-      const auto installed_size = fs::file_size(installed_bin, ec);
-      if (!ec) {
-        const auto bundled_size = fs::file_size(bundled_bin, ec);
-        if (!ec && installed_size != bundled_size) {
-          return driver_state_e::update_available;
-        }
-      }
-    }
-
     return driver_state_e::installed;
   }
 

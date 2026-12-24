@@ -610,11 +610,11 @@ TEST(VirtualMicTests, DriverStateDetectsNotInstalledInstalledAndUpdateAvailable)
     platf::macos::driver_state_e::update_available
   );
 
-  // Update available when CFBundleVersion matches but binary size differs.
+  // Still installed when CFBundleVersion matches even if binary size differs (e.g. signing or SDK differences).
   write_mock_driver_bundle(bundled, "1", "abcdef");
   EXPECT_EQ(
     platf::macos::driver_state_for_paths(installed.string(), bundled.string()),
-    platf::macos::driver_state_e::update_available
+    platf::macos::driver_state_e::installed
   );
 
   cleanup();
