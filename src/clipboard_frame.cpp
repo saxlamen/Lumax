@@ -58,6 +58,10 @@ namespace clipboard_frame {
         return "png";
       case kind_e::ref:
         return "ref";
+      case kind_e::file_offer:
+        return "file_offer";
+      case kind_e::file_pull:
+        return "file_pull";
     }
 
     return "unknown";
@@ -97,7 +101,7 @@ namespace clipboard_frame {
     }
 
     const auto kind = static_cast<kind_e>(bytes[1]);
-    if (kind != kind_e::text && kind != kind_e::png && kind != kind_e::ref) {
+    if (kind != kind_e::text && kind != kind_e::png && kind != kind_e::ref && kind != kind_e::file_offer && kind != kind_e::file_pull) {
       return false;
     }
 

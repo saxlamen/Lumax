@@ -54,6 +54,27 @@ TEST(ClipboardRefTest, BuiltReferenceParsesBackIdentically) {
   EXPECT_EQ(parsed.size, original.size);
 }
 
+TEST(ClipboardFileOfferTest, BuiltOfferParsesBackIdentically) {
+  const clipboard_sync::file_offer_t original {
+    .id = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    .name = "report.pdf",
+    .size = 12345,
+  };
+
+  clipboard_sync::file_offer_t parsed;
+  ASSERT_TRUE(clipboard_sync::parse_file_offer(clipboard_sync::build_file_offer(original), parsed));
+
+  EXPECT_EQ(parsed.id, original.id);
+  EXPECT_EQ(parsed.name, original.name);
+  EXPECT_EQ(parsed.size, original.size);
+}
+
+TEST(ClipboardFileOfferTest, OfferWithShortIdOrSlashNameIsRejected) {
+  clipboard_sync::file_offer_t parsed;
+  EXPECT_FALSE(clipboard_sync::parse_file_offer(clipboard_sync::build_file_offer(clipboard_sync::file_offer_t {"abc", "report.pdf", 1}), parsed));
+  EXPECT_FALSE(clipboard_sync::parse_file_offer(clipboard_sync::build_file_offer(clipboard_sync::file_offer_t {"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "a/b", 1}), parsed));
+}
+
 TEST(ClipboardRefTest, ReferencePayloadIsTheDocumentedJsonShape) {
   const clipboard_sync::ref_t ref {
     .id = "abc",

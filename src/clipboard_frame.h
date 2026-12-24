@@ -71,6 +71,8 @@ namespace clipboard_frame {
     text = 1,  ///< UTF-8 text
     png = 2,  ///< PNG image bytes
     ref = 3,  ///< Reference to an item stored outside the control stream
+    file_offer = 4,  ///< File offer manifest (legacy single-file form)
+    file_pull = 5,  ///< File pull request issued by the host pulling a client offer
   };
 
   /**

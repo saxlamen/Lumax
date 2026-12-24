@@ -75,6 +75,16 @@ TEST_F(BlobStoreTest, IdentifierIsAVersionFourUuid) {
   EXPECT_TRUE(std::regex_match(put.id, uuid_shape)) << put.id;
 }
 
+TEST_F(BlobStoreTest, PutWithIdReadsBackUnderTheChosenId) {
+  const auto put = clipboard_blob_store::put_with_id(make_payload(8), "application/octet-stream", "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
+  ASSERT_TRUE(put.ok);
+  EXPECT_EQ(put.id, "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
+
+  const auto get = clipboard_blob_store::get(put.id);
+  ASSERT_TRUE(get.found);
+  EXPECT_EQ(get.bytes.size(), 8U);
+}
+
 TEST_F(BlobStoreTest, UnknownIdentifierIsNotFound) {
   const auto get = clipboard_blob_store::get("00000000-0000-4000-8000-000000000000");
 

@@ -12,6 +12,7 @@
   // standard includes
   #include <algorithm>
   #include <filesystem>
+  #include <fstream>
 
   // platform includes
   #import <AppKit/AppKit.h>
@@ -44,6 +45,22 @@ TEST(ClipboardMacosTextTest, WrittenTextIsReadBackUnchanged) {
   const auto read = platf::clipboard::read_text();
   ASSERT_TRUE(read.has_value());
   EXPECT_EQ(*read, text);
+}
+
+TEST(ClipboardMacosFileTest, CopiedFileUrlReadsBackNameAndBytes) {
+  const auto path = std::filesystem::temp_directory_path() / "lumax-file-offer-test.txt";
+  std::ofstream out {path};
+  out << "file offer";
+  out.close();
+  NSPasteboard *pb = [NSPasteboard generalPasteboard];
+  [pb clearContents];
+  [pb writeObjects:@[[NSURL fileURLWithPath:[NSString stringWithUTF8String:path.string().c_str()]]]];
+
+  const auto read = platf::clipboard::read_file();
+  ASSERT_TRUE(read.has_value());
+  EXPECT_EQ(read->first, "lumax-file-offer-test.txt");
+  const std::string text {read->second.begin(), read->second.end()};
+  EXPECT_EQ(text, "file offer");
 }
 
 TEST(ClipboardMacosTextTest, WritingTextAdvancesTheChangeCountAndMarksTheWriteAsEcho) {

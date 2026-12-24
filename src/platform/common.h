@@ -443,6 +443,18 @@ namespace platf {
      *
      * @return Image bytes when an image is present, otherwise nothing.
      */
+    /**
+     * @brief Read the first copied file from the system clipboard.
+     *
+     * @return File name and bytes when a file URL is present, otherwise nothing.
+     */
+    std::optional<std::pair<std::string, std::vector<std::uint8_t>>> read_file();
+
+    /**
+     * @brief Read image bytes from the system clipboard.
+     *
+     * @return Image bytes when an image is present, otherwise nothing.
+     */
     std::optional<std::vector<std::uint8_t>> read_image();
 
     /**

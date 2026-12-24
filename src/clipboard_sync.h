@@ -90,6 +90,31 @@ namespace clipboard_sync {
   std::vector<std::uint8_t> build_ref(const ref_t &ref);
 
   /**
+   * @brief Legacy single-file offer announced by a kind 4 frame.
+   */
+  struct file_offer_t {
+    std::string id {};  ///< 64-hex identifier of the file bytes.
+    std::string name {};  ///< File name, never containing a slash.
+    std::uint64_t size {};  ///< Declared size of the file bytes.
+  };
+
+  /**
+   * @brief Encode a legacy single-file offer as the JSON payload of a file_offer frame.
+   *
+   * @return UTF-8 JSON bytes.
+   */
+  std::vector<std::uint8_t> build_file_offer(const file_offer_t &offer);
+
+  /**
+   * @brief Decode a legacy single-file offer from a file_offer frame payload.
+   *
+   * @param payload Frame payload bytes.
+   * @param out Decoded offer.
+   * @return True when the payload is a well formed legacy offer.
+   */
+  bool parse_file_offer(std::span<const std::uint8_t> payload, file_offer_t &out);
+
+  /**
    * @brief Decode a reference from a ref frame payload.
    *
    * The payload must be JSON with a usable id and MIME type, a finite non-negative

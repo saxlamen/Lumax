@@ -82,4 +82,50 @@ namespace clipboard_sync {
 
     return true;
   }
+
+  std::vector<std::uint8_t> build_file_offer(const file_offer_t &offer) {
+    const nlohmann::json tree {
+      {"id", offer.id},
+      {"type", "file"},
+      {"name", offer.name},
+      {"size", offer.size},
+      {"download_url", std::string {"/api/v1/file-transfer/"} + offer.id},
+    };
+
+    const std::string text = tree.dump();
+    return std::vector<std::uint8_t> {text.begin(), text.end()};
+  }
+
+  bool parse_file_offer(std::span<const std::uint8_t> payload, file_offer_t &out) {
+    const std::string text {reinterpret_cast<const char *>(payload.data()), payload.size()};
+    const nlohmann::json tree = nlohmann::json::parse(text, nullptr, false);
+    if (tree.is_discarded() || !tree.is_object()) {
+      return false;
+    }
+
+    if (!tree.contains("id") || !tree["id"].is_string() || tree["id"].get<std::string>().size() != 64 || tree["id"].get<std::string>().find_first_not_of("0123456789abcdef") != std::string::npos) {
+      return false;
+    }
+    out.id = tree["id"].get<std::string>();
+
+    if (!tree.contains("type") || !tree["type"].is_string() || tree["type"].get<std::string>() != "file") {
+      return false;
+    }
+
+    if (!tree.contains("name") || !tree["name"].is_string() || tree["name"].get<std::string>().empty() || tree["name"].get<std::string>().find('/') != std::string::npos) {
+      return false;
+    }
+    out.name = tree["name"].get<std::string>();
+
+    if (!tree.contains("size") || !tree["size"].is_number_unsigned()) {
+      return false;
+    }
+    out.size = tree["size"].get<std::uint64_t>();
+
+    if (!tree.contains("download_url") || !tree["download_url"].is_string() || tree["download_url"].get<std::string>() != std::string {"/api/v1/file-transfer/"} + out.id) {
+      return false;
+    }
+
+    return true;
+  }
 }  // namespace clipboard_sync

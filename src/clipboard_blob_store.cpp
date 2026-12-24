@@ -123,6 +123,16 @@ namespace clipboard_blob_store {
   }
 
   put_result_t put(std::vector<std::uint8_t> bytes, std::string mime) {
+    std::string id;
+    try {
+      id = make_id();
+    } catch (const std::exception &) {
+      return {.id = {}, .ok = false, .err = "internal"};
+    }
+    return put_with_id(std::move(bytes), std::move(mime), std::move(id));
+  }
+
+  put_result_t put_with_id(std::vector<std::uint8_t> bytes, std::string mime, std::string id) {
     std::size_t max_blob_bytes;
     {
       const std::lock_guard<std::mutex> lock(g_mutex);
@@ -131,13 +141,6 @@ namespace clipboard_blob_store {
 
     if (bytes.size() > max_blob_bytes) {
       return {.id = {}, .ok = false, .err = "too_large"};
-    }
-
-    std::string id;
-    try {
-      id = make_id();
-    } catch (const std::exception &) {
-      return {.id = std::move(id), .ok = false, .err = "internal"};
     }
 
     const auto now = clock_t::now();

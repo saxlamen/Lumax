@@ -123,6 +123,27 @@ namespace platf::clipboard {
     }
   }
 
+  std::optional<std::pair<std::string, std::vector<std::uint8_t>>> read_file() {
+    @autoreleasepool {
+      NSPasteboard *pb = [NSPasteboard generalPasteboard];
+      for (NSString *type in @[NSPasteboardTypeFileURL, @"public.file-url"]) {
+        if (NSData *data = [pb dataForType:type]) {
+          NSString *path = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+          if (path && ![path isEqualToString:@""]) {
+            NSURL *url = [NSURL URLWithString:path];
+            if (url && [url isFileURL]) {
+              NSData *bytes = [NSData dataWithContentsOfURL:url];
+              if (bytes && [bytes length] > 0) {
+                return std::pair {url.lastPathComponent.UTF8String ? std::string {url.lastPathComponent.UTF8String} : std::string {}, to_bytes(bytes)};
+              }
+            }
+          }
+        }
+      }
+      return std::nullopt;
+    }
+  }
+
   std::optional<std::vector<std::uint8_t>> read_image() {
     @autoreleasepool {
       NSPasteboard *pb = [NSPasteboard generalPasteboard];

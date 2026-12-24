@@ -104,6 +104,8 @@ TEST(ClipboardFrameEncodeTest, EveryPayloadCategoryIsEncodedAndAccepted) {
          clipboard_frame::kind_e::text,
          clipboard_frame::kind_e::png,
          clipboard_frame::kind_e::ref,
+         clipboard_frame::kind_e::file_offer,
+         clipboard_frame::kind_e::file_pull,
        }) {
     std::vector<std::uint8_t> frame;
 

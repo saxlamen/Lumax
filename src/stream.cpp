@@ -1488,6 +1488,9 @@ namespace stream {
       const auto drop = [session](std::string_view reason, std::size_t size) {
         session->clipboard.inbound_dropped.fetch_add(1, std::memory_order_relaxed);
         BOOST_LOG(warning) << "Clipboard sync dropped: "sv << reason << " ("sv << size << " bytes)"sv;
+  #if defined SUNSHINE_TRAY && SUNSHINE_TRAY >= 1
+        system_tray::notify_clipboard_failure(std::format("Clipboard sync failed: {} ({} bytes).", reason, size));
+  #endif
       };
 
       clipboard_frame::frame_t frame;
@@ -1554,6 +1557,12 @@ namespace stream {
         }
 
         drop("unsupported reference mime " + mime, bytes.size());
+        return;
+      }
+
+      if (frame.kind == clipboard_frame::kind_e::file_offer || frame.kind == clipboard_frame::kind_e::file_pull) {
+        // Phase 1 is host to client only; a client offer or pull is Phase 2.
+        drop("inbound file kind (Phase 2)", frame.payload.size());
         return;
       }
 
@@ -1690,11 +1699,23 @@ namespace stream {
             const auto prev_change = last_clipboard_change;
             last_clipboard_change = cc;
             if (!platf::clipboard::is_echo_change(cc)) {
-              // The picture is checked first. A clipboard that carries both an
-              // image and text is usually a copied picture, and text is what an
-              // application adds as a fallback, so preferring text sent the
-              // fallback and dropped the picture every time.
-              if (auto image = platf::clipboard::read_image(); image && !image->empty()) {
+              // A copied file is checked first: it also carries a text fallback,
+              // and sending that would hide the file itself.
+              if (auto file = platf::clipboard::read_file(); file && !file->second.empty()) {
+                if (file->second.size() > clipboard_blob_store::kMaxBlobBytes) {
+  #if defined SUNSHINE_TRAY && SUNSHINE_TRAY >= 1
+                  system_tray::notify_clipboard_failure(std::format("A file of {} bytes is larger than the {} bytes one clipboard item can carry.", file->second.size(), clipboard_blob_store::kMaxBlobBytes));
+  #endif
+                } else {
+                  std::string file_id;
+                  for (const auto byte : crypto::rand(32)) {
+                    file_id += std::format("{:02x}", static_cast<unsigned char>(byte));
+                  }
+                  if (const auto stored = clipboard_blob_store::put_with_id(file->second, "application/octet-stream", file_id); stored.ok) {
+                    broadcast_clipboard(*server->_sessions, clipboard_frame::kind_e::file_offer, clipboard_sync::build_file_offer(clipboard_sync::file_offer_t {file_id, file->first, file->second.size()}), *clipboard_echoes, *clipboard_engine);
+                  }
+                }
+              } else if (auto image = platf::clipboard::read_image(); image && !image->empty()) {
                 broadcast_clipboard(*server->_sessions, clipboard_frame::kind_e::png, *image, *clipboard_echoes, *clipboard_engine);
               } else if (auto text = platf::clipboard::read_text(); text && !text->empty()) {
                 const auto bytes = std::span<const std::uint8_t> {

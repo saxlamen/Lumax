@@ -112,6 +112,16 @@ namespace clipboard_blob_store {
   put_result_t put(std::vector<std::uint8_t> bytes, std::string mime);
 
   /**
+   * @brief Store bytes under a caller-chosen identifier.
+   *
+   * @param bytes Payload to store.
+   * @param mime MIME type recorded alongside the payload.
+   * @param id Caller-chosen identifier, used as-is.
+   * @return The identifier, or a fixed reason word on failure.
+   */
+  put_result_t put_with_id(std::vector<std::uint8_t> bytes, std::string mime, std::string id);
+
+  /**
    * @brief Look up a blob by identifier.
    *
    * @param id Identifier minted by put.
