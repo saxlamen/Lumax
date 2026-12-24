@@ -14,11 +14,13 @@
 
 // standard includes
 #include <algorithm>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <future>
 #include <memory>
 #include <mutex>
+#include <thread>
 #include <tuple>
 
 // platform includes
@@ -56,6 +58,7 @@
 #include "src/platform/macos/permissions.h"
 #include "src/platform/macos/updates.h"
 #include "src/platform/macos/virtual_mic.h"
+#include "src/rtsp.h"
 #include "virtual_display.h"
 
 using namespace std::literals;
@@ -756,7 +759,23 @@ namespace platf {
     using quit_reply_scheduler_t = void (*)(void (^block)());
 
     void default_quit_reply_scheduler(void (^block)()) {
-      dispatch_async(dispatch_get_main_queue(), block);
+      // Wait briefly off the main thread for controlBroadcastThread to finish sending
+      // IDX_TERMINATION (0x80030023) and flushing ENet packets before AppKit calls exit(0).
+      // Stay well below the 3-second force-shutdown trap and the installer's 5-second timeout.
+      void (^copied_block)() = [block copy];
+      dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        const bool had_sessions = rtsp_stream::session_count() > 0;
+        if (had_sessions) {
+          const auto deadline = std::chrono::steady_clock::now() + 1500ms;
+          while (rtsp_stream::session_count() > 0 && std::chrono::steady_clock::now() < deadline) {
+            std::this_thread::sleep_for(25ms);
+          }
+          // Give the control socket flush a brief moment to leave the host.
+          std::this_thread::sleep_for(50ms);
+        }
+        dispatch_async(dispatch_get_main_queue(), copied_block);
+        [copied_block release];
+      });
     }
 
     quit_reply_scheduler_t g_quit_reply_scheduler = default_quit_reply_scheduler;
