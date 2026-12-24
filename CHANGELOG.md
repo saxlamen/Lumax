@@ -8,6 +8,25 @@ adhere to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Lumax 1.0.0 is the first published release, so the categories below describe this fork rather than
 a long release timeline.
 
+## [1.0.12] - 2026-12-24
+
+### Added
+
+- **Bidirectional file transfer with VoidLink over clipboard kinds 4 and 5.** Copying a file on macOS
+  offers it to the client over `/api/v1/file-transfer/<id>`, and sending files or nested folders from
+  VoidLink pulls them in 4 MiB chunks into `~/Downloads/Lumax/` without overwriting existing items
+  (`name (2).ext`). Received items are written to the macOS clipboard as file URLs, and clicking the
+  completion notification reveals them in Finder using native `NSWorkspace` APIs.
+- **Serve `/api/v1/clipboard/blob` aliases** alongside `/clipboard/blob` for large clipboard payloads.
+
+### Fixed
+
+- **Capture full color range when the client requests it** in VideoToolbox streams (#7).
+- **Clean up incomplete file-transfer staging directories** when a transfer is rejected, superseded by a
+  newer offer, or ends on session disconnect.
+- **Set the `UNUserNotificationCenter` delegate during tray initialization** so clicking notifications
+  reliably dispatches callbacks.
+
 ## [1.0.11] - 2026-12-17
 
 ### Fixed
