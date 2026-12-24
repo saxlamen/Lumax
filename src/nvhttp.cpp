@@ -2168,6 +2168,9 @@ namespace nvhttp {
       const auto result = file_transfer::accept_chunk(ticket, std::span<const std::uint8_t> {reinterpret_cast<const std::uint8_t *>(bytes.data()), bytes.size()}, error);
       if (result == file_transfer::result_e::completed) {
         platf::clipboard::write_file_url(file_transfer::destination());
+#if defined SUNSHINE_TRAY && SUNSHINE_TRAY >= 1
+        system_tray::notify_clipboard_failure(std::format("File received: {}", file_transfer::destination()));
+#endif
       }
       if (result != file_transfer::result_e::rejected) {
         resp->write(SimpleWeb::StatusCode::success_ok, "{\"ok\":true}", SimpleWeb::CaseInsensitiveMultimap {{"Content-Type", "application/json"}});
