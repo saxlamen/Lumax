@@ -73,16 +73,6 @@ namespace file_transfer {
   result_e accept_chunk(const std::string &ticket, std::span<const std::uint8_t> bytes, std::string_view error);
 
   /**
-   * @brief Whether the host has pasted the offered file (paste trigger).
-   */
-  bool paste_seen();
-
-  /**
-   * @brief Mark the offer as pasted, so the next pull may be sent.
-   */
-  void set_paste_seen();
-
-  /**
    * @brief Forget the awaiting ticket after a failed send.
    */
   void clear_awaiting();

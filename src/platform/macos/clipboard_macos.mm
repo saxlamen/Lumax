@@ -147,34 +147,6 @@ namespace platf::clipboard {
     }
   }
 
-  bool write_file_promise(std::string_view name) {
-    @autoreleasepool {
-      NSString *ns_name = [[NSString alloc] initWithBytes:name.data() length:name.size() encoding:NSUTF8StringEncoding];
-      if (!ns_name) {
-        return false;
-      }
-      NSPasteboard *pb = [NSPasteboard generalPasteboard];
-      [pb clearContents];
-      NSPasteboardItem *item = [[NSPasteboardItem alloc] init];
-      [item setContentsProviderForType:NSPasteboardTypeFileURL
-                               options:0
-                         providerBlock:^(NSPasteboardType type, void (^completion)(NSData *_Nullable)) {
-                           file_transfer::set_paste_seen();
-                           const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
-                           while (file_transfer::destination().empty() && std::chrono::steady_clock::now() < deadline) {
-                             std::this_thread::sleep_for(std::chrono::milliseconds(100));
-                           }
-                           const std::string dest = file_transfer::destination();
-                           if (dest.empty()) {
-                             completion(nil);
-                             return;
-                           }
-                           completion([[NSURL fileURLWithPath:[NSString stringWithUTF8String:dest.c_str()]].absoluteString dataUsingEncoding:NSUTF8StringEncoding]);
-                         }];
-      return [pb writeItems:@[item]];
-    }
-  }
-
   bool write_file_url(std::string_view path) {
     @autoreleasepool {
       NSString *ns_path = [[NSString alloc] initWithBytes:path.data() length:path.size() encoding:NSUTF8StringEncoding];

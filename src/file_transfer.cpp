@@ -27,7 +27,6 @@ namespace file_transfer {
     std::uint64_t g_offset {};
     std::uint64_t g_expected {};
     bool g_awaiting {};
-    bool g_paste_seen {};
     bool g_complete {};
     std::filesystem::path g_destination {};
 
@@ -42,7 +41,6 @@ namespace file_transfer {
       g_offset = 0;
       g_expected = 0;
       g_awaiting = false;
-      g_paste_seen = false;
       g_complete = false;
       g_destination.clear();
     }
@@ -85,8 +83,11 @@ namespace file_transfer {
     }
     reset_locked();
     g_offer = offer;
-    g_temp = std::filesystem::temp_directory_path() / ("lumax-file-" + offer.id);
-    std::filesystem::remove(g_temp);
+    std::error_code ec;
+    const auto folder = std::filesystem::path {std::getenv("HOME") ? std::getenv("HOME") : "."} / "Downloads" / "Lumax";
+    std::filesystem::create_directories(folder, ec);
+    g_temp = folder / (".lumax-file-" + offer.id);
+    std::filesystem::remove(g_temp, ec);
     return true;
   }
 
@@ -128,8 +129,9 @@ namespace file_transfer {
   result_e accept_chunk(const std::string &ticket, std::span<const std::uint8_t> bytes, std::string_view error) {
     std::lock_guard lock(g_mutex);
     if (g_offer.id.empty() || !g_awaiting || ticket != g_ticket || !error.empty() || bytes.size() != g_expected) {
-      g_awaiting = false;
-      g_ticket.clear();
+      std::error_code ec;
+      std::filesystem::remove(g_temp, ec);
+      reset_locked();
       return result_e::rejected;
     }
     g_awaiting = false;
@@ -158,16 +160,6 @@ namespace file_transfer {
     }
     g_complete = true;
     return result_e::completed;
-  }
-
-  bool paste_seen() {
-    const std::lock_guard lock(g_mutex);
-    return g_paste_seen;
-  }
-
-  void set_paste_seen() {
-    const std::lock_guard lock(g_mutex);
-    g_paste_seen = true;
   }
 
   void clear_awaiting() {

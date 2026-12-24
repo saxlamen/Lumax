@@ -2151,6 +2151,9 @@ namespace nvhttp {
     https_server.resource["^/clipboard/blob$"]["POST"] = [](auto resp, auto req) {
       clipboard_blob_upload<SunshineHTTPS>(std::move(resp), std::move(req));
     };
+    https_server.resource["^/api/v1/clipboard/blob$"]["POST"] = [](auto resp, auto req) {
+      clipboard_blob_upload<SunshineHTTPS>(std::move(resp), std::move(req));
+    };
     https_server.resource["^/clipboard/blob/([^/]+)$"]["GET"] = clipboard_blob_get;
     https_server.resource["^/api/v1/clipboard/blob/([^/]+)$"]["GET"] = clipboard_blob_get;
     https_server.resource["^/api/v1/file-transfer/([^/]+)$"]["GET"] = clipboard_blob_get;
