@@ -31,6 +31,7 @@
 #include "config.h"
 #include "display_device.h"
 #include "file_handler.h"
+#include "file_transfer.h"
 #include "globals.h"
 #include "httpcommon.h"
 #include "logging.h"
@@ -2153,6 +2154,24 @@ namespace nvhttp {
     https_server.resource["^/clipboard/blob/([^/]+)$"]["GET"] = clipboard_blob_get;
     https_server.resource["^/api/v1/file-transfer/([^/]+)$"]["GET"] = clipboard_blob_get;
     https_server.resource["^/api/v1/file-transfer/([^/]+)/([^/]+)$"]["GET"] = clipboard_blob_get;
+    https_server.resource["^/api/v1/file-transfer/chunk/([^/]+)$"]["POST"] = [](auto resp, auto req) {
+      const std::string ticket = req->path_match.size() >= 2 ? req->path_match[1].str() : std::string {};
+      const auto error_header = req->header.find("X-File-Transfer-Error");
+      const std::string error = error_header != req->header.end() ? error_header->second : std::string {};
+      std::ostringstream body;
+      body << req->content.rdbuf();
+      const std::string bytes = body.str();
+      if (file_transfer::accept_chunk(ticket, std::span<const std::uint8_t> {reinterpret_cast<const std::uint8_t *>(bytes.data()), bytes.size()}, error)) {
+        platf::clipboard::write_file_url(file_transfer::destination());
+        resp->write(SimpleWeb::StatusCode::success_ok, "{\"ok\":true}", SimpleWeb::CaseInsensitiveMultimap {{"Content-Type", "application/json"}});
+      } else {
+#if defined SUNSHINE_TRAY && SUNSHINE_TRAY >= 1
+        system_tray::notify_clipboard_failure("A file transfer chunk did not match the pull request.");
+#endif
+        resp->write(SimpleWeb::StatusCode::client_error_bad_request, "{\"ok\":false}", SimpleWeb::CaseInsensitiveMultimap {{"Content-Type", "application/json"}});
+      }
+      resp->close_connection_after_response = true;
+    };
     https_server.resource["^/actions/clipboard$"]["GET"] = [](auto resp, auto req) {
       actions_get_clipboard<SunshineHTTPS>(resp, req);
     };

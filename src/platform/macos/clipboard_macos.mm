@@ -144,6 +144,22 @@ namespace platf::clipboard {
     }
   }
 
+  bool write_file_url(std::string_view path) {
+    @autoreleasepool {
+      NSString *ns_path = [[NSString alloc] initWithBytes:path.data() length:path.size() encoding:NSUTF8StringEncoding];
+      if (!ns_path) {
+        return false;
+      }
+      NSPasteboard *pb = [NSPasteboard generalPasteboard];
+      [pb clearContents];
+      const BOOL ok = [pb writeObjects:@[[NSURL fileURLWithPath:ns_path]]];
+      if (ok) {
+        g_last_written_change_count.store(static_cast<std::int64_t>([pb changeCount]), std::memory_order_relaxed);
+      }
+      return ok == YES;
+    }
+  }
+
   std::optional<std::vector<std::uint8_t>> read_image() {
     @autoreleasepool {
       NSPasteboard *pb = [NSPasteboard generalPasteboard];

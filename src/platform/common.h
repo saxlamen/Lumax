@@ -464,6 +464,14 @@ namespace platf {
      * @return True on success.
      */
     bool write_image(std::span<const std::uint8_t> image);
+
+    /**
+     * @brief Write a file URL to the system clipboard.
+     *
+     * @param path Path of the file to expose.
+     * @return True on success.
+     */
+    bool write_file_url(std::string_view path);
   }  // namespace clipboard
 
   namespace platform_caps {

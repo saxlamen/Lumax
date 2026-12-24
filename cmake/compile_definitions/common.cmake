@@ -99,6 +99,8 @@ set(SUNSHINE_TARGET_FILES
         "${CMAKE_SOURCE_DIR}/src/clipboard_frame.h"
         "${CMAKE_SOURCE_DIR}/src/clipboard_sync.cpp"
         "${CMAKE_SOURCE_DIR}/src/clipboard_sync.h"
+        "${CMAKE_SOURCE_DIR}/src/file_transfer.cpp"
+        "${CMAKE_SOURCE_DIR}/src/file_transfer.h"
         "${CMAKE_SOURCE_DIR}/src/utility.h"
         "${CMAKE_SOURCE_DIR}/src/uuid.h"
         "${CMAKE_SOURCE_DIR}/src/config.h"
