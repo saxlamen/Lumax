@@ -522,6 +522,8 @@
     "hdr_max_fall_macos_desc": "Maximum frame average light level in cd/m2 for HDR10 metadata. -1 and 0 both leave the side data out of the stream.",
     "virtual_display": "Virtual Display (macOS)",
     "virtual_display_desc": "Automatically create a virtual display matching the client's requested resolution and refresh rate.",
+    "virtual_display_hidpi": "Virtual Display HiDPI (macOS)",
+    "virtual_display_hidpi_desc": "Run the virtual display at 2x scale.",
     "show_cursor": "Show Cursor",
     "show_cursor_desc": "Include the mouse cursor in the captured stream.",
     "macos_smooth_scrolling": "macOS Smooth Scrolling",

@@ -54,6 +54,12 @@ namespace platf::macos::vd_launchagent {
   std::filesystem::path keep_main_state_path();
 
   /**
+   * @brief Return the path to the persisted virtual display scale state file.
+   * @return Path to `~/Library/Application Support/Lumax/vd_hidpi.txt`, or empty if home is unavailable.
+   */
+  std::filesystem::path hidpi_state_path();
+
+  /**
    * @brief Return the path to the persisted virtual display active state file.
    * @return Path to `~/Library/Application Support/Lumax/vd_active.txt`, or empty if home is unavailable.
    */
@@ -122,6 +128,13 @@ namespace platf::macos::vd_launchagent {
    * @param path Target state file path.
    */
   void save_keep_main(bool keep_main, const std::filesystem::path &path = keep_main_state_path());
+
+  /**
+   * @brief Persist whether virtual displays run at 2x scale.
+   * @param hidpi True to create virtual displays at 2x scale.
+   * @param path Target state file path.
+   */
+  void save_hidpi(bool hidpi, const std::filesystem::path &path = hidpi_state_path());
 
   /**
    * @brief Load whether the persistent virtual display should remain the main display.

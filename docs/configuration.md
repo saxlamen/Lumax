@@ -1824,6 +1824,30 @@ consent prompt for directory ACLs, so the Web UI shows setup steps for correctin
     </tr>
 </table>
 
+### virtual_display_hidpi
+
+<table>
+    <tr>
+        <td>Description</td>
+        <td colspan="2">
+            Run the virtual display at 2x scale. The streamed resolution stays the same.
+            @note{macOS only. Applies the next time the virtual display is created.}
+        </td>
+    </tr>
+    <tr>
+        <td>Default</td>
+        <td colspan="2">@code{}
+            disabled
+            @endcode</td>
+    </tr>
+    <tr>
+        <td>Example</td>
+        <td colspan="2">@code{}
+            virtual_display_hidpi = enabled
+            @endcode</td>
+    </tr>
+</table>
+
 ### show_cursor
 
 <table>

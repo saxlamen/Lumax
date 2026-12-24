@@ -242,6 +242,7 @@ namespace config {
     int max_bitrate;  ///< Maximum bitrate ceiling in kbps for bitrate requested from the client.
     double minimum_fps_target;  ///< Lowest framerate that will be used when streaming. Range 0-1000, 0 = half of client's requested framerate.
     std::string virtual_display;  ///< "enabled" or "disabled" — whether to create on-demand virtual displays (macOS only).
+    bool virtual_display_hidpi;  ///< Whether virtual displays run at 2x scale (macOS only).
     bool show_cursor;  ///< Whether to show the cursor in the captured stream.
   };
 

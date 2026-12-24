@@ -796,6 +796,7 @@ namespace config {
     0,  // max_bitrate
     0,  // minimum_fps_target (0 = framerate)
     "enabled"s,  // virtual_display
+    false,  // virtual_display_hidpi
     true,  // show_cursor
   };
 
@@ -1820,6 +1821,7 @@ namespace config {
     int_f(vars, "max_bitrate", video.max_bitrate);
     double_between_f(vars, "minimum_fps_target", video.minimum_fps_target, {0.0, 1000.0});
     string_f(vars, "virtual_display", video.virtual_display);
+    bool_f(vars, "virtual_display_hidpi", video.virtual_display_hidpi);
     bool_f(vars, "show_cursor", video.show_cursor);
 
     path_f(vars, "pkey", nvhttp.pkey);

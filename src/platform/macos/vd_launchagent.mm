@@ -120,6 +120,33 @@ namespace platf::macos::vd_launchagent {
       }
       return -1;
     }
+
+    /**
+     * @brief Write a boolean state file.
+     * @param value Flag to persist.
+     * @param path Target state file path.
+     */
+    void save_flag(bool value, const std::filesystem::path &path) {
+      if (path.empty()) {
+        return;
+      }
+
+      std::error_code ec;
+      if (path.has_parent_path()) {
+        std::filesystem::create_directories(path.parent_path(), ec);
+        if (ec) {
+          BOOST_LOG(error) << "vd_launchagent: failed to create state directory: " << ec.message();
+          return;
+        }
+      }
+
+      std::ofstream out(path, std::ios::binary | std::ios::trunc);
+      if (!out.is_open()) {
+        BOOST_LOG(error) << "vd_launchagent: failed to open state file for writing: " << path;
+        return;
+      }
+      out << (value ? "1\n" : "0\n");
+    }
   }  // namespace
 
   bool display_mode_t::valid() const noexcept {
@@ -156,6 +183,14 @@ namespace platf::macos::vd_launchagent {
       return {};
     }
     return home / "Library" / "Application Support" / "Lumax" / "vd_keep_main.txt";
+  }
+
+  std::filesystem::path hidpi_state_path() {
+    const auto home = home_dir();
+    if (home.empty()) {
+      return {};
+    }
+    return home / "Library" / "Application Support" / "Lumax" / "vd_hidpi.txt";
   }
 
   std::filesystem::path active_state_path() {
@@ -361,25 +396,11 @@ namespace platf::macos::vd_launchagent {
   }
 
   void save_keep_main(bool keep_main, const std::filesystem::path &path) {
-    if (path.empty()) {
-      return;
-    }
+    save_flag(keep_main, path);
+  }
 
-    std::error_code ec;
-    if (path.has_parent_path()) {
-      std::filesystem::create_directories(path.parent_path(), ec);
-      if (ec) {
-        BOOST_LOG(error) << "vd_launchagent: failed to create state directory: " << ec.message();
-        return;
-      }
-    }
-
-    std::ofstream out(path, std::ios::binary | std::ios::trunc);
-    if (!out.is_open()) {
-      BOOST_LOG(error) << "vd_launchagent: failed to open keep-main state file for writing: " << path;
-      return;
-    }
-    out << (keep_main ? "1\n" : "0\n");
+  void save_hidpi(bool hidpi, const std::filesystem::path &path) {
+    save_flag(hidpi, path);
   }
 
   bool load_keep_main(const std::filesystem::path &path) {

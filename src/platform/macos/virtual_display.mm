@@ -32,6 +32,7 @@
 
 // local includes
 #include "lumax_version.h"
+#include "src/config.h"
 #include "src/platform/macos/vd_launchagent.h"
 #include "virtual_display.h"
 
@@ -320,6 +321,7 @@ uint32_t virtual_display_create(int width, int height, int fps) {
   vd_kept_for_active = false;
 
   platf::macos::vd_launchagent::save_last_mode(width, height, fps);
+  platf::macos::vd_launchagent::save_hidpi(config::video.virtual_display_hidpi);
 
   const bool persistent = platf::macos::vd_launchagent::is_persistent_enabled();
   uint32_t d_id = 0;

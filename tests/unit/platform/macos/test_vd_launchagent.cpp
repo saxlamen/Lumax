@@ -51,6 +51,7 @@ TEST(VdLaunchAgentTest, PathsAreNonEmptyWithExpectedFilenames) {
   const auto sock = vd_la::socket_path();
   const auto state = vd_la::mode_state_path();
   const auto keep_main = vd_la::keep_main_state_path();
+  const auto hidpi = vd_la::hidpi_state_path();
   const auto active_state = vd_la::active_state_path();
   const auto log = vd_la::log_path();
 
@@ -69,6 +70,10 @@ TEST(VdLaunchAgentTest, PathsAreNonEmptyWithExpectedFilenames) {
   EXPECT_FALSE(keep_main.empty());
   EXPECT_EQ(keep_main.filename(), "vd_keep_main.txt");
   EXPECT_EQ(keep_main.parent_path().filename(), "Lumax");
+
+  EXPECT_FALSE(hidpi.empty());
+  EXPECT_EQ(hidpi.filename(), "vd_hidpi.txt");
+  EXPECT_EQ(hidpi.parent_path().filename(), "Lumax");
 
   EXPECT_FALSE(active_state.empty());
   EXPECT_EQ(active_state.filename(), "vd_active.txt");
@@ -208,6 +213,20 @@ TEST(VdLaunchAgentTest, SaveAndLoadKeepMainRoundtrip) {
 
   vd_la::save_keep_main(false, state_file);
   EXPECT_FALSE(vd_la::load_keep_main(state_file));
+}
+
+TEST(VdLaunchAgentTest, SaveHidpiWritesFlag) {
+  TempDir tmp;
+  const auto state_file = tmp.path / "nested" / "vd_hidpi.txt";
+  std::string value;
+
+  vd_la::save_hidpi(true, state_file);
+  std::ifstream(state_file) >> value;
+  EXPECT_EQ(value, "1");
+
+  vd_la::save_hidpi(false, state_file);
+  std::ifstream(state_file) >> value;
+  EXPECT_EQ(value, "0");
 }
 
 TEST(VdLaunchAgentTest, LoadKeepMainHandlesMissingAndInvalidFiles) {

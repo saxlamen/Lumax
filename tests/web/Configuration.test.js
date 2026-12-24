@@ -315,6 +315,7 @@ describe('web configuration layout optimization', () => {
 
     const html = wrapper.html()
     expect(html.indexOf('id="virtual_display"')).toBeLessThan(html.indexOf('id="audio_sink"'))
+    expect(html.indexOf('id="virtual_display_hidpi"')).toBeLessThan(html.indexOf('id="audio_sink"'))
     expect(html.indexOf('id="show_cursor"')).toBeLessThan(html.indexOf('id="audio_sink"'))
     expect(html).not.toContain('Soundflower')
     expect(html).toContain('BlackHole')

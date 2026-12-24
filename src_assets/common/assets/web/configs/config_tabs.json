@@ -41,6 +41,7 @@
       "max_stream_resolution": "",
       "minimum_fps_target": 0,
       "virtual_display": "enabled",
+      "virtual_display_hidpi": "disabled",
       "show_cursor": "enabled"
     }
   },

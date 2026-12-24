@@ -346,6 +346,14 @@ static void destroyActiveDisplay(void) {
 }
 
 /**
+ * @brief Check whether virtual displays run at 2x scale.
+ */
+static BOOL isHiDPIEnabled(void) {
+  NSString *path = [NSString stringWithFormat:@"%s/Library/Application Support/Lumax/vd_hidpi.txt", getenv("HOME")];
+  return [[NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil] hasPrefix:@"1"];
+}
+
+/**
  * @brief Create, configure, and activate a CGVirtualDisplay.
  *
  * Must be called on the main thread/queue. Updates global active display state on success.
@@ -491,7 +499,7 @@ static uint32_t createAndActivateDisplay(int width, int height, int fps, BOOL ma
     forceExtendMode(resultID, width);
   }
 
-  // Step 3: Switch to native resolution (1x scale) mode only if macOS did not
+  // Step 3: Switch to the native resolution at the configured scale only if macOS did not
   // already restore a user-selected scaled mode (e.g. 1280x960 HiDPI).
   {
     CGDisplayModeRef currentMode = CGDisplayCopyDisplayMode(resultID);
@@ -506,6 +514,7 @@ static uint32_t createAndActivateDisplay(int width, int height, int fps, BOOL ma
     if (hasRestoredCustomMode) {
       fprintf(stderr, "[vd_helper] Preserving macOS-restored mode %zux%zu\n", curW, curH);
     } else {
+      const int scale = isHiDPIEnabled() ? 2 : 1;
       NSDictionary *opts = @{(NSString *) kCGDisplayShowDuplicateLowResolutionModes: @YES};
       CFArrayRef allModes = CGDisplayCopyAllDisplayModes(resultID, (CFDictionaryRef) opts);
       if (allModes) {
@@ -517,17 +526,16 @@ static uint32_t createAndActivateDisplay(int width, int height, int fps, BOOL ma
           size_t lh = CGDisplayModeGetHeight(m);
           size_t pw = CGDisplayModeGetPixelWidth(m);
           size_t ph = CGDisplayModeGetPixelHeight(m);
-          // Find the 1x native mode matching our requested resolution
-          if ((int) lw == width && (int) lh == height && pw == lw && ph == lh) {
+          if ((int) pw == width && (int) ph == height && (int) lw == width / scale && (int) lh == height / scale) {
             nativeMode = m;
             break;
           }
         }
         if (nativeMode) {
           CGError modeErr = CGDisplaySetDisplayMode(resultID, nativeMode, NULL);
-          fprintf(stderr, "[vd_helper] Switched to native %dx%d (1x scale): %d\n", width, height, modeErr);
+          fprintf(stderr, "[vd_helper] Switched to native %dx%d (%dx scale): %d\n", width, height, scale, modeErr);
         } else {
-          fprintf(stderr, "[vd_helper] Native %dx%d mode not found, staying at retina 2x\n", width, height);
+          fprintf(stderr, "[vd_helper] Native %dx%d mode not found at %dx scale\n", width, height, scale);
         }
         CFRelease(allModes);
       }
