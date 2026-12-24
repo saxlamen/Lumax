@@ -180,6 +180,10 @@ TEST(DisplayHelpers, FillBlackZeroFillsPackedFormats) {
 TEST(DisplayHelpers, FilledBuffersConvertToRgbBlack) {
   expect_converts_to_black(kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange);
   expect_converts_to_black(kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange);
+  expect_converts_to_black(kCVPixelFormatType_420YpCbCr8BiPlanarFullRange);
+  expect_converts_to_black(kCVPixelFormatType_420YpCbCr10BiPlanarFullRange);
+  expect_converts_to_black(kCVPixelFormatType_444YpCbCr8BiPlanarFullRange);
+  expect_converts_to_black(kCVPixelFormatType_444YpCbCr10BiPlanarFullRange);
 }
 
 TEST(DisplayHelpers, ScaledDisplayKeepsPhysicalSizeAndUsesLogicalBounds) {

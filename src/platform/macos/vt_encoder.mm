@@ -462,29 +462,15 @@ namespace {
      * @brief Bind the device to the capture display and select the capture pixel format.
      *
      * @param pix_fmt Sunshine pixel format to capture and encode.
+     * @param full_range Whether to capture full-range YUV.
      * @param resolution_fn Callback that resizes the capture output.
      * @param pixel_format_fn Callback that selects the capture pixel format.
      * @return 0 on success.
      */
-    int init(platf::pix_fmt_e pix_fmt, platf::vt::resolution_fn_t resolution_fn, const platf::vt::pixel_format_fn_t &pixel_format_fn) {
+    int init(platf::pix_fmt_e pix_fmt, bool full_range, platf::vt::resolution_fn_t resolution_fn, const platf::vt::pixel_format_fn_t &pixel_format_fn) {
       this->resolution_fn = std::move(resolution_fn);
       // Must happen before capture starts; the capture backend snapshots it when the stream is created
-      OSType cv_fmt;
-      switch (pix_fmt) {
-        case platf::pix_fmt_e::p010:
-          cv_fmt = kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange;
-          break;
-        case platf::pix_fmt_e::yuv444p16:
-          cv_fmt = kCVPixelFormatType_444YpCbCr10BiPlanarVideoRange;
-          break;
-        case platf::pix_fmt_e::yuv444p:
-          cv_fmt = kCVPixelFormatType_444YpCbCr8BiPlanarVideoRange;
-          break;
-        default:
-          cv_fmt = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange;
-          break;
-      }
-      pixel_format_fn(cv_fmt);
+      pixel_format_fn(platf::vt::capture_pixel_format(pix_fmt, full_range));
       return 0;
     }
 
@@ -679,14 +665,27 @@ namespace platf::vt {
     return std::min(framerate, level_limit);
   }
 
-  std::unique_ptr<vt_encode_device_t> make_encode_device(pix_fmt_e pix_fmt, resolution_fn_t resolution_fn, const pixel_format_fn_t &pixel_format_fn) {
+  OSType capture_pixel_format(pix_fmt_e pix_fmt, bool full_range) {
+    switch (pix_fmt) {
+      case pix_fmt_e::p010:
+        return full_range ? kCVPixelFormatType_420YpCbCr10BiPlanarFullRange : kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange;
+      case pix_fmt_e::yuv444p16:
+        return full_range ? kCVPixelFormatType_444YpCbCr10BiPlanarFullRange : kCVPixelFormatType_444YpCbCr10BiPlanarVideoRange;
+      case pix_fmt_e::yuv444p:
+        return full_range ? kCVPixelFormatType_444YpCbCr8BiPlanarFullRange : kCVPixelFormatType_444YpCbCr8BiPlanarVideoRange;
+      default:
+        return full_range ? kCVPixelFormatType_420YpCbCr8BiPlanarFullRange : kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange;
+    }
+  }
+
+  std::unique_ptr<vt_encode_device_t> make_encode_device(pix_fmt_e pix_fmt, bool full_range, resolution_fn_t resolution_fn, const pixel_format_fn_t &pixel_format_fn) {
     if (pix_fmt != pix_fmt_e::nv12 && pix_fmt != pix_fmt_e::p010 && pix_fmt != pix_fmt_e::yuv444p && pix_fmt != pix_fmt_e::yuv444p16) {
       BOOST_LOG(error) << "Unsupported pixel format for the VideoToolbox encoder"sv;
       return nullptr;
     }
 
     auto device = std::make_unique<::vt_encode_device>();
-    if (device->init(pix_fmt, std::move(resolution_fn), pixel_format_fn)) {
+    if (device->init(pix_fmt, full_range, std::move(resolution_fn), pixel_format_fn)) {
       return nullptr;
     }
     return device;

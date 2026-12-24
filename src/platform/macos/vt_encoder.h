@@ -79,12 +79,22 @@ namespace platf::vt {
   int expected_frame_rate(CMVideoCodecType codec, int width, int height, int framerate);
 
   /**
+   * @brief Select the CoreVideo capture format for a Sunshine pixel format.
+   *
+   * @param pix_fmt Sunshine pixel format to capture and encode.
+   * @param full_range Whether to capture full-range YUV.
+   * @return Matching CVPixelFormatType.
+   */
+  OSType capture_pixel_format(pix_fmt_e pix_fmt, bool full_range);
+
+  /**
    * @brief Create a native VideoToolbox encode device bound to the capture display.
    *
    * @param pix_fmt Sunshine pixel format to capture and encode.
+   * @param full_range Whether to capture full-range YUV.
    * @param resolution_fn Callback that resizes the capture output.
    * @param pixel_format_fn Callback that selects the capture pixel format; invoked before capture starts.
    * @return Constructed encode device object, or null on failure.
    */
-  std::unique_ptr<vt_encode_device_t> make_encode_device(pix_fmt_e pix_fmt, resolution_fn_t resolution_fn, const pixel_format_fn_t &pixel_format_fn);
+  std::unique_ptr<vt_encode_device_t> make_encode_device(pix_fmt_e pix_fmt, bool full_range, resolution_fn_t resolution_fn, const pixel_format_fn_t &pixel_format_fn);
 }  // namespace platf::vt

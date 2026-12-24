@@ -326,15 +326,27 @@ TEST(VTEncoder, MakeEncodeDeviceAcceptsYuv444Formats) {
   };
 
   // yuv444p (8-bit 4:4:4) should map to kCVPixelFormatType_444YpCbCr8BiPlanarVideoRange
-  auto dev_8 = platf::vt::make_encode_device(platf::pix_fmt_e::yuv444p, resolution_fn, pixel_format_fn);
+  auto dev_8 = platf::vt::make_encode_device(platf::pix_fmt_e::yuv444p, false, resolution_fn, pixel_format_fn);
   EXPECT_NE(dev_8, nullptr);
   EXPECT_EQ(received_format, static_cast<int>(kCVPixelFormatType_444YpCbCr8BiPlanarVideoRange));
 
   // yuv444p16 (10-bit 4:4:4) should map to kCVPixelFormatType_444YpCbCr10BiPlanarVideoRange
   received_format = 0;
-  auto dev_10 = platf::vt::make_encode_device(platf::pix_fmt_e::yuv444p16, resolution_fn, pixel_format_fn);
+  auto dev_10 = platf::vt::make_encode_device(platf::pix_fmt_e::yuv444p16, false, resolution_fn, pixel_format_fn);
   EXPECT_NE(dev_10, nullptr);
   EXPECT_EQ(received_format, static_cast<int>(kCVPixelFormatType_444YpCbCr10BiPlanarVideoRange));
+}
+
+TEST(VTEncoder, CapturePixelFormatFollowsRequestedRange) {
+  using platf::pix_fmt_e;
+  using platf::vt::capture_pixel_format;
+
+  EXPECT_EQ(capture_pixel_format(pix_fmt_e::nv12, false), kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange);
+  EXPECT_EQ(capture_pixel_format(pix_fmt_e::nv12, true), kCVPixelFormatType_420YpCbCr8BiPlanarFullRange);
+  EXPECT_EQ(capture_pixel_format(pix_fmt_e::p010, false), kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange);
+  EXPECT_EQ(capture_pixel_format(pix_fmt_e::p010, true), kCVPixelFormatType_420YpCbCr10BiPlanarFullRange);
+  EXPECT_EQ(capture_pixel_format(pix_fmt_e::yuv444p, true), kCVPixelFormatType_444YpCbCr8BiPlanarFullRange);
+  EXPECT_EQ(capture_pixel_format(pix_fmt_e::yuv444p16, true), kCVPixelFormatType_444YpCbCr10BiPlanarFullRange);
 }
 
 TEST(VTEncoder, MakeEncodeDeviceRejectsUnknownFormat) {
@@ -342,7 +354,7 @@ TEST(VTEncoder, MakeEncodeDeviceRejectsUnknownFormat) {
   };
   auto pixel_format_fn = [](int) {
   };
-  auto dev = platf::vt::make_encode_device(platf::pix_fmt_e::unknown, resolution_fn, pixel_format_fn);
+  auto dev = platf::vt::make_encode_device(platf::pix_fmt_e::unknown, false, resolution_fn, pixel_format_fn);
   EXPECT_EQ(dev, nullptr);
 }
 #endif

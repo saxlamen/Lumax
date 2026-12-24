@@ -31,6 +31,11 @@ namespace platf::display_helpers {
         // x420 stores each 10-bit sample in the high bits of a 16-bit word.
         const auto value = static_cast<std::uint16_t>((plane == 0 ? 64 : 512) << 6);
         std::fill_n(static_cast<std::uint16_t *>(base), bytes / sizeof(std::uint16_t), value);
+      } else if (format == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange || format == kCVPixelFormatType_444YpCbCr8BiPlanarFullRange) {
+        std::memset(base, plane == 0 ? 0 : 128, bytes);
+      } else if (format == kCVPixelFormatType_420YpCbCr10BiPlanarFullRange || format == kCVPixelFormatType_444YpCbCr10BiPlanarFullRange) {
+        const auto value = static_cast<std::uint16_t>((plane == 0 ? 0 : 512) << 6);
+        std::fill_n(static_cast<std::uint16_t *>(base), bytes / sizeof(std::uint16_t), value);
       } else {
         std::memset(base, 0, bytes);
       }
