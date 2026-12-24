@@ -4,14 +4,12 @@
  */
 // standard includes
 #include <atomic>
-#include <chrono>
 #include <cstdint>
 #include <cstring>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
-#include <thread>
 #include <vector>
 
 // platform includes
@@ -19,7 +17,6 @@
 #import <Foundation/Foundation.h>
 
 // local includes
-#include "src/file_transfer.h"
 #include "src/platform/common.h"
 
 namespace platf::clipboard {

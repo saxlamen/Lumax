@@ -64,5 +64,38 @@ TEST(FileTransferPullTest, PullCapsAtFourMiBAndChunkCompletes) {
   EXPECT_EQ(file_transfer::accept_chunk(second_ticket, std::vector<std::uint8_t>(1048577, 'y'), ""), file_transfer::result_e::completed);
   EXPECT_FALSE(file_transfer::destination().empty());
   EXPECT_FALSE(file_transfer::active());
-  EXPECT_FALSE(std::filesystem::exists(std::filesystem::temp_directory_path() / "lumax-file-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"));
+  EXPECT_FALSE(std::filesystem::exists(std::filesystem::path {std::getenv("HOME")} / "Downloads" / "Lumax" / ".lumax-file-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"));
+}
+
+TEST(FileTransferPullTest, ErrorHeaderResetsTheTransfer) {
+  ASSERT_TRUE(file_transfer::store_offer(clipboard_sync::file_offer_t {"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "pull.txt", 5}));
+  const auto pull = file_transfer::next_pull();
+  ASSERT_TRUE(pull.has_value());
+  const auto text = std::string {pull->begin(), pull->end()};
+  const auto ticket = text.substr(text.find("\"ticket\":\"") + 10, 32);
+  EXPECT_EQ(file_transfer::accept_chunk(ticket, std::vector<std::uint8_t>(5, 'x'), "gone"), file_transfer::result_e::rejected);
+  EXPECT_FALSE(file_transfer::active());
+}
+
+TEST(FileTransferPullTest, WrongTicketKeepsTheTransferAlive) {
+  ASSERT_TRUE(file_transfer::store_offer(clipboard_sync::file_offer_t {"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "pull.txt", 5}));
+  const auto pull = file_transfer::next_pull();
+  ASSERT_TRUE(pull.has_value());
+  EXPECT_EQ(file_transfer::accept_chunk("00000000000000000000000000000000", std::vector<std::uint8_t>(5, 'x'), ""), file_transfer::result_e::rejected);
+  EXPECT_TRUE(file_transfer::active());
+}
+
+TEST(FileTransferPullTest, ShortChunkIsRejected) {
+  ASSERT_TRUE(file_transfer::store_offer(clipboard_sync::file_offer_t {"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "pull.txt", 5}));
+  const auto pull = file_transfer::next_pull();
+  ASSERT_TRUE(pull.has_value());
+  const auto text = std::string {pull->begin(), pull->end()};
+  const auto ticket = text.substr(text.find("\"ticket\":\"") + 10, 32);
+  EXPECT_EQ(file_transfer::accept_chunk(ticket, std::vector<std::uint8_t>(4, 'x'), ""), file_transfer::result_e::rejected);
+  EXPECT_FALSE(file_transfer::active());
+}
+
+TEST(FileTransferOfferTest, DotNameIsRejected) {
+  clipboard_sync::file_offer_t offer;
+  EXPECT_FALSE(file_transfer::parse_offer(bytes_of(R"({"id":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","version":2,"type":"files","files":[{"path":"..","size":5,"dir":false}],"total_size":5})"), offer));
 }

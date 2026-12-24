@@ -68,7 +68,7 @@ namespace file_transfer {
       return false;
     }
     const auto &entry = tree["files"][0];
-    if (!entry.is_object() || !entry.contains("path") || !entry["path"].is_string() || entry["path"].get<std::string>().empty() || entry["path"].get<std::string>().find('/') != std::string::npos || (entry.contains("dir") && entry["dir"].is_boolean() && entry["dir"].get<bool>()) || !entry.contains("size") || !entry["size"].is_number_unsigned()) {
+    if (!entry.is_object() || !entry.contains("path") || !entry["path"].is_string() || entry["path"].get<std::string>().empty() || entry["path"].get<std::string>() == "." || entry["path"].get<std::string>() == ".." || entry["path"].get<std::string>().find('/') != std::string::npos || (entry.contains("dir") && entry["dir"].is_boolean() && entry["dir"].get<bool>()) || !entry.contains("size") || !entry["size"].is_number_unsigned()) {
       return false;
     }
     out.name = entry["path"].get<std::string>();
@@ -128,7 +128,13 @@ namespace file_transfer {
 
   result_e accept_chunk(const std::string &ticket, std::span<const std::uint8_t> bytes, std::string_view error) {
     std::lock_guard lock(g_mutex);
-    if (g_offer.id.empty() || !g_awaiting || ticket != g_ticket || !error.empty() || bytes.size() != g_expected) {
+    if (g_offer.id.empty() || !g_awaiting) {
+      return result_e::rejected;
+    }
+    if (ticket != g_ticket) {
+      return result_e::rejected;
+    }
+    if (!error.empty() || bytes.size() != g_expected) {
       std::error_code ec;
       std::filesystem::remove(g_temp, ec);
       reset_locked();
@@ -140,6 +146,9 @@ namespace file_transfer {
     std::ofstream out {g_temp, std::ios::binary | std::ios::app};
     out.write(reinterpret_cast<const char *>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
     if (!out) {
+      std::error_code ec;
+      std::filesystem::remove(g_temp, ec);
+      reset_locked();
       return result_e::rejected;
     }
     g_offset += bytes.size();
@@ -151,11 +160,15 @@ namespace file_transfer {
     const auto folder = std::filesystem::path {std::getenv("HOME") ? std::getenv("HOME") : "."} / "Downloads" / "Lumax";
     std::filesystem::create_directories(folder, ec);
     if (ec) {
+      std::filesystem::remove(g_temp, ec);
+      reset_locked();
       return result_e::rejected;
     }
     g_destination = folder / g_offer.name;
     std::filesystem::rename(g_temp, g_destination, ec);
     if (ec) {
+      std::filesystem::remove(g_temp, ec);
+      reset_locked();
       return result_e::rejected;
     }
     g_complete = true;

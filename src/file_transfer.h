@@ -9,14 +9,15 @@
 #pragma once
 
 // standard includes
-#include "src/clipboard_sync.h"
-
 #include <cstdint>
 #include <mutex>
 #include <optional>
 #include <span>
 #include <string>
 #include <vector>
+
+// local includes
+#include "src/clipboard_sync.h"
 
 namespace file_transfer {
   /**

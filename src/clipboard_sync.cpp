@@ -112,7 +112,7 @@ namespace clipboard_sync {
       return false;
     }
 
-    if (!tree.contains("name") || !tree["name"].is_string() || tree["name"].get<std::string>().empty() || tree["name"].get<std::string>().find('/') != std::string::npos) {
+    if (!tree.contains("name") || !tree["name"].is_string() || tree["name"].get<std::string>().empty() || tree["name"].get<std::string>() == "." || tree["name"].get<std::string>() == ".." || tree["name"].get<std::string>().find('/') != std::string::npos) {
       return false;
     }
     out.name = tree["name"].get<std::string>();
