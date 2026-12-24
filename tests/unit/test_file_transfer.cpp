@@ -52,7 +52,7 @@ TEST(FileTransferPullTest, PullCapsAtFourMiBAndChunkCompletes) {
 
   const std::vector<std::uint8_t> chunk(4 * 1024 * 1024, 'x');
   const auto ticket = text.substr(text.find("\"ticket\":\"") + 10, 32);
-  EXPECT_FALSE(file_transfer::accept_chunk(ticket, chunk, ""));
+  EXPECT_EQ(file_transfer::accept_chunk(ticket, chunk, ""), file_transfer::result_e::accepted);
   EXPECT_TRUE(file_transfer::destination().empty());
   EXPECT_TRUE(file_transfer::active());
 
@@ -61,7 +61,7 @@ TEST(FileTransferPullTest, PullCapsAtFourMiBAndChunkCompletes) {
   const auto second_text = std::string {second->begin(), second->end()};
   EXPECT_NE(second_text.find("\"length\":1048577"), std::string::npos);
   const auto second_ticket = second_text.substr(second_text.find("\"ticket\":\"") + 10, 32);
-  ASSERT_TRUE(file_transfer::accept_chunk(second_ticket, std::vector<std::uint8_t>(1048577, 'y'), ""));
+  EXPECT_EQ(file_transfer::accept_chunk(second_ticket, std::vector<std::uint8_t>(1048577, 'y'), ""), file_transfer::result_e::completed);
   EXPECT_FALSE(file_transfer::destination().empty());
   EXPECT_FALSE(file_transfer::active());
   EXPECT_FALSE(std::filesystem::exists(std::filesystem::temp_directory_path() / "lumax-file-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"));

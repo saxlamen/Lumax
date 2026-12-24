@@ -9,14 +9,14 @@
 #pragma once
 
 // standard includes
+#include "src/clipboard_sync.h"
+
 #include <cstdint>
 #include <mutex>
 #include <optional>
 #include <span>
 #include <string>
 #include <vector>
-
-#include "src/clipboard_sync.h"
 
 namespace file_transfer {
   /**
@@ -54,14 +54,38 @@ namespace file_transfer {
   std::optional<std::vector<std::uint8_t>> next_pull();
 
   /**
+   * @brief Outcome of accepting one chunk.
+   */
+  enum class result_e : std::uint8_t {
+    rejected,  ///< Ticket, error header or length did not match the pull.
+    accepted,  ///< Chunk stored, more chunks remain.
+    completed,  ///< Final chunk stored and file moved to its destination.
+  };
+
+  /**
    * @brief Accept one chunk POST for the pending ticket.
    *
    * @param ticket Ticket named by the request.
    * @param bytes Chunk bytes.
    * @param error X-File-Transfer-Error header, empty when the chunk is good.
-   * @return True when the file is complete and moved to its destination.
+   * @return Outcome of the chunk.
    */
-  bool accept_chunk(const std::string &ticket, std::span<const std::uint8_t> bytes, std::string_view error);
+  result_e accept_chunk(const std::string &ticket, std::span<const std::uint8_t> bytes, std::string_view error);
+
+  /**
+   * @brief Whether the host has pasted the offered file (paste trigger).
+   */
+  bool paste_seen();
+
+  /**
+   * @brief Mark the offer as pasted, so the next pull may be sent.
+   */
+  void set_paste_seen();
+
+  /**
+   * @brief Forget the awaiting ticket after a failed send.
+   */
+  void clear_awaiting();
 
   /**
    * @brief Destination path of the completed file, empty until complete.

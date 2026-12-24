@@ -1563,6 +1563,7 @@ namespace stream {
             drop("malformed file offer", bytes.size());
             return;
           }
+          platf::clipboard::write_file_promise(offer.name);
           applied(bytes.size());
           return;
         }
@@ -1577,6 +1578,7 @@ namespace stream {
           drop("malformed file offer", frame.payload.size());
           return;
         }
+        platf::clipboard::write_file_promise(offer.name);
         applied(frame.payload.size());
         return;
       }
@@ -1712,12 +1714,19 @@ namespace stream {
         auto now = std::chrono::steady_clock::now();
 
 #ifdef __APPLE__
-        if (config::input.clipboard_sync && file_transfer::active() && !file_transfer::awaiting_chunk() && !server->_sessions->empty()) {
-          if (auto pull = file_transfer::next_pull(); pull) {
-            for (auto *session : *server->_sessions) {
-              if (session && session->state.load(std::memory_order_acquire) == session::state_e::RUNNING) {
-                send_clipboard(session, clipboard_frame::kind_e::file_pull, *pull);
-                break;
+        if (config::input.clipboard_sync && file_transfer::active() && file_transfer::paste_seen() && !file_transfer::awaiting_chunk() && !server->_sessions->empty()) {
+          session_t *target = nullptr;
+          for (auto *session : *server->_sessions) {
+            if (session && session->state.load(std::memory_order_acquire) == session::state_e::RUNNING && session->control.peer) {
+              target = session;
+              break;
+            }
+          }
+          if (target) {
+            if (auto pull = file_transfer::next_pull(); pull) {
+              std::vector<std::uint8_t> frame;
+              if (!clipboard_frame::encode(frame, clipboard_frame::kind_e::file_pull, *pull, 0) || !send_clipboard(target, clipboard_frame::kind_e::file_pull, frame)) {
+                file_transfer::clear_awaiting();
               }
             }
           }

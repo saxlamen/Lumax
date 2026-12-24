@@ -2152,6 +2152,7 @@ namespace nvhttp {
       clipboard_blob_upload<SunshineHTTPS>(std::move(resp), std::move(req));
     };
     https_server.resource["^/clipboard/blob/([^/]+)$"]["GET"] = clipboard_blob_get;
+    https_server.resource["^/api/v1/clipboard/blob/([^/]+)$"]["GET"] = clipboard_blob_get;
     https_server.resource["^/api/v1/file-transfer/([^/]+)$"]["GET"] = clipboard_blob_get;
     https_server.resource["^/api/v1/file-transfer/([^/]+)/([^/]+)$"]["GET"] = clipboard_blob_get;
     https_server.resource["^/api/v1/file-transfer/chunk/([^/]+)$"]["POST"] = [](auto resp, auto req) {
@@ -2161,8 +2162,11 @@ namespace nvhttp {
       std::ostringstream body;
       body << req->content.rdbuf();
       const std::string bytes = body.str();
-      if (file_transfer::accept_chunk(ticket, std::span<const std::uint8_t> {reinterpret_cast<const std::uint8_t *>(bytes.data()), bytes.size()}, error)) {
+      const auto result = file_transfer::accept_chunk(ticket, std::span<const std::uint8_t> {reinterpret_cast<const std::uint8_t *>(bytes.data()), bytes.size()}, error);
+      if (result == file_transfer::result_e::completed) {
         platf::clipboard::write_file_url(file_transfer::destination());
+      }
+      if (result != file_transfer::result_e::rejected) {
         resp->write(SimpleWeb::StatusCode::success_ok, "{\"ok\":true}", SimpleWeb::CaseInsensitiveMultimap {{"Content-Type", "application/json"}});
       } else {
 #if defined SUNSHINE_TRAY && SUNSHINE_TRAY >= 1

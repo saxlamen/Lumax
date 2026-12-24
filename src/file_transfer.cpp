@@ -25,7 +25,9 @@ namespace file_transfer {
     std::filesystem::path g_temp {};
     std::string g_ticket {};
     std::uint64_t g_offset {};
+    std::uint64_t g_expected {};
     bool g_awaiting {};
+    bool g_paste_seen {};
     bool g_complete {};
     std::filesystem::path g_destination {};
 
@@ -38,7 +40,9 @@ namespace file_transfer {
       g_temp.clear();
       g_ticket.clear();
       g_offset = 0;
+      g_expected = 0;
       g_awaiting = false;
+      g_paste_seen = false;
       g_complete = false;
       g_destination.clear();
     }
@@ -106,10 +110,10 @@ namespace file_transfer {
     for (const auto byte : crypto::rand(16)) {
       ticket += std::format("{:02x}", static_cast<unsigned char>(byte));
     }
-    g_ticket = ticket;
-    g_awaiting = true;
-
     const auto length = std::min<std::uint64_t>(4 * 1024 * 1024, g_offer.size - g_offset);
+    g_ticket = ticket;
+    g_expected = length;
+    g_awaiting = true;
     const nlohmann::json tree {
       {"ticket", ticket},
       {"id", g_offer.id},
@@ -121,10 +125,12 @@ namespace file_transfer {
     return std::vector<std::uint8_t> {text.begin(), text.end()};
   }
 
-  bool accept_chunk(const std::string &ticket, std::span<const std::uint8_t> bytes, std::string_view error) {
+  result_e accept_chunk(const std::string &ticket, std::span<const std::uint8_t> bytes, std::string_view error) {
     std::lock_guard lock(g_mutex);
-    if (g_offer.id.empty() || !g_awaiting || ticket != g_ticket || !error.empty()) {
-      return false;
+    if (g_offer.id.empty() || !g_awaiting || ticket != g_ticket || !error.empty() || bytes.size() != g_expected) {
+      g_awaiting = false;
+      g_ticket.clear();
+      return result_e::rejected;
     }
     g_awaiting = false;
     g_ticket.clear();
@@ -132,19 +138,42 @@ namespace file_transfer {
     std::ofstream out {g_temp, std::ios::binary | std::ios::app};
     out.write(reinterpret_cast<const char *>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
     if (!out) {
-      return false;
+      return result_e::rejected;
     }
     g_offset += bytes.size();
     if (g_offset != g_offer.size) {
-      return false;
+      return result_e::accepted;
     }
 
+    std::error_code ec;
     const auto folder = std::filesystem::path {std::getenv("HOME") ? std::getenv("HOME") : "."} / "Downloads" / "Lumax";
-    std::filesystem::create_directories(folder);
+    std::filesystem::create_directories(folder, ec);
+    if (ec) {
+      return result_e::rejected;
+    }
     g_destination = folder / g_offer.name;
-    std::filesystem::rename(g_temp, g_destination);
+    std::filesystem::rename(g_temp, g_destination, ec);
+    if (ec) {
+      return result_e::rejected;
+    }
     g_complete = true;
-    return true;
+    return result_e::completed;
+  }
+
+  bool paste_seen() {
+    const std::lock_guard lock(g_mutex);
+    return g_paste_seen;
+  }
+
+  void set_paste_seen() {
+    const std::lock_guard lock(g_mutex);
+    g_paste_seen = true;
+  }
+
+  void clear_awaiting() {
+    const std::lock_guard lock(g_mutex);
+    g_awaiting = false;
+    g_ticket.clear();
   }
 
   std::string destination() {
