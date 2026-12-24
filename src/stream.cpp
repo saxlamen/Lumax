@@ -1563,7 +1563,6 @@ namespace stream {
             drop("malformed file offer", bytes.size());
             return;
           }
-          platf::clipboard::write_file_promise(offer.name);
           applied(bytes.size());
           return;
         }
@@ -1578,7 +1577,6 @@ namespace stream {
           drop("malformed file offer", frame.payload.size());
           return;
         }
-        platf::clipboard::write_file_promise(offer.name);
         applied(frame.payload.size());
         return;
       }
@@ -1714,7 +1712,7 @@ namespace stream {
         auto now = std::chrono::steady_clock::now();
 
 #ifdef __APPLE__
-        if (config::input.clipboard_sync && file_transfer::active() && file_transfer::paste_seen() && !file_transfer::awaiting_chunk() && !server->_sessions->empty()) {
+        if (config::input.clipboard_sync && file_transfer::active() && !file_transfer::awaiting_chunk() && !server->_sessions->empty()) {
           session_t *target = nullptr;
           for (auto *session : *server->_sessions) {
             if (session && session->state.load(std::memory_order_acquire) == session::state_e::RUNNING && session->control.peer) {

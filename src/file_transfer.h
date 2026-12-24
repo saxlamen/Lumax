@@ -79,16 +79,6 @@ namespace file_transfer {
   void clear_awaiting();
 
   /**
-   * @brief Whether the host has pasted the offered file (paste trigger).
-   */
-  bool paste_seen();
-
-  /**
-   * @brief Mark the offer as pasted, so the next pull may be sent.
-   */
-  void set_paste_seen();
-
-  /**
    * @brief Destination path of the completed file, empty until complete.
    */
   std::string destination();

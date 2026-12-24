@@ -27,7 +27,6 @@ namespace file_transfer {
     std::uint64_t g_offset {};
     std::uint64_t g_expected {};
     bool g_awaiting {};
-    bool g_paste_seen {};
     bool g_complete {};
     std::filesystem::path g_destination {};
 
@@ -42,7 +41,6 @@ namespace file_transfer {
       g_offset = 0;
       g_expected = 0;
       g_awaiting = false;
-      g_paste_seen = false;
       g_complete = false;
       g_destination.clear();
     }
@@ -175,16 +173,6 @@ namespace file_transfer {
     }
     g_complete = true;
     return result_e::completed;
-  }
-
-  bool paste_seen() {
-    const std::lock_guard lock(g_mutex);
-    return g_paste_seen;
-  }
-
-  void set_paste_seen() {
-    const std::lock_guard lock(g_mutex);
-    g_paste_seen = true;
   }
 
   void clear_awaiting() {

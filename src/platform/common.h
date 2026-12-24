@@ -473,14 +473,6 @@ namespace platf {
      */
     bool write_file_url(std::string_view path);
 
-    /**
-     * @brief Offer a file promise that pulls the file on paste.
-     *
-     * @param name File name to expose when pasted.
-     * @return True on success.
-     */
-    bool write_file_promise(std::string_view name);
-
   }  // namespace clipboard
 
   namespace platform_caps {

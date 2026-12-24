@@ -4,14 +4,12 @@
  */
 // standard includes
 #include <atomic>
-#include <chrono>
 #include <cstdint>
 #include <cstring>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
-#include <thread>
 #include <vector>
 
 // platform includes
@@ -19,28 +17,7 @@
 #import <Foundation/Foundation.h>
 
 // local includes
-#include "src/file_transfer.h"
 #include "src/platform/common.h"
-
-@interface LumaxFilePromiseItem: NSObject <NSPasteboardItemDataProvider>
-@property (nonatomic, copy) NSString *name;
-@end
-
-@implementation LumaxFilePromiseItem
-
-- (void)pasteboard:(NSPasteboard *)pasteboard item:(NSPasteboardItem *)item provideDataForType:(NSPasteboardType)type {
-  file_transfer::set_paste_seen();
-  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
-  while (file_transfer::destination().empty() && std::chrono::steady_clock::now() < deadline) {
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));
-  }
-  const std::string dest = file_transfer::destination();
-  if (!dest.empty()) {
-    [pasteboard setData:[[NSURL fileURLWithPath:[NSString stringWithUTF8String:dest.c_str()]].absoluteString dataUsingEncoding:NSUTF8StringEncoding] forType:type];
-  }
-}
-
-@end
 
 namespace platf::clipboard {
   namespace {
@@ -164,22 +141,6 @@ namespace platf::clipboard {
         }
       }
       return std::nullopt;
-    }
-  }
-
-  bool write_file_promise(std::string_view name) {
-    @autoreleasepool {
-      NSString *ns_name = [[NSString alloc] initWithBytes:name.data() length:name.size() encoding:NSUTF8StringEncoding];
-      if (!ns_name) {
-        return false;
-      }
-      NSPasteboard *pb = [NSPasteboard generalPasteboard];
-      [pb clearContents];
-      NSPasteboardItem *item = [[NSPasteboardItem alloc] init];
-      LumaxFilePromiseItem *provider = [[LumaxFilePromiseItem alloc] init];
-      provider.name = ns_name;
-      [item setDataProvider:provider forTypes:@[NSPasteboardTypeFileURL]];
-      return [pb writeObjects:@[item]];
     }
   }
 
