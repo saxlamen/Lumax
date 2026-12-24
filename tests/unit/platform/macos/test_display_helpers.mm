@@ -20,6 +20,7 @@
 
   // local includes
   #include <src/platform/macos/display_helpers.h>
+  #include <src/video.h>
 
 namespace {
   /**
@@ -184,6 +185,46 @@ TEST(DisplayHelpers, FilledBuffersConvertToRgbBlack) {
   expect_converts_to_black(kCVPixelFormatType_420YpCbCr10BiPlanarFullRange);
   expect_converts_to_black(kCVPixelFormatType_444YpCbCr8BiPlanarFullRange);
   expect_converts_to_black(kCVPixelFormatType_444YpCbCr10BiPlanarFullRange);
+}
+
+TEST(DisplayHelpers, VideotoolboxPixelFormatFollowsRequestedRange) {
+  // encoderCscMode bit 0 is the full-range request; dynamicRange 1 is 10-bit.
+  video::config_t limited {};
+  EXPECT_EQ(platf::display_helpers::videotoolbox_pixel_format(limited), kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange);
+
+  video::config_t full {};
+  full.encoderCscMode = 1;
+  EXPECT_EQ(platf::display_helpers::videotoolbox_pixel_format(full), kCVPixelFormatType_420YpCbCr8BiPlanarFullRange);
+
+  video::config_t ten_bit {};
+  ten_bit.dynamicRange = 1;
+  EXPECT_EQ(platf::display_helpers::videotoolbox_pixel_format(ten_bit), kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange);
+
+  video::config_t ten_bit_full {};
+  ten_bit_full.dynamicRange = 1;
+  ten_bit_full.encoderCscMode = 1;
+  EXPECT_EQ(platf::display_helpers::videotoolbox_pixel_format(ten_bit_full), kCVPixelFormatType_420YpCbCr10BiPlanarFullRange);
+
+  video::config_t sampling_444 {};
+  sampling_444.chromaSamplingType = 1;
+  sampling_444.encoderCscMode = 1;
+  EXPECT_EQ(platf::display_helpers::videotoolbox_pixel_format(sampling_444), kCVPixelFormatType_444YpCbCr8BiPlanarFullRange);
+
+  video::config_t sampling_444_10 {};
+  sampling_444_10.chromaSamplingType = 1;
+  sampling_444_10.dynamicRange = 1;
+  EXPECT_EQ(platf::display_helpers::videotoolbox_pixel_format(sampling_444_10), kCVPixelFormatType_444YpCbCr10BiPlanarVideoRange);
+}
+
+TEST(DisplayHelpers, VideotoolboxPixelFormatKeepsRangeOnHdr) {
+  video::config_t hdr_full {};
+  hdr_full.dynamicRange = 1;
+  hdr_full.encoderCscMode = 1;
+  EXPECT_EQ(platf::display_helpers::videotoolbox_pixel_format(hdr_full, true), kCVPixelFormatType_420YpCbCr10BiPlanarFullRange);
+
+  video::config_t hdr_limited {};
+  hdr_limited.dynamicRange = 1;
+  EXPECT_EQ(platf::display_helpers::videotoolbox_pixel_format(hdr_limited, true), kCVPixelFormatType_420YpCbCr10BiPlanarVideoRange);
 }
 
 TEST(DisplayHelpers, ScaledDisplayKeepsPhysicalSizeAndUsesLogicalBounds) {

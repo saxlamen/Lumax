@@ -11,6 +11,10 @@
 // local includes
 #include "src/platform/common.h"
 
+namespace video {
+  struct config_t;
+}
+
 namespace platf::display_helpers {
   /**
    * @brief Fill a pixel buffer with black.
@@ -49,4 +53,13 @@ namespace platf::display_helpers {
    * @param display_id Display being captured.
    */
   void init_display_geometry(display_t &display, CGDirectDisplayID display_id);
+
+  /**
+   * @brief Select the CoreVideo pixel format for the VideoToolbox capture pipeline.
+   *
+   * @param config Stream configuration including chroma sampling and bit depth.
+   * @param is_hdr Whether the display is currently in HDR mode.
+   * @return A CVPixelFormatType matching the requested chroma sampling, depth and range.
+   */
+  OSType videotoolbox_pixel_format(const video::config_t &config, bool is_hdr = false);
 }  // namespace platf::display_helpers

@@ -60,21 +60,6 @@ namespace platf {
     }
 
     /**
-     * @brief Select the CoreVideo pixel format for the VideoToolbox capture pipeline.
-     *
-     * @param config Stream configuration including chroma sampling and bit depth.
-     * @param is_hdr Whether the display is currently in HDR mode.
-     * @return A CVPixelFormatType matching the requested chroma sampling, depth and range.
-     */
-    OSType videotoolbox_pixel_format(const video::config_t &config, bool is_hdr = false) {
-      const auto colorspace {video::colorspace_from_client_config(config, is_hdr)};
-      if (config.chromaSamplingType == 1) {
-        return vt::capture_pixel_format(colorspace.bit_depth == 10 ? pix_fmt_e::yuv444p16 : pix_fmt_e::yuv444p, colorspace.full_range);
-      }
-      return vt::capture_pixel_format(colorspace.bit_depth == 10 ? pix_fmt_e::p010 : pix_fmt_e::nv12, colorspace.full_range);
-    }
-
-    /**
      * @brief Query the potential EDR headroom for a macOS display.
      *
      * @param display_id CoreGraphics display identifier.
@@ -685,7 +670,7 @@ namespace platf {
           }
 
           if (hwdevice_type == platf::mem_type_e::videotoolbox) {
-            const auto pixel_format {videotoolbox_pixel_format(config, display->hdr_active)};
+            const auto pixel_format {display_helpers::videotoolbox_pixel_format(config, display->hdr_active)};
             [display->sc_capture setFrameWidth:config.width frameHeight:config.height];
             display->sc_capture.pixelFormat = pixel_format;
           }
@@ -716,7 +701,7 @@ namespace platf {
     display->height = display->av_capture.frameHeight;
 
     if (hwdevice_type == platf::mem_type_e::videotoolbox) {
-      const auto pixel_format {videotoolbox_pixel_format(config)};
+      const auto pixel_format {display_helpers::videotoolbox_pixel_format(config)};
       [display->av_capture setFrameWidth:config.width frameHeight:config.height];
       display->av_capture.pixelFormat = pixel_format;
     }

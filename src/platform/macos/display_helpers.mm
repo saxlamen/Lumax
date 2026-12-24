@@ -11,6 +11,9 @@
 // local includes
 #include "src/logging.h"
 #include "src/platform/macos/display_helpers.h"
+#include "src/platform/macos/vt_encoder.h"
+#include "src/video.h"
+#include "src/video_colorspace.h"
 
 namespace platf::display_helpers {
   using namespace std::literals;
@@ -105,5 +108,13 @@ namespace platf::display_helpers {
                      << display.logical_width << 'x' << display.logical_height;
     BOOST_LOG(debug) << "Active desktop bounds: "sv << display.env_offset_x << 'x' << display.env_offset_y << ' '
                      << display.env_logical_width << 'x' << display.env_logical_height;
+  }
+
+  OSType videotoolbox_pixel_format(const video::config_t &config, bool is_hdr) {
+    const auto colorspace {video::colorspace_from_client_config(config, is_hdr)};
+    if (config.chromaSamplingType == 1) {
+      return vt::capture_pixel_format(colorspace.bit_depth == 10 ? pix_fmt_e::yuv444p16 : pix_fmt_e::yuv444p, colorspace.full_range);
+    }
+    return vt::capture_pixel_format(colorspace.bit_depth == 10 ? pix_fmt_e::p010 : pix_fmt_e::nv12, colorspace.full_range);
   }
 }  // namespace platf::display_helpers
