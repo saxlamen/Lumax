@@ -1681,7 +1681,11 @@ namespace system_tray {
     tray_update(&tray);
   }
 
-  void notify_file_received(std::string_view path) {
+  void notify_file_received(const std::vector<std::string> &paths) {
+    if (paths.empty()) {
+      return;
+    }
+
     const std::scoped_lock lock(tray_state_mutex());
     if (!tray_initialized_state().load()) {
       return;
@@ -1694,12 +1698,25 @@ namespace system_tray {
     tray_update(&tray);
 
     static std::string msg;
-    msg = std::string {path};
-    tray.notification_title = "File received";
+    static std::vector<std::string> revealed_paths;
+    revealed_paths = paths;
+    if (paths.size() == 1) {
+      msg = paths.front();
+      tray.notification_title = "File received";
+    } else {
+      const auto parent = std::filesystem::path {paths.front()}.parent_path();
+      msg = std::format("{} items saved to {}", paths.size(), parent.string());
+      tray.notification_title = "Files received";
+    }
     tray.notification_text = msg.c_str();
     tray.notification_icon = tray.icon ? tray.icon : tray.allIconPaths[0];
     tray.notification_cb = []() {
-      std::system(("open -R \"" + msg + "\"" + " 2>/dev/null").c_str());
+      std::vector<std::string> target_paths;
+      {
+        const std::scoped_lock cb_lock(tray_state_mutex());
+        target_paths = revealed_paths;
+      }
+      platf::clipboard::reveal_in_finder(target_paths);
     };
     tray_update(&tray);
   }

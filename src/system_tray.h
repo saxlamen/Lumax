@@ -9,6 +9,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #ifdef __APPLE__
   // local includes
@@ -216,11 +217,11 @@ namespace system_tray {
   void notify_clipboard_failure(std::string_view reason);
 
   /**
-   * @brief Show a notification for a received file; clicking it reveals it in Finder.
+   * @brief Show a notification for received files or folders; clicking reveals them in Finder.
    *
-   * @param path Destination path of the received file.
+   * @param paths Top-level destination paths of the received items.
    */
-  void notify_file_received(std::string_view path);
+  void notify_file_received(const std::vector<std::string> &paths);
 
   /**
    * @brief Initializes and runs the system tray in a separate thread.

@@ -473,6 +473,24 @@ namespace platf {
      */
     bool write_file_url(std::string_view path);
 
+    /**
+     * @brief Write one or more file or folder URLs to the system clipboard.
+     *
+     * @param paths Paths to expose on the pasteboard.
+     * @return True on success.
+     */
+    bool write_file_urls(std::span<const std::string> paths);
+
+    /**
+     * @brief Reveal one or more files or folders in the platform file manager.
+     *
+     * Uses native APIs rather than invoking a shell command so arbitrary file
+     * names cannot inject commands.
+     *
+     * @param paths Paths to reveal and select.
+     */
+    void reveal_in_finder(std::span<const std::string> paths);
+
   }  // namespace clipboard
 
   namespace platform_caps {

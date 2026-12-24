@@ -144,19 +144,73 @@ namespace platf::clipboard {
     }
   }
 
-  bool write_file_url(std::string_view path) {
+  bool write_file_urls(std::span<const std::string> paths) {
+    if (paths.empty()) {
+      return false;
+    }
+
     @autoreleasepool {
-      NSString *ns_path = [[NSString alloc] initWithBytes:path.data() length:path.size() encoding:NSUTF8StringEncoding];
-      if (!ns_path) {
+      NSMutableArray<NSURL *> *urls = [NSMutableArray arrayWithCapacity:paths.size()];
+      for (const auto &path : paths) {
+        if (path.empty()) {
+          continue;
+        }
+        NSString *ns_path = [[NSString alloc] initWithBytes:path.data() length:path.size() encoding:NSUTF8StringEncoding];
+        if (!ns_path) {
+          return false;
+        }
+        [urls addObject:[NSURL fileURLWithPath:ns_path]];
+      }
+      if ([urls count] == 0) {
         return false;
       }
+
       NSPasteboard *pb = [NSPasteboard generalPasteboard];
       [pb clearContents];
-      const BOOL ok = [pb writeObjects:@[[NSURL fileURLWithPath:ns_path]]];
+      const BOOL ok = [pb writeObjects:urls];
       if (ok) {
         g_last_written_change_count.store(static_cast<std::int64_t>([pb changeCount]), std::memory_order_relaxed);
       }
       return ok == YES;
+    }
+  }
+
+  bool write_file_url(std::string_view path) {
+    if (path.empty()) {
+      return false;
+    }
+    const std::string owned {path};
+    return write_file_urls(std::span<const std::string> {&owned, 1});
+  }
+
+  void reveal_in_finder(std::span<const std::string> paths) {
+    if (paths.empty()) {
+      return;
+    }
+
+    @autoreleasepool {
+      NSMutableArray<NSURL *> *urls = [NSMutableArray arrayWithCapacity:paths.size()];
+      for (const auto &path : paths) {
+        if (path.empty()) {
+          continue;
+        }
+        NSString *ns_path = [[NSString alloc] initWithBytes:path.data() length:path.size() encoding:NSUTF8StringEncoding];
+        if (ns_path) {
+          [urls addObject:[NSURL fileURLWithPath:ns_path]];
+        }
+      }
+      if ([urls count] == 0) {
+        return;
+      }
+
+      dispatch_block_t reveal = ^{
+        [[NSWorkspace sharedWorkspace] activateFileViewerSelectingURLs:urls];
+      };
+      if ([NSThread isMainThread]) {
+        reveal();
+      } else {
+        dispatch_async(dispatch_get_main_queue(), reveal);
+      }
     }
   }
 

@@ -1558,7 +1558,7 @@ namespace stream {
         }
 
         if (mime == "application/vnd.sunshine.file-offer+json") {
-          clipboard_sync::file_offer_t offer;
+          file_transfer::offer_t offer;
           if (!file_transfer::parse_offer(bytes, offer) || !file_transfer::store_offer(offer)) {
             drop("malformed file offer", bytes.size());
             return;
@@ -1572,7 +1572,7 @@ namespace stream {
       }
 
       if (frame.kind == clipboard_frame::kind_e::file_offer) {
-        clipboard_sync::file_offer_t offer;
+        file_transfer::offer_t offer;
         if (!file_transfer::parse_offer(frame.payload, offer) || !file_transfer::store_offer(offer)) {
           drop("malformed file offer", frame.payload.size());
           return;
@@ -1796,6 +1796,11 @@ namespace stream {
             }
 
             session->controlEnd.raise(true);
+#ifdef __APPLE__
+            if (server->_sessions->empty()) {
+              file_transfer::abort_active();
+            }
+#endif
             continue;
           }
 
@@ -1832,6 +1837,10 @@ namespace stream {
 
       server->iterate(150ms);
     }
+
+#ifdef __APPLE__
+    file_transfer::abort_active();
+#endif
 
     // Let all remaining connections know the server is shutting down
     // reason: graceful termination

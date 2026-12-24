@@ -278,6 +278,9 @@ extern "C" {
           g_delegate = [[LumaxTrayDelegate alloc] init];
         }
         [NSApp setDelegate:g_delegate];
+        if ([[NSBundle mainBundle] bundleIdentifier]) {
+          [[UNUserNotificationCenter currentNotificationCenter] setDelegate:g_delegate];
+        }
         if (!g_status_item) {
           g_status_item = [[NSStatusBar systemStatusBar] statusItemWithLength:NSVariableStatusItemLength];
         }

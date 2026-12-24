@@ -63,6 +63,31 @@ TEST(ClipboardMacosFileTest, CopiedFileUrlReadsBackNameAndBytes) {
   EXPECT_EQ(text, "file offer");
 }
 
+TEST(ClipboardMacosFileTest, WriteFileUrlsExposesMultipleUrlsAndMarksEcho) {
+  const auto first = std::filesystem::temp_directory_path() / "lumax-multi-url-1.txt";
+  const auto second = std::filesystem::temp_directory_path() / "lumax-multi-url-2.txt";
+  {
+    std::ofstream out1 {first};
+    out1 << "one";
+    std::ofstream out2 {second};
+    out2 << "two";
+  }
+
+  const std::vector<std::string> paths {first.string(), second.string()};
+  const std::int64_t before = platf::clipboard::change_count();
+  ASSERT_TRUE(platf::clipboard::write_file_urls(paths));
+
+  const std::int64_t after = platf::clipboard::change_count();
+  EXPECT_GT(after, before);
+  EXPECT_TRUE(platf::clipboard::is_echo_change(after));
+
+  NSPasteboard *pb = [NSPasteboard generalPasteboard];
+  NSArray<NSURL *> *urls = [pb readObjectsForClasses:@[[NSURL class]] options:@{NSPasteboardURLReadingFileURLsOnlyKey: @YES}];
+  ASSERT_EQ([urls count], 2U);
+  EXPECT_EQ(std::string {[urls[0].path UTF8String]}, first.string());
+  EXPECT_EQ(std::string {[urls[1].path UTF8String]}, second.string());
+}
+
 TEST(ClipboardMacosTextTest, WritingTextAdvancesTheChangeCountAndMarksTheWriteAsEcho) {
   const std::int64_t before = platf::clipboard::change_count();
 

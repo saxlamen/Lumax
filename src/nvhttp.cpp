@@ -2167,9 +2167,10 @@ namespace nvhttp {
       const std::string bytes = body.str();
       const auto result = file_transfer::accept_chunk(ticket, std::span<const std::uint8_t> {reinterpret_cast<const std::uint8_t *>(bytes.data()), bytes.size()}, error);
       if (result == file_transfer::result_e::completed) {
-        platf::clipboard::write_file_url(file_transfer::destination());
+        const auto landed = file_transfer::destinations();
+        platf::clipboard::write_file_urls(landed);
 #if defined SUNSHINE_TRAY && SUNSHINE_TRAY >= 1
-        system_tray::notify_file_received(file_transfer::destination());
+        system_tray::notify_file_received(landed);
 #endif
       }
       if (result != file_transfer::result_e::rejected) {
