@@ -216,6 +216,13 @@ namespace system_tray {
   void notify_clipboard_failure(std::string_view reason);
 
   /**
+   * @brief Show a notification for a received file; clicking it reveals it in Finder.
+   *
+   * @param path Destination path of the received file.
+   */
+  void notify_file_received(std::string_view path);
+
+  /**
    * @brief Initializes and runs the system tray in a separate thread.
    * @return 0 if initialization was successful, non-zero otherwise.
    */

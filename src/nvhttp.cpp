@@ -2169,7 +2169,7 @@ namespace nvhttp {
       if (result == file_transfer::result_e::completed) {
         platf::clipboard::write_file_url(file_transfer::destination());
 #if defined SUNSHINE_TRAY && SUNSHINE_TRAY >= 1
-        system_tray::notify_clipboard_failure(std::format("File received: {}", file_transfer::destination()));
+        system_tray::notify_file_received(file_transfer::destination());
 #endif
       }
       if (result != file_transfer::result_e::rejected) {
