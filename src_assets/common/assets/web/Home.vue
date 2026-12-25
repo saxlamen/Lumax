@@ -60,6 +60,7 @@
 
         <p v-if="lumaxVersion" class="text-muted my-2">
           {{ $t('index.rebased_from_sunshine') }} {{version.version}}
+          <span v-if="upstreamSyncedDate"> · {{ $t('index.key_features_synced') }} {{upstreamSyncedDate}}</span>
         </p>
 
         <div v-if="loading" class="my-3">
@@ -178,6 +179,7 @@
       return {
         version: null,
         lumaxVersion: null,
+        upstreamSyncedDate: '2026-12-25',
         installedVersion: null,
         githubVersion: null,
         notifyPreReleases: false,

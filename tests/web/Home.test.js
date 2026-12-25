@@ -165,6 +165,7 @@ describe('version card rebase provenance', () => {
 
     expect(wrapper.find('h2').text()).toContain('1.0.0')
     expect(wrapper.find('p.text-muted').text()).toContain('2026.927.1200')
+    expect(wrapper.find('p.text-muted').text()).toContain('2026-12-25')
     wrapper.unmount()
   })
 
