@@ -1540,6 +1540,30 @@ TEST(MacNativeTouch, IgnoresInvalidOrDuplicatePacketsAndReusesReleasedSlots) {
   EXPECT_EQ(move->contacts[1].x[0], 0);
   EXPECT_EQ(move->contacts[1].y[1], 255);
 }
+
+TEST(MacNativeTouch, CompensatesPositionWhenActiveModeDiffersFromStreamSize) {
+  using platf::macos::native_touch_t;
+
+  // Matching mode and stream size leaves normalized coordinates untouched.
+  const auto unchanged = native_touch_t::compensate_position_for_display_scale({0.5f, 0.75f}, 2752, 2064, 2752, 2064);
+  EXPECT_FLOAT_EQ(unchanged[0], 0.5f);
+  EXPECT_FLOAT_EQ(unchanged[1], 0.75f);
+
+  // Restored 1280x960 HiDPI (2560x1920 pixel) against a 2752x2064 stream scales down proportionally.
+  const auto scaled = native_touch_t::compensate_position_for_display_scale({0.5f, 0.5f}, 2560, 1920, 2752, 2064);
+  EXPECT_NEAR(scaled[0], 0.5f * (2560.f / 2752.f), 1e-5f);
+  EXPECT_NEAR(scaled[1], 0.5f * (1920.f / 2064.f), 1e-5f);
+
+  // Oversized active mode clamps compensated output to [0, 1].
+  const auto clamped = native_touch_t::compensate_position_for_display_scale({0.95f, 0.95f}, 3840, 2160, 2560, 1440);
+  EXPECT_FLOAT_EQ(clamped[0], 1.f);
+  EXPECT_FLOAT_EQ(clamped[1], 1.f);
+
+  // Non-positive dimensions leave the input position unchanged.
+  const auto invalid = native_touch_t::compensate_position_for_display_scale({0.25f, 0.75f}, 0, 1920, 2752, 2064);
+  EXPECT_FLOAT_EQ(invalid[0], 0.25f);
+  EXPECT_FLOAT_EQ(invalid[1], 0.75f);
+}
 #endif
 
 /**

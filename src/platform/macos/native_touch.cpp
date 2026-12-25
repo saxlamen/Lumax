@@ -295,11 +295,46 @@ namespace platf::macos {
     return post && post(device_, mach_absolute_time(), reinterpret_cast<const uint8_t *>(&hid), sizeof(hid)) == kIOReturnSuccess;
   }
 
-  void native_touch_t::update(uint32_t display, uint8_t type, uint32_t id, std::optional<std::array<float, 2>> position) {
+  std::array<float, 2> native_touch_t::compensate_position_for_display_scale(
+    std::array<float, 2> position,
+    int active_pixel_w,
+    int active_pixel_h,
+    int stream_w,
+    int stream_h
+  ) {
+    if (active_pixel_w <= 0 || active_pixel_h <= 0 || stream_w <= 0 || stream_h <= 0) {
+      return position;
+    }
+    const float sx = static_cast<float>(active_pixel_w) / static_cast<float>(stream_w);
+    const float sy = static_cast<float>(active_pixel_h) / static_cast<float>(stream_h);
+    return {
+      std::clamp(position[0] * sx, 0.f, 1.f),
+      std::clamp(position[1] * sy, 0.f, 1.f),
+    };
+  }
+
+  void native_touch_t::update(
+    uint32_t display,
+    uint8_t type,
+    uint32_t id,
+    std::optional<std::array<float, 2>> position,
+    int stream_w,
+    int stream_h
+  ) {
     if (display && display != display_) {
       reset();
       if (type != LI_TOUCH_EVENT_DOWN || !connect(display)) {
         return;
+      }
+    }
+    if (position && stream_w > 0 && stream_h > 0 && display_ != 0) {
+      if (auto mode = CGDisplayCopyDisplayMode(display_)) {
+        const auto active_w = static_cast<int>(CGDisplayModeGetPixelWidth(mode));
+        const auto active_h = static_cast<int>(CGDisplayModeGetPixelHeight(mode));
+        CFRelease(mode);
+        if (active_w > 0 && active_h > 0 && (active_w != stream_w || active_h != stream_h)) {
+          position = compensate_position_for_display_scale(*position, active_w, active_h, stream_w, stream_h);
+        }
       }
     }
     if (auto report = contacts_.update(type, id, position); report && !send(*report)) {

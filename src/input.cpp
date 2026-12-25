@@ -2071,7 +2071,7 @@ namespace input {
         const auto display = data ? data->touch_port.native_display_id : 0;
         if (digitizer.connected() || (data && digitizer.connect(display))) {
           const auto position = data ? std::optional {std::array {data->coords.first, data->coords.second}} : std::nullopt;
-          digitizer.update(display, type, util::endian::little(packet->pointerId), position);
+          digitizer.update(display, type, util::endian::little(packet->pointerId), position, input->touch_port.width, input->touch_port.height);
           return;
         }
       }
