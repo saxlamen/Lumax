@@ -12,7 +12,7 @@ a long release timeline.
 
 ### Added
 
-- **Virtual display HiDPI 2x scaling (`virtual_display_hidpi`), enabled by default for high-resolution streams.**
+- **Virtual display HiDPI 2x scaling (`virtual_display_hidpi`), enabled by default for high-resolution streams (#9 by @wayne0926).**
   Streams at or above 2048 px wide or 1440 px tall (with even dimensions) run at 2x scale automatically while keeping
   1080p streams at 1x. Scale preference is synchronized across startup, persistent enable, and reused virtual
   displays. Also adds intermediate HiDPI scaling modes for 16:9 and 16:10 displays alongside existing 4:3 modes.
@@ -21,7 +21,7 @@ a long release timeline.
 
 ### Changed
 
-- **Improved VideoToolbox throughput** by porting Sunshine's VideoToolbox encoding throughput change (#8).
+- **Improved VideoToolbox throughput** by porting Sunshine's VideoToolbox encoding throughput change (#8 by @wayne0926).
 
 ### Fixed
 
@@ -51,7 +51,7 @@ a long release timeline.
 
 ### Fixed
 
-- **Capture full color range when the client requests it** in VideoToolbox streams (#7).
+- **Capture full color range when the client requests it** in VideoToolbox streams (#7 by @wayne0926).
 - **Clean up incomplete file-transfer staging directories** when a transfer is rejected, superseded by a
   newer offer, or ends on session disconnect.
 - **Set the `UNUserNotificationCenter` delegate during tray initialization** so clicking notifications
@@ -71,7 +71,7 @@ a long release timeline.
 
 ### Fixed
 
-- **The virtual microphone went silent after restarting Lumax.** The host and the CoreAudio plug-in share
+- **The virtual microphone went silent after restarting Lumax (#4 by @Wuuuuulin).** The host and the CoreAudio plug-in share
   one ring in POSIX shared memory. macOS rounds that object up to a page multiple, so on Apple silicon a
   16,640-byte layout reports 32,768 bytes, and the host read the larger size as a stale object: it
   unlinked it and created a new one while the plug-in kept reading the object it had already mapped, so a
