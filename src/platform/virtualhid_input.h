@@ -316,6 +316,20 @@ namespace platf::virtualhid {
    */
   void button_mouse(input_context_t &context, int button, bool release);
 
+#ifdef __APPLE__
+  /**
+   * @brief Map Moonlight side mouse buttons to macOS Quartz button numbers.
+   *
+   * libvirtualhid's CoreGraphics backend drops `MouseButton::side` and `MouseButton::extra`,
+   * so Lumax posts `kCGEventOtherMouseDown`/`kCGEventOtherMouseUp` events directly for buttons
+   * 4 (back / X1) and 5 (forward / X2).
+   *
+   * @param button Moonlight mouse button identifier.
+   * @return Quartz button number (3 for X1, 4 for X2), or std::nullopt for other buttons.
+   */
+  std::optional<std::int64_t> macos_side_mouse_button_number(int button);
+#endif
+
   /**
    * @brief Submit vertical scroll input.
    *

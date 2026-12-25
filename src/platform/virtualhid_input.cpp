@@ -314,6 +314,31 @@ namespace platf::virtualhid {
       }
     }
 
+#ifdef __APPLE__
+    /**
+     * @brief Post a macOS Quartz event for mouse button 4 (X1) or 5 (X2) at the current cursor location.
+     *
+     * @param button_number Quartz button number (3 for X1/back, 4 for X2/forward).
+     * @param release True for button release, false for button press.
+     */
+    void post_macos_side_mouse_button(std::int64_t button_number, bool release) {
+      const CGEventRef probe = CGEventCreate(nullptr);
+      const CGPoint position = probe ? CGEventGetLocation(probe) : CGPointZero;
+      if (probe) {
+        CFRelease(probe);
+      }
+      const CGEventType type = release ? kCGEventOtherMouseUp : kCGEventOtherMouseDown;
+      const CGEventRef event = CGEventCreateMouseEvent(nullptr, type, position, static_cast<CGMouseButton>(button_number));
+      if (!event) {
+        BOOST_LOG(warning) << "Unable to create CoreGraphics mouse event for button "sv << button_number;
+        return;
+      }
+      CGEventSetIntegerValueField(event, kCGMouseEventButtonNumber, button_number);
+      CGEventPost(kCGHIDEventTap, event);
+      CFRelease(event);
+    }
+#endif
+
     lvh::GamepadBatteryState battery_state(std::uint8_t state) {
       using enum lvh::GamepadBatteryState;
 
@@ -1026,15 +1051,39 @@ namespace platf::virtualhid {
     );
   }
 
+#ifdef __APPLE__
+  std::optional<std::int64_t> macos_side_mouse_button_number(int button) {
+    switch (button) {
+      case BUTTON_X1:
+        return 3;
+      case BUTTON_X2:
+        return 4;
+      default:
+        return std::nullopt;
+    }
+  }
+#endif
+
   void button_mouse(input_context_t &context, int button, bool release) {
-    if (context.mouse) {
-      const auto converted = mouse_button(button);
-      if (!converted) {
+    if (!context.mouse) {
+      return;
+    }
+
+#ifdef __APPLE__
+    if (context.runtime && context.runtime->capabilities().backend_name == "macos-virtual-hid-coregraphics") {
+      if (const auto button_number = macos_side_mouse_button_number(button)) {
+        post_macos_side_mouse_button(*button_number, release);
         return;
       }
-
-      log_failure("submit libvirtualhid mouse button"sv, context.mouse->button(*converted, !release));
     }
+#endif
+
+    const auto converted = mouse_button(button);
+    if (!converted) {
+      return;
+    }
+
+    log_failure("submit libvirtualhid mouse button"sv, context.mouse->button(*converted, !release));
   }
 
   void scroll(input_context_t &context, int high_res_distance) {

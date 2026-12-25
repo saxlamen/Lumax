@@ -74,6 +74,21 @@ TEST(VirtualHidControllerModelTest, PreservesLegacyFallbacks) {
   EXPECT_EQ(select_gamepad_profile(decode_gamepad_arrival(LI_CTYPE_STEAM, LI_CCAP_TOUCHPAD, 0), "auto"sv, false, false), "xseries"sv);
 }
 
+#ifdef __APPLE__
+/**
+ * @brief Moonlight side buttons map to macOS Quartz button numbers 3 (X1/back) and 4 (X2/forward).
+ */
+TEST(VirtualHidMacosMouseTest, MapsSideMouseButtonsToQuartzButtonNumbers) {
+  using platf::virtualhid::macos_side_mouse_button_number;
+  EXPECT_EQ(macos_side_mouse_button_number(BUTTON_X1), 3);
+  EXPECT_EQ(macos_side_mouse_button_number(BUTTON_X2), 4);
+  EXPECT_FALSE(macos_side_mouse_button_number(BUTTON_LEFT).has_value());
+  EXPECT_FALSE(macos_side_mouse_button_number(BUTTON_RIGHT).has_value());
+  EXPECT_FALSE(macos_side_mouse_button_number(BUTTON_MIDDLE).has_value());
+  EXPECT_FALSE(macos_side_mouse_button_number(99).has_value());
+}
+#endif
+
 namespace {
 
   /**
