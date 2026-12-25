@@ -16,6 +16,7 @@
 
   // local includes
   #include "src/platform/macos/vd_launchagent.h"
+  #include "src/platform/macos/vd_mode_policy.h"
 
 namespace {
   namespace vd_la = platf::macos::vd_launchagent;
@@ -44,6 +45,42 @@ namespace {
       std::filesystem::remove_all(path, ec);
     }
   };
+
+  /**
+   * @brief Check whether a generated mode list contains a specific width/height pair.
+   *
+   * @param modes Array of generated modes.
+   * @param count Number of valid entries in @p modes.
+   * @param width Target width in pixels.
+   * @param height Target height in pixels.
+   * @return True when @p modes contains `(width, height)`.
+   */
+  bool has_mode(const vd_mode_size_t *modes, size_t count, int width, int height) {
+    for (size_t i = 0; i < count; ++i) {
+      if (modes[i].width == width && modes[i].height == height) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * @brief Check that a generated mode list contains no duplicate width/height entries.
+   *
+   * @param modes Array of generated modes.
+   * @param count Number of valid entries in @p modes.
+   * @return True when every entry in @p modes is unique.
+   */
+  bool all_modes_unique(const vd_mode_size_t *modes, size_t count) {
+    for (size_t i = 0; i < count; ++i) {
+      for (size_t j = i + 1; j < count; ++j) {
+        if (modes[i].width == modes[j].width && modes[i].height == modes[j].height) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
 }  // namespace
 
 TEST(VdLaunchAgentTest, PathsAreNonEmptyWithExpectedFilenames) {
@@ -273,6 +310,111 @@ TEST(VdLaunchAgentTest, LoadActiveStateDefaultsTrueAndRespectsExplicitZero) {
     out << "1\n";
   }
   EXPECT_TRUE(vd_la::load_active_state(active_file));
+}
+
+TEST(VdModePolicyTest, TargetScaleRespectsPreferenceThresholdAndEvenDimensions) {
+  // Disabled preference always forces 1x.
+  EXPECT_FALSE(vd_should_use_hidpi(false, 3840, 2160));
+  EXPECT_EQ(vd_target_scale(false, 2560, 1440), 1);
+
+  // Below threshold (width < 2048 and height < 1440) stays 1x.
+  EXPECT_EQ(vd_target_scale(true, 1280, 720), 1);
+  EXPECT_EQ(vd_target_scale(true, 1920, 1080), 1);
+  EXPECT_EQ(vd_target_scale(true, 1920, 1200), 1);
+  EXPECT_EQ(vd_target_scale(true, 2046, 1438), 1);
+
+  // At or above width >= 2048 or height >= 1440 with even dimensions uses 2x.
+  EXPECT_EQ(vd_target_scale(true, 2048, 1152), 2);
+  EXPECT_EQ(vd_target_scale(true, 1920, 1440), 2);
+  EXPECT_EQ(vd_target_scale(true, 2560, 1440), 2);
+  EXPECT_EQ(vd_target_scale(true, 2560, 1600), 2);
+  EXPECT_EQ(vd_target_scale(true, 2732, 2048), 2);
+  EXPECT_EQ(vd_target_scale(true, 3840, 2160), 2);
+
+  // Odd or non-positive dimensions never use 2x.
+  EXPECT_EQ(vd_target_scale(true, 2561, 1440), 1);
+  EXPECT_EQ(vd_target_scale(true, 2560, 1441), 1);
+  EXPECT_EQ(vd_target_scale(true, 0, 1440), 1);
+  EXPECT_EQ(vd_target_scale(true, -2560, 1440), 1);
+}
+
+TEST(VdModePolicyTest, DetectAspectClassIdentifiesSupportedRatios) {
+  EXPECT_EQ(vd_detect_aspect_class(2732, 2048), VD_ASPECT_4_3);
+  EXPECT_EQ(vd_detect_aspect_class(2048, 1536), VD_ASPECT_4_3);
+  EXPECT_EQ(vd_detect_aspect_class(1920, 1080), VD_ASPECT_16_9);
+  EXPECT_EQ(vd_detect_aspect_class(2560, 1440), VD_ASPECT_16_9);
+  EXPECT_EQ(vd_detect_aspect_class(3840, 2160), VD_ASPECT_16_9);
+  EXPECT_EQ(vd_detect_aspect_class(1366, 768), VD_ASPECT_16_9);
+  EXPECT_EQ(vd_detect_aspect_class(2560, 1600), VD_ASPECT_16_10);
+  EXPECT_EQ(vd_detect_aspect_class(1920, 1200), VD_ASPECT_16_10);
+  EXPECT_EQ(vd_detect_aspect_class(3440, 1440), VD_ASPECT_OTHER);
+  EXPECT_EQ(vd_detect_aspect_class(0, 1080), VD_ASPECT_OTHER);
+}
+
+TEST(VdModePolicyTest, CollectDisplayModesPopulatesFourThreeSixteenNineAndSixteenTenHiDPI) {
+  vd_mode_size_t modes[VD_MAX_COLLECTED_MODES];
+  int max_w = 0;
+  int max_h = 0;
+
+  // Invalid inputs yield zero modes.
+  EXPECT_EQ(vd_collect_display_modes(0, 1080, modes, VD_MAX_COLLECTED_MODES, &max_w, &max_h), 0u);
+  EXPECT_EQ(max_w, 0);
+  EXPECT_EQ(max_h, 0);
+
+  // 4:3 iPad resolution includes native, half, and mainstream 4:3 modes up to 3200x2400.
+  size_t count = vd_collect_display_modes(2732, 2048, modes, VD_MAX_COLLECTED_MODES, &max_w, &max_h);
+  EXPECT_GT(count, 2u);
+  EXPECT_TRUE(all_modes_unique(modes, count));
+  EXPECT_TRUE(has_mode(modes, count, 2732, 2048));
+  EXPECT_TRUE(has_mode(modes, count, 1366, 1024));
+  EXPECT_TRUE(has_mode(modes, count, 1280, 960));
+  EXPECT_TRUE(has_mode(modes, count, 2560, 1920));
+  EXPECT_EQ(max_w, 3200);
+  EXPECT_EQ(max_h, 2400);
+
+  // 16:9 4K includes standard macOS intermediate HiDPI steps (2560x1440 @ 2x, 3008x1692 @ 2x).
+  count = vd_collect_display_modes(3840, 2160, modes, VD_MAX_COLLECTED_MODES, &max_w, &max_h);
+  EXPECT_TRUE(all_modes_unique(modes, count));
+  EXPECT_TRUE(has_mode(modes, count, 3840, 2160));
+  EXPECT_TRUE(has_mode(modes, count, 1920, 1080));
+  EXPECT_TRUE(has_mode(modes, count, 2560, 1440));
+  EXPECT_TRUE(has_mode(modes, count, 5120, 2880));
+  EXPECT_TRUE(has_mode(modes, count, 3008, 1692));
+  EXPECT_TRUE(has_mode(modes, count, 6016, 3384));
+  EXPECT_EQ(max_w, 6016);
+  EXPECT_EQ(max_h, 3384);
+
+  // 16:9 2K omits logical steps larger than native while offering 1080p HiDPI (3840x2160).
+  count = vd_collect_display_modes(2560, 1440, modes, VD_MAX_COLLECTED_MODES, &max_w, &max_h);
+  EXPECT_TRUE(all_modes_unique(modes, count));
+  EXPECT_TRUE(has_mode(modes, count, 2560, 1440));
+  EXPECT_TRUE(has_mode(modes, count, 1280, 720));
+  EXPECT_TRUE(has_mode(modes, count, 1920, 1080));
+  EXPECT_TRUE(has_mode(modes, count, 3840, 2160));
+  EXPECT_FALSE(has_mode(modes, count, 3008, 1692));
+  EXPECT_FALSE(has_mode(modes, count, 6016, 3384));
+  EXPECT_EQ(max_w, 4608);
+  EXPECT_EQ(max_h, 2592);
+
+  // 16:10 2560x1600 includes MacBook Retina intermediate steps.
+  count = vd_collect_display_modes(2560, 1600, modes, VD_MAX_COLLECTED_MODES, &max_w, &max_h);
+  EXPECT_TRUE(all_modes_unique(modes, count));
+  EXPECT_TRUE(has_mode(modes, count, 2560, 1600));
+  EXPECT_TRUE(has_mode(modes, count, 1280, 800));
+  EXPECT_TRUE(has_mode(modes, count, 1680, 1050));
+  EXPECT_TRUE(has_mode(modes, count, 3360, 2100));
+  EXPECT_TRUE(has_mode(modes, count, 1920, 1200));
+  EXPECT_TRUE(has_mode(modes, count, 3840, 2400));
+  EXPECT_EQ(max_w, 4096);
+  EXPECT_EQ(max_h, 2560);
+
+  // Other aspect ratios (e.g. 21:9 ultrawide) register native and half only.
+  count = vd_collect_display_modes(3440, 1440, modes, VD_MAX_COLLECTED_MODES, &max_w, &max_h);
+  EXPECT_EQ(count, 2u);
+  EXPECT_TRUE(has_mode(modes, count, 3440, 1440));
+  EXPECT_TRUE(has_mode(modes, count, 1720, 720));
+  EXPECT_EQ(max_w, 3440);
+  EXPECT_EQ(max_h, 1440);
 }
 
 #endif  // __APPLE__

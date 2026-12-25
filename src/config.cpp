@@ -796,7 +796,7 @@ namespace config {
     0,  // max_bitrate
     0,  // minimum_fps_target (0 = framerate)
     "enabled"s,  // virtual_display
-    false,  // virtual_display_hidpi
+    true,  // virtual_display_hidpi
     true,  // show_cursor
   };
 

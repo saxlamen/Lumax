@@ -50,6 +50,7 @@ namespace {
   int vd_width = 0;
   int vd_height = 0;
   int vd_fps = 0;
+  bool vd_hidpi = true;
   bool vd_reused = false;
   bool vd_kept_for_active = false;
   int vd_active_sessions = 0;
@@ -349,13 +350,14 @@ uint32_t virtual_display_create(int width, int height, int fps) {
 
     if (d_id != 0 && d_w == width && d_h == height && d_fps == fps) {
       NSLog(@"[Sunshine] Reusing daemon virtual display %u (%dx%d@%dHz, is_main=%d)", d_id, width, height, fps, d_is_main ? 1 : 0);
+      // Always send ENSURE so vd_helper promotes to main if needed and applies any HiDPI toggle live.
+      std::string ensure_resp;
+      send_daemon_command(
+        "ENSURE " + std::to_string(width) + " " + std::to_string(height) + " " + std::to_string(fps) + " 1",
+        ensure_resp,
+        15
+      );
       if (!d_is_main) {
-        std::string ensure_resp;
-        send_daemon_command(
-          "ENSURE " + std::to_string(width) + " " + std::to_string(height) + " " + std::to_string(fps) + " 1",
-          ensure_resp,
-          15
-        );
         usleep(250000);
       }
       vd_reused = true;
@@ -363,6 +365,7 @@ uint32_t virtual_display_create(int width, int height, int fps) {
       vd_width = d_w;
       vd_height = d_h;
       vd_fps = d_fps;
+      vd_hidpi = config::video.virtual_display_hidpi;
       record_display_id_file(d_id);
       pthread_mutex_unlock(&vd_mutex);
       return d_id;
@@ -410,6 +413,7 @@ uint32_t virtual_display_create(int width, int height, int fps) {
     vd_width = width;
     vd_height = height;
     vd_fps = fps;
+    vd_hidpi = config::video.virtual_display_hidpi;
     NSLog(@"[Sunshine] Virtual display %u created via vd_helper daemon", new_id);
     record_display_id_file(new_id);
     verify_parent_sees_display(new_id);
@@ -418,8 +422,8 @@ uint32_t virtual_display_create(int width, int height, int fps) {
   }
 
   if (vd_helper_pid > 0 && vd_display_id != 0 && kill(vd_helper_pid, 0) == 0) {
-    // Reuse existing persistent vd_helper if parameters match
-    if (vd_width == width && vd_height == height && vd_fps == fps) {
+    // Reuse existing persistent vd_helper if resolution, refresh rate, and HiDPI preference match
+    if (vd_width == width && vd_height == height && vd_fps == fps && vd_hidpi == config::video.virtual_display_hidpi) {
       NSLog(@"[Sunshine] Reusing persistent virtual display %u (pid=%d, %dx%d@%dHz)", vd_display_id, vd_helper_pid, width, height, fps);
       kill(vd_helper_pid, SIGUSR1);
       usleep(250000);  // 250ms for WindowServer main-display swap
@@ -561,6 +565,7 @@ uint32_t virtual_display_create(int width, int height, int fps) {
   vd_width = width;
   vd_height = height;
   vd_fps = fps;
+  vd_hidpi = config::video.virtual_display_hidpi;
 
   NSLog(@"[Sunshine] Virtual display %u created via vd_helper (pid=%d)", displayID, pid);
 
@@ -723,6 +728,7 @@ bool virtual_display_set_persistent(bool enabled) {
 
   if (enabled) {
     kill_legacy_helper_locked();
+    platf::macos::vd_launchagent::save_hidpi(config::video.virtual_display_hidpi);
 
     NSString *helper = helperPath();
     if (!helper || ![[NSFileManager defaultManager] isExecutableFileAtPath:helper]) {
@@ -755,6 +761,7 @@ bool virtual_display_set_persistent(bool enabled) {
           vd_width = mode.width;
           vd_height = mode.height;
           vd_fps = mode.fps;
+          vd_hidpi = config::video.virtual_display_hidpi;
           record_display_id_file(new_id);
         }
       }
@@ -822,6 +829,8 @@ void virtual_display_disconnect(void) {
 }
 
 void virtual_display_ensure_persistent_on_startup(void) {
+  platf::macos::vd_launchagent::save_hidpi(config::video.virtual_display_hidpi);
+
   if (!platf::macos::vd_launchagent::is_persistent_enabled()) {
     return;
   }
@@ -866,16 +875,24 @@ void virtual_display_ensure_persistent_on_startup(void) {
               vd_width = mode.width;
               vd_height = mode.height;
               vd_fps = mode.fps;
+              vd_hidpi = config::video.virtual_display_hidpi;
               record_display_id_file(new_id);
             }
           }
         }
       }
     } else {
+      // Sync HiDPI scale onto an already-running persistent display when config changed across restart.
+      std::string ensure_resp;
+      const std::string cmd =
+        "ENSURE " + std::to_string(d_w) + " " + std::to_string(d_h) + " " + std::to_string(d_fps) +
+        (d_is_main ? " 1" : " 0");
+      send_daemon_command(cmd, ensure_resp, 15);
       vd_display_id = d_id;
       vd_width = d_w;
       vd_height = d_h;
       vd_fps = d_fps;
+      vd_hidpi = config::video.virtual_display_hidpi;
     }
   }
 

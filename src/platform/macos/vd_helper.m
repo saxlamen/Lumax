@@ -13,6 +13,8 @@
  *      (macOS may auto-mirror new displays, hiding them from CGGetActiveDisplayList)
  * Compiled with ARC (-fobjc-arc).
  */
+#include "vd_mode_policy.h"
+
 #import <AppKit/AppKit.h>
 #import <CoreGraphics/CoreGraphics.h>
 #include <errno.h>
@@ -82,7 +84,10 @@ static uint32_t activeDisplayID = 0;
 static int activeWidth = 0;
 static int activeHeight = 0;
 static int activeFps = 0;
+static int activeScale = 1;
 static CGDirectDisplayID originalMainID = 0;
+
+static NSString *daemonStateDir(void);
 
 static NSString *gSocketPath = nil;
 static NSString *gAppPath = nil;
@@ -137,12 +142,34 @@ static BOOL checkDisplayInList(uint32_t targetID, uint32_t *outCount) {
 }
 
 /**
+ * @brief Return a display's current width in CoreGraphics logical points.
+ *
+ * CoreGraphics display origins operate in logical points rather than backing-store pixels.
+ * Falls back to @p fallbackWidth when display bounds are not yet available.
+ *
+ * @param displayID CoreGraphics display ID to query.
+ * @param fallbackWidth Fallback logical width in points when CoreGraphics reports zero.
+ * @return Display width in logical points.
+ */
+static int32_t logicalDisplayWidth(CGDirectDisplayID displayID, int fallbackWidth) {
+  const CGRect bounds = CGDisplayBounds(displayID);
+  if (bounds.size.width > 0.0) {
+    return (int32_t) bounds.size.width;
+  }
+  const size_t pixelsWide = CGDisplayPixelsWide(displayID);
+  if (pixelsWide > 0) {
+    return (int32_t) pixelsWide;
+  }
+  return (int32_t) fallbackWidth;
+}
+
+/**
  * @brief Position the virtual display at origin (0, 0) so macOS makes it the main display.
  *
  * @param virtualID CoreGraphics display ID of the virtual display.
- * @param virtualWidth Width of the virtual display used to offset the previous main display.
+ * @param fallbackLogicalWidth Fallback width in logical points used if bounds are unavailable.
  */
-static void makeVirtualDisplayMain(CGDirectDisplayID virtualID, int virtualWidth) {
+static void makeVirtualDisplayMain(CGDirectDisplayID virtualID, int fallbackLogicalWidth) {
   CGDirectDisplayID prevMain = CGMainDisplayID();
   if (prevMain == virtualID) {
     return;
@@ -153,12 +180,13 @@ static void makeVirtualDisplayMain(CGDirectDisplayID virtualID, int virtualWidth
     fprintf(stderr, "[vd_helper] CGBeginDisplayConfiguration for main switch failed: %d\n", err);
     return;
   }
+  const int32_t offsetX = logicalDisplayWidth(virtualID, fallbackLogicalWidth);
   CGConfigureDisplayOrigin(config, virtualID, 0, 0);
   if (prevMain != 0 && prevMain != virtualID) {
-    CGConfigureDisplayOrigin(config, prevMain, (int32_t) virtualWidth, 0);
+    CGConfigureDisplayOrigin(config, prevMain, offsetX, 0);
   }
   err = CGCompleteDisplayConfiguration(config, kCGConfigureForSession);
-  fprintf(stderr, "[vd_helper] Set virtual display %u as main (prev=%u): %d\n", virtualID, prevMain, err);
+  fprintf(stderr, "[vd_helper] Set virtual display %u as main (prev=%u, offsetX=%d): %d\n", virtualID, prevMain, offsetX, err);
 }
 
 /**
@@ -180,18 +208,20 @@ static void restoreOriginalMain(CGDirectDisplayID virtualID, CGDirectDisplayID o
     fprintf(stderr, "[vd_helper] CGBeginDisplayConfiguration for restore failed: %d\n", err);
     return;
   }
-  size_t origWidth = CGDisplayPixelsWide(originalMainID);
+  const int32_t origWidth = logicalDisplayWidth(originalMainID, 0);
   CGConfigureDisplayOrigin(config, originalMainID, 0, 0);
-  CGConfigureDisplayOrigin(config, virtualID, (int32_t) origWidth, 0);
+  CGConfigureDisplayOrigin(config, virtualID, origWidth, 0);
   err = CGCompleteDisplayConfiguration(config, kCGConfigureForSession);
   fprintf(stderr, "[vd_helper] Restored original main display %u: %d\n", originalMainID, err);
 }
 
 /**
- * Force the virtual display into "extend" mode (not mirrored) and make it the
- * main display at origin (0, 0) so macOS input injection targets it directly.
+ * @brief Force the virtual display into extend mode and position it as the main display at (0, 0).
+ *
+ * @param virtualID CoreGraphics display ID of the virtual display.
+ * @param fallbackLogicalWidth Fallback width in logical points used if bounds are unavailable.
  */
-static void forceExtendMode(CGDirectDisplayID virtualID, int virtualWidth) {
+static void forceExtendMode(CGDirectDisplayID virtualID, int fallbackLogicalWidth) {
   CGDirectDisplayID mainDisplay = CGMainDisplayID();
 
   // Check if main display is now mirroring our virtual display
@@ -234,9 +264,10 @@ static void forceExtendMode(CGDirectDisplayID virtualID, int virtualWidth) {
     CGDisplayConfigRef config = NULL;
     CGBeginDisplayConfiguration(&config);
     if (config) {
+      const int32_t offsetX = logicalDisplayWidth(virtualID, fallbackLogicalWidth);
       CGConfigureDisplayOrigin(config, virtualID, 0, 0);
       if (mainDisplay != 0 && mainDisplay != virtualID) {
-        CGConfigureDisplayOrigin(config, mainDisplay, (int32_t) virtualWidth, 0);
+        CGConfigureDisplayOrigin(config, mainDisplay, offsetX, 0);
       }
       CGCompleteDisplayConfiguration(config, kCGConfigureForSession);
     }
@@ -267,64 +298,49 @@ static CGVirtualDisplayMode *createDisplayMode(unsigned int width, unsigned int 
  * @brief Build the list of CGVirtualDisplayMode entries for the virtual display.
  *
  * Always includes the requested native mode and its half-resolution HiDPI pair.
- * For 4:3 streams, also registers mainstream 4:3 resolutions and their 2x
- * backing stores so macOS System Settings offers crisp HiDPI scaling options.
+ * For 4:3, 16:9, and 16:10 streams, also registers mainstream logical resolutions and their
+ * 2x backing stores so macOS System Settings offers crisp intermediate HiDPI scaling options.
  *
  * @param width Requested pixel width.
  * @param height Requested pixel height.
  * @param fps Refresh rate in Hz.
  * @param tryHDR Whether to request the HDR/EDR transfer function.
+ * @param outMaxWidth Optional output receiving the largest registered pixel width.
+ * @param outMaxHeight Optional output receiving the largest registered pixel height.
  * @return Non-empty array of CGVirtualDisplayMode objects, or nil if native mode failed.
  */
-static NSArray<CGVirtualDisplayMode *> *buildDisplayModes(int width, int height, double fps, BOOL tryHDR) {
-  CGVirtualDisplayMode *nativeMode = createDisplayMode((unsigned int) width, (unsigned int) height, fps, tryHDR);
-  if (!nativeMode) {
+static NSArray<CGVirtualDisplayMode *> *buildDisplayModes(
+  int width,
+  int height,
+  double fps,
+  BOOL tryHDR,
+  unsigned int *outMaxWidth,
+  unsigned int *outMaxHeight
+) {
+  vd_mode_size_t rawModes[VD_MAX_COLLECTED_MODES];
+  int maxW = width;
+  int maxH = height;
+  const size_t rawCount = vd_collect_display_modes(width, height, rawModes, VD_MAX_COLLECTED_MODES, &maxW, &maxH);
+  if (rawCount == 0) {
     return nil;
   }
 
-  NSMutableArray<CGVirtualDisplayMode *> *modes = [NSMutableArray arrayWithObject:nativeMode];
-  NSMutableSet<NSString *> *seen = [NSMutableSet setWithObject:[NSString stringWithFormat:@"%dx%d", width, height]];
-
-  void (^addIfNew)(int, int) = ^(int w, int h) {
-    if (w <= 0 || h <= 0) {
-      return;
-    }
-    NSString *key = [NSString stringWithFormat:@"%dx%d", w, h];
-    if ([seen containsObject:key]) {
-      return;
-    }
-    CGVirtualDisplayMode *m = createDisplayMode((unsigned int) w, (unsigned int) h, fps, tryHDR);
+  NSMutableArray<CGVirtualDisplayMode *> *modes = [NSMutableArray arrayWithCapacity:rawCount];
+  for (size_t i = 0; i < rawCount; i++) {
+    CGVirtualDisplayMode *m = createDisplayMode((unsigned int) rawModes[i].width, (unsigned int) rawModes[i].height, fps, tryHDR);
     if (m) {
-      [seen addObject:key];
       [modes addObject:m];
-    }
-  };
-
-  addIfNew(width / 2, height / 2);
-
-  // Register mainstream 4:3 resolutions (and 2x backing stores for HiDPI) when 4:3 is requested
-  if (abs(width * 3 - height * 4) <= 4) {
-    static const int kFourThreeModes[][2] = {
-      {800, 600},
-      {1024, 768},
-      {1152, 864},
-      {1280, 960},
-      {1400, 1050},
-      {1440, 1080},
-      {1600, 1200},
-      {1920, 1440},
-      {2048, 1536},
-      {2304, 1728},
-      {2560, 1920},
-      {2800, 2100},
-      {2880, 2160},
-      {3200, 2400},
-    };
-    for (size_t i = 0; i < sizeof(kFourThreeModes) / sizeof(kFourThreeModes[0]); i++) {
-      addIfNew(kFourThreeModes[i][0], kFourThreeModes[i][1]);
+    } else if (i == 0) {
+      return nil;
     }
   }
 
+  if (outMaxWidth) {
+    *outMaxWidth = (unsigned int) maxW;
+  }
+  if (outMaxHeight) {
+    *outMaxHeight = (unsigned int) maxH;
+  }
   return modes;
 }
 
@@ -342,15 +358,91 @@ static void destroyActiveDisplay(void) {
   activeWidth = 0;
   activeHeight = 0;
   activeFps = 0;
+  activeScale = 1;
   originalMainID = 0;
 }
 
 /**
+ * @brief Resolve the path to `vd_hidpi.txt`, preferring the daemon state directory when active.
+ *
+ * @return Full filesystem path to `vd_hidpi.txt`, or nil when neither daemon dir nor HOME is set.
+ */
+static NSString *hidpiStatePath(void) {
+  NSString *dir = daemonStateDir();
+  if (dir.length > 0) {
+    return [dir stringByAppendingPathComponent:@"vd_hidpi.txt"];
+  }
+  const char *home = getenv("HOME");
+  if (!home || !*home) {
+    return nil;
+  }
+  return [NSString stringWithFormat:@"%s/Library/Application Support/Lumax/vd_hidpi.txt", home];
+}
+
+/**
  * @brief Check whether virtual displays run at 2x scale.
+ *
+ * Matches `config::video.virtual_display_hidpi` (default enabled) when no state file exists yet.
+ *
+ * @return YES unless `vd_hidpi.txt` explicitly records `0` or `false`.
  */
 static BOOL isHiDPIEnabled(void) {
-  NSString *path = [NSString stringWithFormat:@"%s/Library/Application Support/Lumax/vd_hidpi.txt", getenv("HOME")];
-  return [[NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil] hasPrefix:@"1"];
+  NSString *path = hidpiStatePath();
+  if (!path) {
+    return YES;
+  }
+  NSString *content = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
+  if (!content) {
+    return YES;
+  }
+  NSString *trimmed = [content stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+  if (trimmed.length == 0) {
+    return YES;
+  }
+  return !([trimmed isEqualToString:@"0"] || [trimmed isEqualToString:@"false"]);
+}
+
+/**
+ * @brief Switch the virtual display to its native physical resolution at the requested scale factor.
+ *
+ * @param displayID CoreGraphics display ID of the virtual display.
+ * @param width Native physical width in pixels.
+ * @param height Native physical height in pixels.
+ * @param scale Target scale factor (1 for native, 2 for HiDPI).
+ * @return YES if a matching CoreGraphics mode was found and applied successfully.
+ */
+static BOOL applyNativeScaleMode(CGDirectDisplayID displayID, int width, int height, int scale) {
+  NSDictionary *opts = @{(NSString *) kCGDisplayShowDuplicateLowResolutionModes: @YES};
+  CFArrayRef allModes = CGDisplayCopyAllDisplayModes(displayID, (CFDictionaryRef) opts);
+  if (!allModes) {
+    fprintf(stderr, "[vd_helper] CGDisplayCopyAllDisplayModes returned NULL for display %u\n", displayID);
+    return NO;
+  }
+
+  CGDisplayModeRef nativeMode = NULL;
+  CFIndex modeCount = CFArrayGetCount(allModes);
+  for (CFIndex i = 0; i < modeCount; i++) {
+    CGDisplayModeRef m = (CGDisplayModeRef) CFArrayGetValueAtIndex(allModes, i);
+    size_t lw = CGDisplayModeGetWidth(m);
+    size_t lh = CGDisplayModeGetHeight(m);
+    size_t pw = CGDisplayModeGetPixelWidth(m);
+    size_t ph = CGDisplayModeGetPixelHeight(m);
+    if ((int) pw == width && (int) ph == height && (int) lw == width / scale && (int) lh == height / scale) {
+      nativeMode = m;
+      break;
+    }
+  }
+
+  BOOL applied = NO;
+  if (nativeMode) {
+    CGError modeErr = CGDisplaySetDisplayMode(displayID, nativeMode, NULL);
+    fprintf(stderr, "[vd_helper] Switched to native %dx%d (%dx scale): %d\n", width, height, scale, modeErr);
+    applied = (modeErr == kCGErrorSuccess);
+  } else {
+    fprintf(stderr, "[vd_helper] Native %dx%d mode not found at %dx scale\n", width, height, scale);
+  }
+  CFRelease(allModes);
+  return applied;
 }
 
 /**
@@ -383,9 +475,6 @@ static uint32_t createAndActivateDisplay(int width, int height, int fps, BOOL ma
   // Deterministic serial per resolution so macOS remembers scaling preferences across rebuilds.
   uint32_t serial = (((uint32_t) width & 0xFFFFu) << 16) | ((uint32_t) height & 0xFFFFu);
   desc.serialNum = serial != 0 ? serial : 1u;
-  const BOOL isFourThree = (abs(width * 3 - height * 4) <= 4);
-  desc.maxPixelsWide = isFourThree ? MAX((unsigned int) width, 3200u) : (unsigned int) width;
-  desc.maxPixelsHigh = isFourThree ? MAX((unsigned int) height, 2400u) : (unsigned int) height;
   // Fixed 27" monitor physical size — do NOT scale linearly with resolution.
   // WindowServer rejects displays with unreasonably large physical dimensions.
   desc.sizeInMillimeters = CGSizeMake(597, 336);
@@ -414,11 +503,21 @@ static uint32_t createAndActivateDisplay(int width, int height, int fps, BOOL ma
       activeWidth = 0;
       activeHeight = 0;
       activeFps = 0;
+      activeScale = 1;
       originalMainID = 0;
     });
   };
 
-  NSArray<CGVirtualDisplayMode *> *modes = buildDisplayModes(width, height, (double) fps, supportsTransferFunction);
+  unsigned int maxPixelsWide = (unsigned int) width;
+  unsigned int maxPixelsHigh = (unsigned int) height;
+  NSArray<CGVirtualDisplayMode *> *modes = buildDisplayModes(
+    width,
+    height,
+    (double) fps,
+    supportsTransferFunction,
+    &maxPixelsWide,
+    &maxPixelsHigh
+  );
   if (!modes) {
     fprintf(stderr, "[vd_helper] Failed to create CGVirtualDisplayMode\n");
     if (outError) {
@@ -426,6 +525,9 @@ static uint32_t createAndActivateDisplay(int width, int height, int fps, BOOL ma
     }
     return 0;
   }
+
+  desc.maxPixelsWide = maxPixelsWide;
+  desc.maxPixelsHigh = maxPixelsHigh;
 
   CGVirtualDisplaySettings *settings = [[CGVirtualDisplaySettings alloc] init];
   settings.hiDPI = 1;
@@ -459,6 +561,9 @@ static uint32_t createAndActivateDisplay(int width, int height, int fps, BOOL ma
     return 0;
   }
 
+  const int configuredScale = vd_target_scale(isHiDPIEnabled(), width, height);
+  const int expectedLogicalWidth = width / configuredScale;
+
   keepAlive = display;
   keepDesc = desc;
   uint32_t resultID = display.displayID;
@@ -466,6 +571,7 @@ static uint32_t createAndActivateDisplay(int width, int height, int fps, BOOL ma
   activeWidth = width;
   activeHeight = height;
   activeFps = fps;
+  activeScale = configuredScale;
   originalMainID = savedOrigMain;
 
   fprintf(stderr, "[vd_helper] Display %u created, activating...\n", resultID);
@@ -480,9 +586,10 @@ static uint32_t createAndActivateDisplay(int width, int height, int fps, BOOL ma
       fprintf(stderr, "[vd_helper] SLSConfigureDisplayEnabled(%u, true): %d\n", resultID, err);
       if (makeMain) {
         CGDirectDisplayID prevMain = CGMainDisplayID();
+        const int32_t offsetX = logicalDisplayWidth(resultID, expectedLogicalWidth);
         SLSConfigureDisplayOrigin(cgConfig, resultID, 0, 0);
         if (prevMain != 0 && prevMain != resultID) {
-          SLSConfigureDisplayOrigin(cgConfig, prevMain, (int32_t) width, 0);
+          SLSConfigureDisplayOrigin(cgConfig, prevMain, offsetX, 0);
         }
       }
       CGError completeErr = SLSCompleteDisplayConfiguration(cgConfig, kCGConfigureForSession, 0);
@@ -496,11 +603,11 @@ static uint32_t createAndActivateDisplay(int width, int height, int fps, BOOL ma
   // Step 2: Force extend mode (un-mirror) if needed
   if (CGDisplayIsInMirrorSet(resultID) || CGDisplayMirrorsDisplay(resultID) != 0) {
     fprintf(stderr, "[vd_helper] Mirror detected, forcing extend mode\n");
-    forceExtendMode(resultID, width);
+    forceExtendMode(resultID, expectedLogicalWidth);
   }
 
   // Step 3: Switch to the native resolution at the configured scale only if macOS did not
-  // already restore a user-selected scaled mode (e.g. 1280x960 HiDPI).
+  // already restore a user-selected scaled mode (e.g. 1280x960 or 2560x1440 HiDPI).
   {
     CGDisplayModeRef currentMode = CGDisplayCopyDisplayMode(resultID);
     size_t curW = currentMode ? CGDisplayModeGetWidth(currentMode) : 0;
@@ -509,45 +616,27 @@ static uint32_t createAndActivateDisplay(int width, int height, int fps, BOOL ma
       CGDisplayModeRelease(currentMode);
     }
 
+    // CGVirtualDisplay with hiDPI = 1 initializes in width/2 x height/2 by default, so both the
+    // native 1x pair and half-resolution 2x pair are non-custom defaults controlled by configuredScale.
+    // Excluding width/2 unconditionally (rather than width/configuredScale) is required so fresh
+    // 1080p displays and virtual_display_hidpi=disabled displays are still switched from macOS's
+    // initial 2x mode to 1x, while intermediate user-chosen scaled modes (e.g. 1280x960 or 2560x1440
+    // on 4K) are preserved.
     const BOOL hasRestoredCustomMode = (curW > 0 && curH > 0 && !((int) curW == width / 2 && (int) curH == height / 2) && !((int) curW == width && (int) curH == height));
 
     if (hasRestoredCustomMode) {
       fprintf(stderr, "[vd_helper] Preserving macOS-restored mode %zux%zu\n", curW, curH);
     } else {
-      const int scale = isHiDPIEnabled() ? 2 : 1;
-      NSDictionary *opts = @{(NSString *) kCGDisplayShowDuplicateLowResolutionModes: @YES};
-      CFArrayRef allModes = CGDisplayCopyAllDisplayModes(resultID, (CFDictionaryRef) opts);
-      if (allModes) {
-        CGDisplayModeRef nativeMode = NULL;
-        CFIndex modeCount = CFArrayGetCount(allModes);
-        for (CFIndex i = 0; i < modeCount; i++) {
-          CGDisplayModeRef m = (CGDisplayModeRef) CFArrayGetValueAtIndex(allModes, i);
-          size_t lw = CGDisplayModeGetWidth(m);
-          size_t lh = CGDisplayModeGetHeight(m);
-          size_t pw = CGDisplayModeGetPixelWidth(m);
-          size_t ph = CGDisplayModeGetPixelHeight(m);
-          if ((int) pw == width && (int) ph == height && (int) lw == width / scale && (int) lh == height / scale) {
-            nativeMode = m;
-            break;
-          }
-        }
-        if (nativeMode) {
-          CGError modeErr = CGDisplaySetDisplayMode(resultID, nativeMode, NULL);
-          fprintf(stderr, "[vd_helper] Switched to native %dx%d (%dx scale): %d\n", width, height, scale, modeErr);
-        } else {
-          fprintf(stderr, "[vd_helper] Native %dx%d mode not found at %dx scale\n", width, height, scale);
-        }
-        CFRelease(allModes);
-      }
+      applyNativeScaleMode(resultID, width, height, configuredScale);
     }
   }
 
   // Wait for mode switch to take effect
   usleep(500000);  // 500ms
 
-  // Position display as main or restore original main
+  // Position display as main or restore original main using the live logical width.
   if (makeMain) {
-    makeVirtualDisplayMain(resultID, width);
+    makeVirtualDisplayMain(resultID, expectedLogicalWidth);
   } else {
     restoreOriginalMain(resultID, originalMainID);
   }
@@ -560,7 +649,7 @@ static uint32_t createAndActivateDisplay(int width, int height, int fps, BOOL ma
     fprintf(stderr, "[vd_helper] Display %u not found after first attempt, retrying...\n", resultID);
     sleep(1);
     fprintf(stderr, "[vd_helper] Mirror state (retry): inMirrorSet=%d, mirrorsDisplay=%u\n", CGDisplayIsInMirrorSet(resultID), CGDisplayMirrorsDisplay(resultID));
-    forceExtendMode(resultID, width);
+    forceExtendMode(resultID, expectedLogicalWidth);
     if (!makeMain) {
       restoreOriginalMain(resultID, originalMainID);
     }
@@ -778,8 +867,14 @@ static void handleDaemonCommand(NSString *rawLine, int clientFd) {
     BOOL makeMain = (makeMainInt == 1);
 
     if (keepAlive != nil && activeDisplayID != 0 && activeWidth == width && activeHeight == height && activeFps == fps) {
+      const int desiredScale = vd_target_scale(isHiDPIEnabled(), activeWidth, activeHeight);
+      if (desiredScale != activeScale) {
+        applyNativeScaleMode(activeDisplayID, activeWidth, activeHeight, desiredScale);
+        activeScale = desiredScale;
+        usleep(300000);  // 300ms for mode switch to settle before positioning/capture
+      }
       if (makeMain) {
-        makeVirtualDisplayMain(activeDisplayID, activeWidth);
+        makeVirtualDisplayMain(activeDisplayID, activeWidth / activeScale);
       } else {
         restoreOriginalMain(activeDisplayID, originalMainID);
       }
@@ -818,7 +913,7 @@ static void handleDaemonCommand(NSString *rawLine, int clientFd) {
       return;
     }
     if (val == 1) {
-      makeVirtualDisplayMain(activeDisplayID, activeWidth);
+      makeVirtualDisplayMain(activeDisplayID, activeWidth / activeScale);
     } else {
       restoreOriginalMain(activeDisplayID, originalMainID);
     }
@@ -1259,7 +1354,7 @@ static int runLegacyMode(int width, int height, int fps) {
     if (action != 0) {
       pendingMainAction = 0;
       if (action == 1) {
-        makeVirtualDisplayMain(resultID, width);
+        makeVirtualDisplayMain(resultID, width / activeScale);
       } else if (action == 2) {
         restoreOriginalMain(resultID, originalMainID);
       }

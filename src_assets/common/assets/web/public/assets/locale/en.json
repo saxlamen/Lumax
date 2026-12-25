@@ -523,7 +523,7 @@
     "virtual_display": "Virtual Display (macOS)",
     "virtual_display_desc": "Automatically create a virtual display matching the client's requested resolution and refresh rate.",
     "virtual_display_hidpi": "Virtual Display HiDPI (macOS)",
-    "virtual_display_hidpi_desc": "Run the virtual display at 2x scale.",
+    "virtual_display_hidpi_desc": "Run the virtual display at 2x scale for resolutions of at least 2048 px wide or 1440 px tall.",
     "show_cursor": "Show Cursor",
     "show_cursor_desc": "Include the mouse cursor in the captured stream.",
     "macos_smooth_scrolling": "macOS Smooth Scrolling",
