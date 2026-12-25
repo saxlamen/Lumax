@@ -17,16 +17,15 @@ namespace video {
   /**
    * @brief Stages of the frame pipeline, measured between capture and fan-out.
    *
-   * Every encoder blocks on each frame it submits, so one frame is in flight at a time and the
-   * only waiting in front of an encoder is the time a captured frame spends queued for an encoder
-   * to take it. CAPTURE_TO_BROADCAST is the total those parts add up to, minus the wait for the
+   * The only waiting in front of an encoder is the time a captured frame spends queued for an
+   * encoder to take it. CAPTURE_TO_BROADCAST is the total those parts add up to, minus the wait for the
    * encoded packet to reach fan-out; it is the same interval Moonlight reports as the host
    * processing latency.
    */
   enum class pipeline_stage_e : std::uint8_t {
     CAPTURE_TO_ENCODE,  ///< Capture timestamp to the moment an encoder took the captured frame.
     CONVERT,  ///< Encoder conversion of the captured image, a retain on hardware encoders.
-    ENCODE,  ///< Blocking encoder call, from conversion to the encoded packet.
+    ENCODE,  ///< From conversion to the encoded packet.
     CAPTURE_TO_BROADCAST,  ///< Capture timestamp to the moment fan-out took the encoded packet.
     COUNT,  ///< Number of stages; always last.
   };
