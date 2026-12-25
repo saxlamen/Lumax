@@ -7,6 +7,8 @@
 // standard includes
 #include <chrono>
 #include <filesystem>
+#include <functional>
+#include <map>
 #include <memory>
 #include <string>
 
@@ -166,6 +168,13 @@ namespace display_device {
    * @examples_end
    */
   [[nodiscard]] EnumeratedDeviceList enumerate_devices();
+
+  /**
+   * @brief Map detected display identifiers to readable labels for the configuration page.
+   *
+   * @return Sorted map of `output_name` selector values to display labels.
+   */
+  [[nodiscard]] std::map<std::string, std::string, std::less<>> output_options();
 
   /**
    * @brief A tag structure indicating that configuration parsing has failed.

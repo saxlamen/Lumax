@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdint>
+#include <format>
 #include <mutex>
 #include <optional>
 #include <regex>
@@ -1027,9 +1028,9 @@ namespace display_device {
       BOOST_LOG(warning) << "Virtual display " << vd_id << " is already in use by an active stream ("
                          << active_w << "x" << active_h << "@" << active_fps << "Hz); keeping it instead of switching to "
                          << session.width << "x" << session.height << "@" << session.fps << "Hz";
-#if defined SUNSHINE_TRAY && SUNSHINE_TRAY >= 1
+  #if defined SUNSHINE_TRAY && SUNSHINE_TRAY >= 1
       system_tray::notify_virtual_display_busy(active_w, active_h, active_fps, session.width, session.height, session.fps);
-#endif
+  #endif
     }
   }  // namespace
 #endif
@@ -1099,6 +1100,32 @@ namespace display_device {
       stop_token.requestStop();
       return settings_iface.resetPersistence();
     });
+  }
+
+  /**
+   * @brief Distinguish identical monitor models by including the active display name.
+   * @param device Enumerated display, which may be inactive or unnamed.
+   * @return A readable label, falling back to the device ID.
+   */
+  static std::string output_label(const EnumeratedDevice &device) {
+    if (device.m_friendly_name.empty()) {
+      return device.m_display_name.empty() ? device.m_device_id : device.m_display_name;
+    }
+    if (device.m_display_name.empty() || device.m_display_name == device.m_friendly_name) {
+      return device.m_friendly_name;
+    }
+    return std::format("{} ({})", device.m_friendly_name, device.m_display_name);
+  }
+
+  std::map<std::string, std::string, std::less<>> output_options() {
+    std::map<std::string, std::string, std::less<>> options;
+    for (const auto &device : enumerate_devices()) {
+      const auto &key = device.m_display_name.empty() ? device.m_device_id : device.m_display_name;
+      if (!key.empty()) {
+        options.emplace(key, output_label(device));
+      }
+    }
+    return options;
   }
 
   EnumeratedDeviceList enumerate_devices() {

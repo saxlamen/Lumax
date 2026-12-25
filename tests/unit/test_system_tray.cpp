@@ -295,6 +295,16 @@ namespace {
     system_tray::update_tray_stopped("Moonlight");
     verify_state(0, kTooltip, "Application Stopped", "Application Moonlight successfully stopped", 0, false);
 
+    // A later stream names its own app.
+    system_tray::update_tray_playing("Steam");
+    verify_state(2, "Streaming started for Steam", "Stream Started", "Streaming started for Steam", 2, false);
+
+    system_tray::update_tray_pausing("Steam");
+    verify_state(3, "Streaming paused for Steam", "Stream Paused", "Streaming paused for Steam", 3, false);
+
+    system_tray::update_tray_stopped("Steam");
+    verify_state(0, kTooltip, "Application Stopped", "Application Steam successfully stopped", 0, false);
+
     system_tray::update_tray_require_pin();
     verify_state(0, kTooltip, "Incoming Pairing Request", "Click here to complete the pairing process", 1, true);
   }
@@ -419,6 +429,26 @@ TEST_F(SystemTrayTest, LeftClickUsesNativeMacOSMenu) {
 
   EXPECT_STREQ(tray_data.menu[0].text, "Open Lumax");
   EXPECT_FALSE(system_tray::tray_initialized_for_testing());
+}
+
+TEST_F(SystemTrayTest, DisabledControllerSuppressesVirtualHidNotifications) {
+  config::input.controller = false;
+  lvh::LicenseStatus license;
+  license.service_available = true;
+  license.state = lvh::LicenseState::unlicensed;
+  system_tray::update_tray_virtualhid_license(license, true);
+
+  const auto &tray_data = system_tray::tray_data_for_testing();
+  const auto *broker = menu_item(tray_data.menu, "Virtual HID Broker");
+  ASSERT_NE(broker, nullptr);
+  ASSERT_NE(broker->submenu, nullptr);
+  EXPECT_STREQ(broker->submenu[0].text, "Status: Not Activated");
+  EXPECT_EQ(tray_data.notification_title, nullptr);
+
+  system_tray::update_tray_virtualhid_driver(true, "1.0", false, ">= 2.0");
+  EXPECT_EQ(tray_data.notification_title, nullptr);
+  EXPECT_EQ(tray_data.notification_text, nullptr);
+  EXPECT_EQ(tray_data.notification_cb, nullptr);
 }
   #endif
 

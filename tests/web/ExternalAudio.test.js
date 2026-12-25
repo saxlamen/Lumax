@@ -36,7 +36,7 @@ afterEach(() => {
 describe('externally managed audio configuration', () => {
   it('renders after the existing Windows audio controls and preserves its saved value', async () => {
     const { wrapper, config } = mountAudioVideo('windows')
-    expect(wrapper.findAll('input').map(input => input.attributes('id'))).toEqual([
+    expect(wrapper.findAll('input, select').map(control => control.attributes('id'))).toEqual([
       'audio_sink',
       'virtual_sink',
       'install_steam_audio_drivers',

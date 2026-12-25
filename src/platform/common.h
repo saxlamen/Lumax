@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <mutex>
 #include <optional>
 #include <span>
@@ -1172,6 +1173,17 @@ namespace platf {
    *
    * @return Platform audio controller, or nullptr when audio control is unavailable.
    */
+  /**
+   * @brief Configurable audio sink identifiers mapped to their display names.
+   */
+  using audio_sink_map_t = std::map<std::string, std::string, std::less<>>;
+
+  /**
+   * @brief Discover audio sinks without starting capture or changing audio routing.
+   * @return Available sinks, or no value if discovery failed.
+   */
+  std::optional<audio_sink_map_t> audio_sinks();
+
   std::unique_ptr<audio_control_t> audio_control();
 
   /**

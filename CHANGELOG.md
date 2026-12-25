@@ -16,6 +16,8 @@ a long release timeline.
   Streams at or above 2048 px wide or 1440 px tall (with even dimensions) run at 2x scale automatically while keeping
   1080p streams at 1x. Scale preference is synchronized across startup, persistent enable, and reused virtual
   displays. Also adds intermediate HiDPI scaling modes for 16:9 and 16:10 displays alongside existing 4:3 modes.
+- **Detected device menus for Display Id and Audio Sink** in the Web UI, backed by `/api/displays` and
+  `/api/audio-sinks` with manual entry preserved (ported from Sunshine #6294, #6291).
 
 ### Changed
 
@@ -32,6 +34,9 @@ a long release timeline.
   instead of binary file size.
 - **Use logical display width instead of physical pixel width** when positioning the virtual display and adjacent
   monitors on macOS.
+- **Port upstream Sunshine fixes:** name the current app in tray stream notifications (#6253), send CSRF tokens when
+  pairing devices and redact them in debug logs (#6328), fetch cover search data from `app.lizardbyte.dev/GameDB`
+  (#6383), and suppress Virtual HID notices when gamepad input is disabled (#6283).
 
 ## [1.0.12] - 2026-12-24
 
