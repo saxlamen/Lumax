@@ -8,6 +8,16 @@ adhere to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Lumax 1.0.0 is the first published release, so the categories below describe this fork rather than
 a long release timeline.
 
+## [Unreleased]
+
+### Added
+
+- Native Relative Mouse is enabled by default (#10). Relative clients
+  use HID motion and five buttons. Set `mac_native_mouse = disabled` and reconnect
+  to opt out. Absolute positioning and unrecoverable HID errors use CoreGraphics.
+  Startup retries transient errors and input refresh releases held HID buttons.
+  Includes a standalone foreground pointer capture probe.
+
 ## [1.0.13] - 2026-12-25
 
 ### Added

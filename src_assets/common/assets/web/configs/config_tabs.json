@@ -65,6 +65,7 @@
       "always_send_scancodes": "enabled",
       "key_rightalt_to_key_win": "disabled",
       "mouse": "enabled",
+      "mac_native_mouse": "enabled",
       "high_resolution_scrolling": "enabled",
       "macos_smooth_scrolling": "enabled",
       "macos_smooth_scrolling_diagnostics": "disabled",

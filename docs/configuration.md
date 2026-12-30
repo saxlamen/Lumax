@@ -807,6 +807,39 @@ consent prompt for directory ACLs, so the Web UI shows setup steps for correctin
     </tr>
 </table>
 
+### mac_native_mouse
+
+<table>
+    <tr>
+        <td>Description</td>
+        <td colspan="2">
+            Native macOS relative HID mouse for games, enabled by default. Enable relative mouse mode
+            in the client and reconnect. The first relative movement selects HID for
+            motion and five buttons. An existing CoreGraphics drag finishes first.
+            Absolute positioning releases held HID buttons and returns to CoreGraphics.
+            Hardware-style pointer acceleration and cross-display movement may occur.
+            High-resolution and smooth scrolling keep their existing paths. Disable
+            both to send whole wheel detents over HID. The first report can wait up to
+            25 ms for transient readiness errors. A failed button release is retried,
+            followed by neutral reports and emergency CoreGraphics releases if needed.
+            If device creation or reporting fails after retries, Lumax uses CoreGraphics
+            until the next connection. Disable this option to always use CoreGraphics.
+        </td>
+    </tr>
+    <tr>
+        <td>Default</td>
+        <td colspan="2">@code{}
+            enabled
+            @endcode</td>
+    </tr>
+    <tr>
+        <td>Example</td>
+        <td colspan="2">@code{}
+            mac_native_mouse = disabled
+            @endcode</td>
+    </tr>
+</table>
+
 ### high_resolution_scrolling
 
 <table>

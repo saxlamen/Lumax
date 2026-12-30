@@ -123,3 +123,32 @@ It may be beneficial to build remotely in some cases. This will enable easier bu
 2. Activate workflows
 3. Trigger the *CI* workflow manually
 4. Download the artifacts/binaries from the workflow run summary
+
+## Native mouse probe
+
+From the repository root, run the following on a Mac with the Developer ID
+certificate matching the committed Lumax profile.
+
+```sh
+sh tools/macos-verify/build-mouse-probe.sh
+cmake-build-mouse/MouseProbe.app/Contents/MacOS/MouseProbe --inspect
+```
+
+The local probe shares the Lumax bundle identifier for provisioning. Keep it in
+the build directory. Do not install it. Inspection creates a temporary virtual
+mouse and verifies that macOS recognizes two 16-bit relative axes without sending
+motion. Expect `mouse_relative_xy16=1`.
+
+For a foreground test, unlock the desktop, place the cursor away from screen
+edges, release all buttons and keep the mouse still.
+
+```sh
+open -n -W --stdout "$PWD/cmake-build-mouse/result.log" "$PWD/cmake-build-mouse/MouseProbe.app"
+tail -10 cmake-build-mouse/result.log
+```
+
+Check the latest run for `active=1 key=1` and `free=1 captured=1`. The probe
+logs a warm-up pair separately, then sends +8 and -8 horizontal counts twice,
+briefly disassociating the cursor for the final pair. Both pairs must deliver motion in the expected direction.
+Only the first pair should move the cursor. The test restores association on
+exit from the captured block. It does not test game or network input.

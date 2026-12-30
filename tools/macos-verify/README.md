@@ -56,3 +56,17 @@ Recordings and scratch output go to `var/scroll-data` in this repository, which 
 git. The desktop holds nothing but launchers: `~/Desktop/Lumax/*.command` are small scripts that
 exec the versioned copies in this repository, so there is one copy of each tool and no symlinks
 to break when the tree moves.
+
+See [Native mouse probe](../../docs/building.md#native-mouse-probe) for the
+standalone HID descriptor and foreground pointer capture checks.
+
+## Browser pointer lock test
+
+Open [pointer-test.html](pointer-test.html) locally in Chrome on the Mac host.
+Connect with a streaming client in relative mouse mode and click **開始鎖定**
+through the stream. Move right for two turns, then move up and down. Check
+that motion continues at the edges and the menu bar and Dock stay hidden.
+Press Esc to release the pointer and retain the result.
+
+The page counts 1,440 horizontal movement units as one turn. Use the result
+to check for stalled motion. It does not measure in-game sensitivity.

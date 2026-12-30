@@ -41,6 +41,7 @@ extern "C" {
 #endif
 
 #ifdef __APPLE__
+  #include "src/platform/macos/native_mouse.h"
   #include "src/platform/macos/native_touch.h"
   #include "src/platform/macos/native_touch_workaround.h"
 #endif
@@ -118,6 +119,7 @@ namespace {
       original_input_ = config::input;
       config::input.controller = true;
       config::input.mouse = true;
+      config::input.mac_native_mouse = false;  // Keep fake backend tests independent of signing.
       config::input.gamepad = "xseries";
 
       auto platform_input = platf::input();
@@ -1650,3 +1652,223 @@ TEST_F(InputGamepadSessionTest, DeliversTouchpadFramesAndLiftsDroppedContacts) {
   EXPECT_FALSE(client.active_trackpad_contacts.contains(7));
   EXPECT_TRUE(client.active_trackpad_contacts.contains(8));
 }
+
+#ifdef __APPLE__
+TEST(NativeMouseReport, PreservesSignedAxesAndBothWheelsWithoutPaddingBits) {
+  using platf::macos::native_mouse::report;
+  using bytes = std::array<std::uint8_t, 7>;
+  EXPECT_EQ(report(0xff, -32768, 32767, -128, 127), (bytes {31, 0, 128, 255, 127, 128, 127}));
+  EXPECT_EQ(report(0x12, 256, -257), (bytes {18, 0, 1, 255, 254, 0, 0}));
+  EXPECT_EQ(report(0, 0, 0), bytes {});
+}
+#endif
+
+#ifdef __APPLE__
+TEST(NativeMouseSession, PreservesQuartzDragAndReleasesAllHidButtonsOnAbsoluteMotion) {
+  using namespace platf::macos::native_mouse;
+  std::vector<report_t> sent;
+  session_t mouse;
+  EXPECT_FALSE(mouse.move(1, 2, false));
+  mouse.reset([&](const report_t &bytes) {
+    sent.push_back(bytes);
+    return true;
+  });
+  EXPECT_FALSE(mouse.move(1, 2, true));
+  EXPECT_FALSE(mouse.button(1, true));
+  EXPECT_EQ(mouse.wheel(2, true), 2);
+  EXPECT_TRUE(sent.empty());
+  ASSERT_TRUE(mouse.move(-128, 1024, false));
+  EXPECT_TRUE(mouse.active());
+  EXPECT_FALSE(mouse.button(0, false));
+  EXPECT_FALSE(mouse.button(6, false));
+  for (int i = 1; i <= 5; ++i) {
+    EXPECT_TRUE(mouse.button(i, false));
+    EXPECT_TRUE(mouse.button(i, false));
+  }
+  ASSERT_EQ(sent.size(), 6u);
+  EXPECT_EQ(sent[0], report(0, -128, 1024));
+  EXPECT_EQ(sent[2], report(5, 0, 0));
+  EXPECT_EQ(sent[3], report(7, 0, 0));
+  EXPECT_EQ(sent[4], report(15, 0, 0));
+  EXPECT_EQ(sent[5], report(31, 0, 0));
+  ASSERT_TRUE(mouse.button(2, true));
+  ASSERT_TRUE(mouse.move(4, -2, false));
+  EXPECT_EQ(sent.back(), report(27, 4, -2));
+  mouse.absolute();
+  EXPECT_FALSE(mouse.active());
+  EXPECT_EQ(sent.back(), report(0, 0, 0));
+  EXPECT_FALSE(mouse.button(3, true));
+  ASSERT_TRUE(mouse.move(1, 2, false));
+  ASSERT_TRUE(mouse.button(1, false));
+  mouse.reset();
+  EXPECT_EQ(sent.back(), report(0, 0, 0));
+  EXPECT_FALSE(mouse.move(0, 1, false));
+}
+
+TEST(NativeMouseSession, SplitsWheelTicksAndReturnsOnlyUndeliveredRemainder) {
+  using namespace platf::macos::native_mouse;
+  session_t mouse;
+  std::vector<report_t> sent;
+  mouse.reset([&](const report_t &bytes) {
+    sent.push_back(bytes);
+    return bytes != report(1, 0, 0, 0, -3);
+  });
+  ASSERT_TRUE(mouse.move(1, 0, false));
+  ASSERT_TRUE(mouse.button(1, false));
+  EXPECT_EQ(mouse.wheel(129, false), 0);
+  EXPECT_EQ(mouse.wheel(-130, true), -3);
+  ASSERT_EQ(sent.size(), 7u);
+  EXPECT_EQ(sent[2], report(1, 0, 0, 127));
+  EXPECT_EQ(sent[3], report(1, 0, 0, 2));
+  EXPECT_EQ(sent[4], report(1, 0, 0, 0, -127));
+  EXPECT_EQ(sent.back(), report(0, 0, 0));
+  EXPECT_FALSE(mouse.active());
+  EXPECT_FALSE(mouse.move(0, 1, false));
+}
+
+TEST(NativeMouseSession, FallsBackOnFailedPressOrMotionAndRecoversStuckButtons) {
+  using namespace platf::macos::native_mouse;
+  std::vector<unsigned> released;
+  session_t mouse {[&](unsigned button) {
+    released.push_back(button);
+  }};
+  mouse.reset([](const report_t &) {
+    return false;
+  });
+  EXPECT_FALSE(mouse.move(1, 2, false));
+  mouse.reset([](const report_t &r) {
+    return r[0] == 0;
+  });
+  ASSERT_TRUE(mouse.move(1, 2, false));
+  EXPECT_FALSE(mouse.button(1, false));
+  EXPECT_FALSE(mouse.active());
+  mouse.reset([](const report_t &r) {
+    return r != report(0, 0, 0);
+  });
+  ASSERT_TRUE(mouse.move(1, 2, false));
+  ASSERT_TRUE(mouse.button(1, false));
+  EXPECT_TRUE(mouse.button(1, true));
+  EXPECT_FALSE(mouse.active());
+  EXPECT_EQ(released, (std::vector<unsigned> {1}));
+}
+#endif
+
+#ifdef __APPLE__
+TEST_F(InputGamepadSessionTest, RoutesRelativeMousePacketsToHidUntilAbsoluteMotionOrFailure) {
+  using namespace platf::macos::native_mouse;
+  auto session_mail = std::make_shared<safe::mail_raw_t>();
+  auto stream = input::alloc(session_mail, "native-mouse-client");
+  geometry_display_t display;
+  display.width = display.logical_width = display.env_width = display.env_logical_width = 1920;
+  display.height = display.logical_height = display.env_height = display.env_logical_height = 1080;
+  video::config_t video_config {};
+  video_config.width = 1920;
+  video_config.height = 1080;
+  session_mail->event<input::touch_port_t>(mail::touch_port)->raise(video::make_port(&display, video_config));
+  std::vector<report_t> sent;
+  input::testing::set_native_mouse_sender(stream, [&](const report_t &bytes) {
+    sent.push_back(bytes);
+    return true;
+  });
+  input::testing::send_relative_mouse_packet(stream, 500, -500);
+  input::testing::send_mouse_button_packet(stream, BUTTON_RIGHT, false);
+  input::testing::send_relative_mouse_packet(stream, 10, 20);
+  input::testing::send_absolute_mouse_packet(stream, 100, 200, 1920, 1080);
+  ASSERT_EQ(sent.size(), 4u);
+  EXPECT_EQ(sent[0], report(0, 500, -500));
+  EXPECT_EQ(sent[1], report(2, 0, 0));
+  EXPECT_EQ(sent[2], report(2, 10, 20));
+  EXPECT_EQ(sent[3], report(0, 0, 0));
+  EXPECT_EQ(context().mouse->last_submitted_event().kind, lvh::MouseEventKind::absolute_motion);
+  input::testing::set_native_mouse_sender(stream, [](const report_t &) {
+    return false;
+  });
+  input::testing::send_relative_mouse_packet(stream, -6, 7);
+  const auto fallback = context().mouse->last_submitted_event();
+  EXPECT_EQ(fallback.kind, lvh::MouseEventKind::relative_motion);
+  EXPECT_EQ(fallback.x, -6);
+  EXPECT_EQ(fallback.y, 7);
+}
+#endif
+
+#ifdef __APPLE__
+TEST(NativeMouseSession, RetriesOnlyTransientFirstReportErrorsWithBoundedWait) {
+  using platf::macos::native_mouse::post_report;
+  bool first = true;
+  int waits = 0;
+  auto wait = [&]() {
+    ++waits;
+  };
+  auto post = [&]() {
+    return waits == 2 ? kIOReturnSuccess : kIOReturnNotReady;
+  };
+  EXPECT_EQ(post_report(first, post, wait), kIOReturnSuccess);
+  EXPECT_EQ(waits, 2);
+  auto offline = []() {
+    return kIOReturnOffline;
+  };
+  EXPECT_EQ(post_report(first, offline, wait), kIOReturnOffline);
+  EXPECT_EQ(waits, 2);
+  first = true;
+  EXPECT_EQ(post_report(first, offline, wait), kIOReturnOffline);
+  EXPECT_EQ(waits, 7);
+  first = true;
+  EXPECT_EQ(post_report(first, []() {
+              return kIOReturnError;
+            },
+                        wait),
+            kIOReturnError);
+  EXPECT_EQ(waits, 7);
+}
+
+TEST(NativeMouseSession, RetriesReleaseWithoutDroppingOtherButtons) {
+  using namespace platf::macos::native_mouse;
+  session_t mouse;
+  int up_attempts = 0;
+  mouse.reset([&](const report_t &bytes) {
+    return bytes != report(2, 0, 0) || ++up_attempts == 2;
+  });
+  ASSERT_TRUE(mouse.move(1, 0, false));
+  ASSERT_TRUE(mouse.button(1, false));
+  ASSERT_TRUE(mouse.button(3, false));
+  EXPECT_TRUE(mouse.button(1, true));
+  EXPECT_EQ(up_attempts, 2);
+  EXPECT_TRUE(mouse.active());
+  EXPECT_TRUE(mouse.button(3, true));
+}
+
+TEST_F(InputGamepadSessionTest, NativeMouseFailedNeutralUsesQuartzEvenWithoutQuartzDown) {
+  using namespace platf::macos::native_mouse;
+  auto stream = input::alloc(std::make_shared<safe::mail_raw_t>(), "mouse-release-failure");
+  input::testing::set_native_mouse_sender(stream, [](const report_t &bytes) {
+    return bytes != report(0, 0, 0);
+  });
+  input::testing::send_relative_mouse_packet(stream, 1, 0);
+  input::testing::send_mouse_button_packet(stream, BUTTON_RIGHT, false);
+  input::testing::send_mouse_button_packet(stream, BUTTON_RIGHT, true);
+  auto event = context().mouse->last_submitted_event();
+  EXPECT_EQ(event.kind, lvh::MouseEventKind::button);
+  EXPECT_EQ(event.button, lvh::MouseButton::right);
+  EXPECT_FALSE(event.pressed);
+}
+
+TEST_F(InputGamepadSessionTest, RefreshReleasesNativeMouseButtonsAcrossSessions) {
+  using namespace platf::macos::native_mouse;
+  auto released = std::make_shared<int>(0);
+  for (auto id : {"first-hid", "second-hid"}) {
+    auto stream = input::alloc(std::make_shared<safe::mail_raw_t>(), id);
+    input::testing::set_native_mouse_sender(stream, [released](const report_t &bytes) {
+      if (bytes == report(0, 0, 0)) {
+        ++*released;
+      }
+      return true;
+    });
+    input::testing::send_relative_mouse_packet(stream, 2, 0);
+    input::testing::send_mouse_button_packet(stream, BUTTON_X2, false);
+  }
+  input::refresh_virtual_input();
+  EXPECT_EQ(*released, 2);
+  input::refresh_virtual_input();
+  EXPECT_EQ(*released, 2);
+}
+#endif

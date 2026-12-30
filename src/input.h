@@ -16,6 +16,9 @@
 // local includes
 #include "platform/common.h"
 #include "thread_safe.h"
+#if defined(__APPLE__) && defined(SUNSHINE_TESTS)
+  #include "platform/macos/native_mouse.h"
+#endif
 
 namespace input {
   struct input_t;
@@ -86,6 +89,10 @@ namespace input {
 
 #ifdef SUNSHINE_TESTS
   namespace testing {
+  #ifdef __APPLE__
+    /** @brief Substitute the native report sink without requiring a signed test executable. */
+    void set_native_mouse_sender(const std::shared_ptr<input_t> &input, platf::macos::native_mouse::sender_t sender);
+  #endif
     /**
      * @brief Replace the global platform input backend for a unit test.
      *

@@ -43,6 +43,7 @@ extern "C" {
 #include "touchpad_wire.h"
 #include "utility.h"
 #ifdef __APPLE__
+  #include "platform/macos/native_mouse.h"
   #include "platform/macos/native_touch.h"
   #include "platform/macos/native_touch_workaround.h"
   #include "platform/macos/pen.h"
@@ -405,6 +406,12 @@ namespace input {
     bool mac_rotate_active = false;  ///< Whether the client has an active Quartz rotation.
     bool scroll_brake_left_down = false;  ///< Left press consumed to brake inertia, awaiting release.
     native_touch_state_t native_touch;  ///< Touchscreen compatibility state.
+    /** @brief Send emergency releases directly since HID downs bypass mouse_press. */
+    platf::macos::native_mouse::session_t native_mouse {[](unsigned button) {
+      if (platf_input && !mouse_press[button]) {
+        platf::button_mouse(platf_input, button, true);
+      }
+    }};
     platf::macos::native_touch_t native_digitizer;  ///< Native touchscreen for this stream.
     bool relative_mouse_positioned = false;  ///< Whether the remote relative mouse has started on the capture display.
 #endif
@@ -486,6 +493,9 @@ namespace input {
    * @param input Retained input session whose gamepads should be destroyed.
    */
   void destroy_gamepads(const std::shared_ptr<input_t> &input) {
+#ifdef __APPLE__
+    input->native_mouse.reset();
+#endif
     for (auto &gamepad : input->gamepads) {
       if (gamepad.back_timeout_id) {
         task_pool.cancel(gamepad.back_timeout_id);
@@ -909,6 +919,16 @@ namespace input {
       return;
     }
 
+#ifdef __APPLE__
+    const bool quartz_drag = std::ranges::any_of(mouse_press, [](auto state) {
+                               return state != 0;
+                             }) ||
+                             input->mouse_left_button_timeout > DISABLE_LEFT_BUTTON_DELAY;
+    if (input->native_mouse.move(util::endian::big(packet->deltaX), util::endian::big(packet->deltaY), quartz_drag)) {
+      input->mouse_left_button_timeout = DISABLE_LEFT_BUTTON_DELAY;
+      return;
+    }
+#endif
     input->mouse_left_button_timeout = DISABLE_LEFT_BUTTON_DELAY;
     refresh_touch_port(input);
     if (input->touch_port) {
@@ -1045,6 +1065,9 @@ namespace input {
     auto &touch_port = input->touch_port;
 
     const auto [x_out, y_out] = rotate_to_output({tpcoords->first - touch_port.offset_x, tpcoords->second - touch_port.offset_y}, touch_port);
+#ifdef __APPLE__
+    input->native_mouse.absolute();
+#endif
     platf::abs_mouse(platf_input, platform_touch_port(touch_port), x_out + touch_port.offset_x, y_out + touch_port.offset_y);
   }
 
@@ -1080,6 +1103,9 @@ namespace input {
         input->scroll_brake_left_down = true;
         return;
       }
+    }
+    if (input->native_mouse.button(button, release)) {
+      return;
     }
 #endif
     if (button > 0 && button < mouse_press.size()) {
@@ -1466,7 +1492,14 @@ namespace input {
       auto full_ticks = input->accumulated_vscroll_delta / WHEEL_DELTA;
       if (full_ticks) {
         // Send any full ticks that have accumulated and store the rest
-        platf::scroll(platf_input, full_ticks * WHEEL_DELTA);
+#ifdef __APPLE__
+        const auto remaining = input->native_mouse.wheel(full_ticks, false);
+#else
+        const auto remaining = full_ticks;
+#endif
+        if (remaining) {
+          platf::scroll(platf_input, remaining * WHEEL_DELTA);
+        }
         input->accumulated_vscroll_delta -= full_ticks * WHEEL_DELTA;
       }
     }
@@ -1489,7 +1522,14 @@ namespace input {
       auto full_ticks = input->accumulated_hscroll_delta / WHEEL_DELTA;
       if (full_ticks) {
         // Send any full ticks that have accumulated and store the rest
-        platf::hscroll(platf_input, full_ticks * WHEEL_DELTA);
+#ifdef __APPLE__
+        const auto remaining = input->native_mouse.wheel(full_ticks, true);
+#else
+        const auto remaining = full_ticks;
+#endif
+        if (remaining) {
+          platf::hscroll(platf_input, remaining * WHEEL_DELTA);
+        }
         input->accumulated_hscroll_delta -= full_ticks * WHEEL_DELTA;
       }
     }
@@ -3111,6 +3151,9 @@ namespace input {
       platf::macos::touch_rotate(platf::macos::gesture_phase::cancelled, 0);
       input->mac_rotate_active = false;
     }
+    input->native_mouse.reset();
+    input->accumulated_vscroll_delta = 0;
+    input->accumulated_hscroll_delta = 0;
     input->native_digitizer.reset();
     auto &touch = input->native_touch;
     release_native_touch_left(touch);
@@ -3222,6 +3265,20 @@ namespace input {
       if (platf_input) {
         task_pool.cancel(key_press_repeat_id);
         key_press_repeat_id = nullptr;
+#ifdef __APPLE__
+        // Release outside the registry lock. A disconnect resets only its own HID device.
+        std::vector<std::shared_ptr<input_t>> sessions;
+        {
+          auto &state = retained_input_state();
+          std::lock_guard lock {state.mutex};
+          for (const auto &[id, session] : state.inputs) {
+            sessions.push_back(session);
+          }
+        }
+        for (const auto &session : sessions) {
+          session->native_mouse.absolute();
+        }
+#endif
         reset_mouse_buttons();
         reset_keyboard_keys();
         auto &context = platf::virtualhid::get_input_context(platf_input);
@@ -3263,8 +3320,23 @@ namespace input {
       });
     }
 
+#ifdef __APPLE__
+    if (config::input.mouse && config::input.mac_native_mouse) {
+      dispatch_input_task([input]() {
+        input->native_mouse.reset(platf::macos::native_mouse::create([](int status) {
+          BOOST_LOG(warning) << "Native mouse request failed (" << status << ")";
+        }));
+      });
+    }
+#endif
+
     // Workaround to ensure new frames will be captured when a client connects
-    task_pool.pushDelayed([]() {
+    task_pool.pushDelayed([input]() {
+#ifdef __APPLE__
+      if (input->native_mouse.active()) {
+        return;
+      }
+#endif
       platf::move_mouse(platf_input, 1, 1);
       platf::move_mouse(platf_input, -1, -1);
     },
@@ -3325,6 +3397,12 @@ namespace input {
       // Keyboard packets are never batched, so this matches passthrough_next_message().
       ::input::passthrough(input, &packet);
     }
+
+  #ifdef __APPLE__
+    void set_native_mouse_sender(const std::shared_ptr<input_t> &input, platf::macos::native_mouse::sender_t sender) {
+      input->native_mouse.reset(std::move(sender));
+    }
+  #endif
 
     void send_relative_mouse_packet(std::shared_ptr<input_t> &input, std::int16_t delta_x, std::int16_t delta_y) {
       NV_REL_MOUSE_MOVE_PACKET packet {};

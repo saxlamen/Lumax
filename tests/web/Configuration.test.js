@@ -189,7 +189,7 @@ describe('FEC configuration', () => {
 })
 
 describe('gamepad input configuration', () => {
-  function mountInputs(platform, gamepadDriver = '', gamepad = 'auto', controller = 'enabled') {
+  function mountInputs(platform, gamepadDriver = '', gamepad = 'auto', controller = 'enabled', mouse = 'disabled') {
     return mount(Inputs, {
       props: {
         platform,
@@ -203,7 +203,8 @@ describe('gamepad input configuration', () => {
           ds4_back_as_touchpad_click: 'enabled',
           virtualhid_randomize_mac: 'enabled',
           keyboard: 'disabled',
-          mouse: 'disabled',
+          mouse,
+          mac_native_mouse: 'enabled',
         },
       },
       global: {
@@ -223,6 +224,15 @@ describe('gamepad input configuration', () => {
     ])
     expect(wrapper.find('#motion_as_ds4').exists()).toBe(true)
     expect(wrapper.find('#touchpad_as_ds4').exists()).toBe(true)
+  })
+
+  it.each(['macos', 'windows'])('limits native mouse selection to enabled macOS mouse input on %s', platform => {
+    expect(mountInputs(platform).find('#mac_native_mouse').exists()).toBe(false)
+    const wrapper = mountInputs(platform, '', 'auto', 'enabled', 'enabled')
+    expect(wrapper.find('#mac_native_mouse').exists()).toBe(platform === 'macos')
+    if (platform === 'macos') {
+      expect(wrapper.get('#mac_native_mouse').attributes('default')).toBe('true')
+    }
   })
 
   it('shows the existing Enable Gamepad Input control on macOS', () => {

@@ -350,6 +350,14 @@ watch(
               default="true"
     ></Checkbox>
 
+    <Checkbox v-if="platform === 'macos' && config.mouse === 'enabled'"
+              class="mb-3"
+              id="mac_native_mouse"
+              locale-prefix="config"
+              v-model="config.mac_native_mouse"
+              default="true"
+    ></Checkbox>
+
     <!-- High resolution scrolling support -->
     <Checkbox v-if="config.mouse === 'enabled'"
               class="mb-3"

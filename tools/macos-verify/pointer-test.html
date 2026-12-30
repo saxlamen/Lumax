@@ -1,0 +1,30 @@
+<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><title>Lumax 游標鎖定測試</title>
+<style>
+body{margin:0;background:#101823;color:#edf6ff;font:20px system-ui;text-align:center}main{max-width:840px;margin:7vh auto;padding:24px}small{color:#89dad0;letter-spacing:4px}button{border:0;border-radius:14px;background:#83edd4;color:#132334;padding:16px 32px;font:bold 22px system-ui;cursor:pointer}#view{background:#1c2b3d;border-radius:20px;padding:50px 0;margin:32px 0;overflow:hidden}#angle{font:600 64px ui-monospace,monospace}#ruler{height:36px;margin:25px 0;background:repeating-linear-gradient(90deg,#87c7ff 0 2px,transparent 2px 32px)}#stats{color:#b5d0eb;font-variant-numeric:tabular-nums}p{line-height:1.7}
+</style><main><small>LUMAX　/　INPUT TEST</small><h1>游標鎖定測試</h1>
+<p id="hint">透過串流點下按鈕，再持續往同一方向移動滑鼠。<br>按 Esc 解除鎖定。</p>
+<section id="view"><div id="angle">0°</div><div id="ruler"></div><div id="stats">等待滑鼠輸入</div></section>
+<button id="start">開始鎖定</button><p id="status">鎖定後，試著連續轉兩圈，再上下移動。</p></main>
+<script>
+const el=id=>document.getElementById(id);
+let x=0,y=0,peak=0,count=0;
+function failed(){el('status').textContent='無法鎖定。請用主機上的 Chrome 開啟，點擊並允許鎖定游標。'}
+el('start').onclick=()=>{try{document.body.requestPointerLock()?.catch(failed)}catch{failed()}};
+document.addEventListener('pointerlockerror',failed);
+document.addEventListener('pointerlockchange',()=>{
+ const on=!!document.pointerLockElement;
+ el('start').hidden=on;
+ if(on){x=y=peak=count=0;draw()}
+ el('status').textContent=on?'已鎖定 · 持續往右移動，按 Esc 結束':'已解除鎖定 · 保留最後結果';
+});
+function draw(){
+ el('angle').textContent=Math.round(x/4)+'°';
+ el('ruler').style.backgroundPositionX=-x+'px';
+ el('stats').textContent='水平 '+x+'　垂直 '+y+'　事件 '+count+'　單向最大圈數 '+(peak/1440).toFixed(2);
+}
+document.addEventListener('mousemove',e=>{
+ if(!document.pointerLockElement)return;
+ x+=e.movementX;y+=e.movementY;count++;peak=Math.max(peak,Math.abs(x));draw();
+ if(peak>=2880)el('status').textContent='已累積兩圈以上 · 再上下移動，確認選單列沒有出現。按 Esc 結束';
+});
+</script></html>

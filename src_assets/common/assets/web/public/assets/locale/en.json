@@ -304,6 +304,8 @@
     "hevc_mode_2": "Lumax will advertise support for HEVC Main profile",
     "hevc_mode_3": "Lumax will advertise support for HEVC Main and Main10 (HDR) profiles",
     "hevc_mode_desc": "Allows the client to request HEVC Main or HEVC Main10 video streams. HEVC is more CPU-intensive to encode, so enabling this may reduce performance when using software encoding.",
+    "mac_native_mouse": "Native Relative Mouse",
+    "mac_native_mouse_desc": "For games that lock the cursor, select relative mouse mode in your streaming client. Lumax uses a virtual mouse so you can keep turning at screen edges. Absolute positioning is unchanged. Turn this off if pointer speed feels wrong or the cursor crosses displays unexpectedly. Save and reconnect after changing this setting.",
     "high_resolution_scrolling": "High Resolution Scrolling Support",
     "high_resolution_scrolling_desc": "When enabled, Lumax will pass through high resolution scroll events from Moonlight clients. This can be useful to disable for older applications that scroll too fast with high resolution scroll events.",
     "pen_inject_mode": "Pen injection mode",

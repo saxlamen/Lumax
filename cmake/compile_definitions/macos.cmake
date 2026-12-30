@@ -62,6 +62,7 @@ set(PLATFORM_TARGET_FILES
         "${CMAKE_SOURCE_DIR}/src/platform/macos/display_helpers.mm"
         "${CMAKE_SOURCE_DIR}/src/platform/macos/hdr_capture.h"
         "${CMAKE_SOURCE_DIR}/src/platform/macos/input.cpp"
+        "${CMAKE_SOURCE_DIR}/src/platform/macos/native_mouse.mm"
         "${CMAKE_SOURCE_DIR}/src/platform/macos/native_touch.cpp"
         "${CMAKE_SOURCE_DIR}/src/platform/macos/native_touch.h"
         "${CMAKE_SOURCE_DIR}/src/platform/macos/native_touch_report.h"
