@@ -8,7 +8,7 @@ adhere to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Lumax 1.0.0 is the first published release, so the categories below describe this fork rather than
 a long release timeline.
 
-## [Unreleased]
+## [1.0.14] - 2026-12-30
 
 ### Added
 
@@ -17,6 +17,11 @@ a long release timeline.
   to opt out. Absolute positioning and unrecoverable HID errors use CoreGraphics.
   Startup retries transient errors and input refresh releases held HID buttons.
   Includes a standalone foreground pointer capture probe.
+
+### Fixed
+
+- Corrected native touch coordinates when the active display mode and the
+  streamed video use different pixel dimensions.
 
 ## [1.0.13] - 2026-12-25
 
