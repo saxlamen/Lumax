@@ -19,12 +19,31 @@
 #pragma once
 
 // standard includes
+#include <array>
 #include <cstdint>
 #include <span>
 #include <string>
 #include <vector>
 
 namespace clipboard_sync {
+  /** @brief Compare inbound clipboard bytes in logs within one streaming session. */
+  class fingerprints_t {
+  public:
+    /** @brief Generate a private, ephemeral key for this session. */
+    fingerprints_t();
+    /** @brief Clear the session key. */
+    ~fingerprints_t();
+    fingerprints_t(const fingerprints_t &) = delete;
+    fingerprints_t &operator=(const fingerprints_t &) = delete;
+
+    /** @brief Return a 96-bit keyed tag in hex, or unavailable on crypto failure. */
+    std::string tag(std::span<const std::uint8_t> bytes) const;
+
+  private:
+    std::array<unsigned char, 32> key_ {};  ///< Never logged or persisted.
+    bool ready_;  ///< Whether the random key was generated successfully.
+  };
+
   /**
    * @brief Enumerates clipboard exchanges counted for a streaming session.
    *

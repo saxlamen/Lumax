@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lumax 九點觸控測試</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--mint:#74efd1;--muted:#aac1d2;--amber:#ffb36b;--line:#284050}
+body{margin:0;background:#0b1420;color:#f1f7fc;font:16px/1.6 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1080px;margin:auto;padding:clamp(18px,5vw,60px) 24px}
+header,.actions,.row{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+header{justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:16px}
+b,.brand{color:var(--mint)}
+.brand{letter-spacing:.16em;font-weight:700;font-size:14px}
+h1{font-size:clamp(27px,4vw,43px);margin:22px 0 8px;line-height:1.3}
+p,small,li,.muted{color:var(--muted)}
+ol{padding-left:1.4em;line-height:2}
+button,input{font:inherit;color:inherit;border:1px solid #436076;background:#152638;border-radius:10px;padding:10px 16px}
+button{cursor:pointer;font-weight:600}
+button:hover{border-color:var(--mint)}
+.primary{background:var(--mint);color:#0c2530;border-color:transparent}
+input{width:100%;margin:6px 0 20px}
+.actions{margin:16px 0}
+.layout{display:grid;grid-template-columns:1.25fr 1fr;gap:5%;align-items:center}
+.plot,#stage{background-color:#0e1e2c;background-image:linear-gradient(#59738b22 1px,transparent 1px),linear-gradient(90deg,#59738b22 1px,transparent 1px);background-size:10% 10%;position:relative}
+.plot{aspect-ratio:4/3;overflow:hidden;border:1px solid var(--line);border-radius:14px}
+.dot{position:absolute;transform:translate(-50%,-50%);width:26px;height:26px;border:1px solid #668099;border-radius:50%;display:grid;place-items:center;color:#adc5d7;font:13px system-ui}
+.target{width:clamp(42px,6vmin,76px);height:clamp(42px,6vmin,76px);border:3px solid var(--mint);box-shadow:0 0 0 10px #74efd116,0 0 40px #74efd133}
+.target:after,.actual{content:"";background:var(--mint);height:8px;width:8px;border-radius:50%}
+.actual{position:absolute;transform:translate(-50%,-50%);background:var(--amber);box-shadow:0 0 0 2px #0b1420}
+.done{color:var(--mint);border-color:var(--mint)}
+.skipped{border-style:dashed;color:var(--amber)}
+#stage{position:fixed;inset:0;touch-action:none;user-select:none;overflow:hidden;cursor:crosshair}
+#stage *{pointer-events:none}
+#guide{position:absolute;top:30%;left:50%;width:95%;transform:translate(-50%,-50%);text-align:center;font-size:clamp(14px,2.4vmin,26px)}
+#guide small{display:block;font-size:.8em}
+#metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:18px 0}
+.metric{padding:13px;background:#132637;border-radius:10px;color:var(--muted)}
+strong{display:block;color:white;font-size:clamp(19px,2.5vw,30px)}
+#legend,.warn{color:var(--amber)}
+.scroll{overflow:auto}
+table{width:100%;border-collapse:collapse;white-space:nowrap;text-align:right}
+th,td{padding:7px 9px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-weight:500}
+td:first-child,th:first-child{text-align:left}
+[hidden]{display:none!important}
+@media(max-width:780px){.layout{grid-template-columns:1fr;gap:12px}#metrics{grid-template-columns:1fr 1fr}#preview{display:none}}
+</style>
+</head>
+<body>
+<main id="panel">
+<header><span class="brand">LUMAX　/　TOUCH</span><span class="muted" id="size"></span></header>
+<section id="intro" class="layout">
+<div>
+<h1>九點觸控測試</h1>
+<p>檢查指尖和主機收到的落點是否重合。請在串流中的 Mac 螢幕上開啟本頁。</p>
+<ol>
+<li>建議先按「全螢幕」，再開始測試。</li>
+<li>用 VoidLink <b>單指點一下亮圈的中心</b>，等下一點亮起。</li>
+<li>若點了沒反應，在主機鍵盤按 <b>S</b> 跳過。按 <b>U</b> 重測上一點，按 <b>R</b> 回首頁。</li>
+</ol>
+<label for="note">測試條件（選填）</label>
+<input id="note" maxlength="140" placeholder="例如 2560×1920 → 2752×2064，原生觸控開啟">
+<div class="actions"><button class="primary" id="start">開始測試</button><button id="full">全螢幕</button></div>
+<button id="last" hidden>查看上次結果</button>
+<p id="notice" class="warn" role="status"></p>
+</div>
+<div id="preview" class="plot" aria-hidden="true"></div>
+</section>
+<section id="results" hidden>
+<h1 id="title"></h1>
+<div id="metrics"></div>
+<div class="layout">
+<div><div class="plot" id="map"></div><small id="legend">編號圓圈為目標，橘點為落點，虛線圈為跳過。</small></div>
+<div>
+<p id="conditions"></p><p id="summary"></p>
+<p>倍率接近 1 表示移動範圍相符。小於 1 表示縮小，大於 1 表示放大。固定偏移仍可能存在。</p>
+<p>座標單位為 CSS 像素，正值朝右、朝下。輸入類型由瀏覽器回報，無法單獨確認 HID 路徑。</p>
+<div class="actions"><button id="save" class="primary">下載結果 JSON</button><button id="undo">重測上一點</button><button id="again">回首頁</button></div>
+</div>
+</div>
+<div class="scroll"><table><thead><tr><th>點位</th><th>目標 X, Y</th><th>落點 X, Y</th><th>偏差 X, Y</th><th>距離</th><th>輸入</th></tr></thead><tbody id="rows"></tbody></table></div>
+</section>
+</main>
+<div id="stage" hidden></div>
+<script>
+'use strict'
+const el = id => document.getElementById(id)
+const points = [[5,5],[1,1],[5,1],[9,1],[9,5],[9,9],[5,9],[1,9],[1,5]]
+const names = ['中央','左上','上方','右上','右側','右下','下方','左下','左側']
+let run, last
+const storageKey = 'lumax.touch.last.v1'
+try {
+  const saved = JSON.parse(localStorage.getItem(storageKey))
+  if(saved?.samples?.length===9 && saved.width>0 && saved.height>0) last=saved
+} catch {}
+const viewport = () => ({width:innerWidth,height:innerHeight,dpr:devicePixelRatio})
+const sameSize = () => run.width === innerWidth && run.height === innerHeight && run.dpr === devicePixelRatio
+const fmt = n => n == null ? '—' : n.toFixed(1)
+function mark(parent,x,y,style,label='') {
+  const node = document.createElement('span')
+  node.className = style
+  node.style.left = x*100+'%'
+  node.style.top = y*100+'%'
+  node.textContent = label
+  parent.append(node)
+}
+function plot(parent, samples=[], active=-1) {
+  parent.replaceChildren()
+  points.forEach(([x,y],i)=>{
+    const p = samples[i]
+    const style = i===active ? 'target' : !p ? '' : p.skipped ? 'skipped' : 'done'
+    mark(parent,x/10,y/10,'dot '+style,i===active ? '' : i+1)
+    if(p && !p.skipped) mark(parent,p.x/run.width,p.y/run.height,'actual')
+  })
+}
+function home(message='') {
+  el('panel').hidden = el('intro').hidden = false
+  el('results').hidden = el('stage').hidden = true
+  el('last').hidden = !last
+  el('notice').textContent = message
+  el('size').textContent = innerWidth+' × '+innerHeight+' CSS px'
+  el('full').textContent = document.fullscreenElement ? '離開全螢幕' : '全螢幕'
+}
+function showTarget() {
+  el('panel').hidden = true
+  el('stage').hidden = false
+  const i = run.samples.length
+  plot(el('stage'),run.samples,i)
+  const guide = document.createElement('div')
+  guide.id = 'guide'
+  guide.innerHTML = '<b>'+(i+1)+' / 9　'+names[i]+'</b>　點一下亮圈中心<small>S 跳過　 U 上一點　 R 回首頁</small>'
+  el('stage').append(guide)
+}
+function record(event) {
+  if(el('stage').hidden || (event && (!event.isPrimary || event.button!==0))) return
+  if(!sameSize()) return home('畫面尺寸已改變，請重新開始。')
+  const i = run.samples.length
+  const [u,v] = points[i]
+  const tx = u*run.width/10, ty = v*run.height/10
+  const p = {name:names[i],tx,ty,skipped:!event}
+  if(event) {
+    const x = event.clientX, y = event.clientY
+    Object.assign(p,{x,y,dx:x-tx,dy:y-ty,error:Math.hypot(x-tx,y-ty),type:event.pointerType})
+  }
+  run.samples.push(p)
+  if(run.samples.length===points.length) finish()
+  else showTarget()
+}
+// Fit measured = scale * target + offset. Avoid extrapolating a missing side.
+function fit(samples,axis,length) {
+  const key = 't'+axis
+  if(!samples.some(p=>p[key]<length*.3) || !samples.some(p=>p[key]>length*.7)) return null
+  const mean = k => samples.reduce((sum,p)=>sum+p[k],0)/samples.length
+  const t = mean(key), a = mean(axis)
+  const scale = samples.reduce((sum,p)=>sum+(p[key]-t)*(p[axis]-a),0) /
+    samples.reduce((sum,p)=>sum+(p[key]-t)**2,0)
+  return {scale,offset:a-scale*t}
+}
+function finish() {
+  el('panel').hidden = false
+  el('intro').hidden = el('stage').hidden = true
+  el('results').hidden = false
+  const valid = run.samples.filter(p=>!p.skipped)
+  const x = fit(valid,'x',run.width), y = fit(valid,'y',run.height)
+  const avg = valid.length ? valid.reduce((sum,p)=>sum+p.error,0)/valid.length : null
+  const max = valid.length ? Math.max(...valid.map(p=>p.error)) : null
+  const edge = valid.some(p=>Math.min(p.x,p.y,run.width-p.x,run.height-p.y)<=2)
+  run.analysis = {x,y,avg,max,edge}
+  el('title').textContent = '觸控結果　'+valid.length+' / 9'
+  el('metrics').replaceChildren()
+  for(const [label,value] of [['水平倍率',x?.scale.toFixed(3)],['垂直倍率',y?.scale.toFixed(3)],['平均誤差 (px)',fmt(avg)],['最大誤差 (px)',fmt(max)]]) {
+    const cell = document.createElement('div')
+    cell.className = 'metric'
+    cell.textContent = label
+    const number = document.createElement('strong')
+    number.textContent = value ?? '—'
+    cell.append(number)
+    el('metrics').append(cell)
+  }
+  last = JSON.parse(JSON.stringify(run))
+  let saved = false
+  try {
+    localStorage.setItem(storageKey,JSON.stringify(last))
+    saved = true
+  } catch {}
+  el('size').textContent = run.width+' × '+run.height+' CSS px'
+  el('conditions').textContent = [new Date(run.started).toLocaleString('zh-TW'),run.note,
+    saved ? '已在此瀏覽器保留最近一次結果' : '請下載 JSON 保存結果'].filter(Boolean).join(' · ')
+  el('summary').textContent = '估計水平偏移 '+fmt(x?.offset)+' px，垂直偏移 '+fmt(y?.offset)+' px。'+
+    (edge ? '有落點貼邊，可能已截斷。' : '')+(valid.length<9 ? '部分點未測得，倍率僅供參考。' : '')
+  el('map').style.aspectRatio = run.width+' / '+run.height
+  plot(el('map'),run.samples)
+  el('rows').replaceChildren()
+  for(const [i,p] of run.samples.entries()) {
+    const row = el('rows').insertRow()
+    for(const text of [i+1+' '+p.name,fmt(p.tx)+', '+fmt(p.ty),p.skipped?'跳過':fmt(p.x)+', '+fmt(p.y),
+      p.skipped?'—':fmt(p.dx)+', '+fmt(p.dy),fmt(p.error),p.type||'—']) row.insertCell().textContent=text
+  }
+  document.documentElement.scrollTop=0
+}
+function undo() {
+  if(!sameSize()) return home('畫面尺寸已改變，請重新開始。')
+  run.samples.pop()
+  showTarget()
+}
+el('start').onclick = ()=>{
+  run = {...viewport(),note:el('note').value,started:new Date().toISOString(),samples:[]}
+  showTarget()
+}
+el('full').onclick = async()=>{
+  try {
+    if(document.fullscreenElement) await document.exitFullscreen()
+    else await document.documentElement.requestFullscreen()
+  } catch { el('notice').textContent='無法切換全螢幕，可先將瀏覽器視窗放到最大。' }
+}
+el('stage').onpointerdown = e=>{e.preventDefault();record(e)}
+el('last').onclick = ()=>{
+  run = JSON.parse(JSON.stringify(last))
+  finish()
+}
+el('again').onclick = ()=>home()
+el('undo').onclick = undo
+el('save').onclick = ()=>{
+  const a = document.createElement('a')
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(run,null,2)],{type:'application/json'}))
+  a.download = 'lumax-touch-'+Date.now()+'.json'
+  a.click()
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
+document.addEventListener('keydown',e=>{
+  if(el('stage').hidden || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return
+  if(e.code==='KeyS') record(null)
+  if(e.code==='KeyU') undo()
+  if(e.code==='KeyR') home()
+})
+window.addEventListener('resize',()=>{
+  if(!el('stage').hidden && !sameSize()) home('畫面尺寸已改變，請重新開始。')
+  else if(!el('intro').hidden) home()
+})
+document.addEventListener('fullscreenchange',()=>{if(!el('intro').hidden) home()})
+plot(el('preview'),[],0)
+home()
+</script>
+</html>

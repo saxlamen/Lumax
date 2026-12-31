@@ -413,6 +413,9 @@ namespace input {
       }
     }};
     platf::macos::native_touch_t native_digitizer;  ///< Native touchscreen for this stream.
+    unsigned touch_samples = 0;  ///< Contact starts traced in this diagnostic session.
+    unsigned mouse_samples = 0;  ///< Left clicks traced in this diagnostic session.
+    std::array<float, 6> last_absolute {};  ///< Latest absolute packet and mapped coordinates.
     bool relative_mouse_positioned = false;  ///< Whether the remote relative mouse has started on the capture display.
 #endif
     input::touch_port_t touch_port {{0, 0, 0, 0, 0, 0}, 0, 0, 0.0f, 0.0f, 1.0f, 1.0f, 0, 0};  ///< Touch coordinate bounds for the current stream.
@@ -1066,6 +1069,7 @@ namespace input {
 
     const auto [x_out, y_out] = rotate_to_output({tpcoords->first - touch_port.offset_x, tpcoords->second - touch_port.offset_y}, touch_port);
 #ifdef __APPLE__
+    input->last_absolute = {x, y, width, height, x_out + touch_port.offset_x, y_out + touch_port.offset_y};
     input->native_mouse.absolute();
 #endif
     platf::abs_mouse(platf_input, platform_touch_port(touch_port), x_out + touch_port.offset_x, y_out + touch_port.offset_y);
@@ -1086,6 +1090,10 @@ namespace input {
     auto button = util::endian::big(packet->button);
 #ifdef __APPLE__
     if (button == BUTTON_LEFT) {
+      if (!release && input->mouse_samples < 16) {
+        const auto &a = input->last_absolute;
+        BOOST_LOG(info) << "TouchDiag left=" << ++input->mouse_samples << " last_abs=" << a[0] << ',' << a[1] << " size=" << a[2] << 'x' << a[3] << " mapped=" << a[4] << ',' << a[5];
+      }
       if (config::input.macos_smooth_scrolling_diagnostics == "trace" || (std::getenv("LUMEN_SCROLL_DIAGNOSTICS") && std::string_view {std::getenv("LUMEN_SCROLL_DIAGNOSTICS")} == "trace")) {
         BOOST_LOG(info) << "macOS scroll trace: mouse packet"
                         << " button=" << static_cast<int>(button) << " release=" << release
@@ -2097,9 +2105,16 @@ namespace input {
    */
   void passthrough(std::shared_ptr<input_t> &input, PSS_TOUCH_PACKET packet) {
 #ifdef __APPLE__
+    const bool trace = packet->eventType == LI_TOUCH_EVENT_DOWN && input->touch_samples < 16;
+    if (trace) {
+      BOOST_LOG(info) << "TouchDiag down=" << ++input->touch_samples << " raw=" << from_clamped_netfloat(packet->x, 0.f, 1.f) << ',' << from_clamped_netfloat(packet->y, 0.f, 1.f) << " native=" << config::input.native_pen_touch << " mac=" << config::input.mac_native_touch;
+    }
     if (config::input.mouse && config::input.native_pen_touch) {
       if (!config::input.mac_native_touch) {
         input->native_digitizer.reset();
+        if (trace) {
+          BOOST_LOG(info) << "TouchDiag path=workaround";
+        }
         native_touch_workaround(input, packet);
         return;
       }
@@ -2111,9 +2126,15 @@ namespace input {
         const auto display = data ? data->touch_port.native_display_id : 0;
         if (digitizer.connected() || (data && digitizer.connect(display))) {
           const auto position = data ? std::optional {std::array {data->coords.first, data->coords.second}} : std::nullopt;
+          if (trace) {
+            BOOST_LOG(info) << "TouchDiag path=HID display=" << display << " stream=" << input->touch_port.width << 'x' << input->touch_port.height << " position=" << position.has_value();
+          }
           digitizer.update(display, type, util::endian::little(packet->pointerId), position, input->touch_port.width, input->touch_port.height);
           return;
         }
+      }
+      if (trace) {
+        BOOST_LOG(info) << "TouchDiag path=workaround";
       }
       native_touch_workaround(input, packet);
       return;

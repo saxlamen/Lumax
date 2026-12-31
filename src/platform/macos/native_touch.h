@@ -100,6 +100,7 @@ namespace platf::macos {
   private:
     void disconnect();  ///< Releases the virtual touchscreen.
     bool send(const mac_touch::report_t &report);  ///< Writes a complete HID report.
+    unsigned traced_downs_ = 0;  ///< Diagnostic contact limit per session.
     touch_contacts_t contacts_;  ///< Contact state associated with the device.
     uint32_t display_ = 0;  ///< Display currently bound to the device.
     CFTypeRef device_ = nullptr;  ///< Owned virtual HID device.

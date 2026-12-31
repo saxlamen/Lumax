@@ -120,3 +120,16 @@ TEST(ClipboardRefTest, ZeroSizeReferenceIsAccepted) {
   ASSERT_TRUE(clipboard_sync::parse_ref(json(R"({"id":"a","mime":"image/png","size":0})"), parsed));
   EXPECT_EQ(parsed.size, 0U);
 }
+
+TEST(ClipboardFingerprintTest, ComparesBinaryPayloadsOnlyWithinTheSameSession) {
+  const clipboard_sync::fingerprints_t session;
+  const clipboard_sync::fingerprints_t other;
+  const std::vector<std::uint8_t> bytes {65, 0, 66};
+  const auto tag = session.tag(bytes);
+  ASSERT_EQ(tag.size(), 24u);
+  EXPECT_EQ(tag.find_first_not_of("0123456789abcdef"), std::string::npos);
+  EXPECT_EQ(tag, session.tag(bytes));
+  EXPECT_NE(tag, session.tag(std::vector<std::uint8_t> {65, 0, 67}));
+  EXPECT_NE(tag, other.tag(bytes));
+  EXPECT_EQ(session.tag({}).size(), 24u);
+}

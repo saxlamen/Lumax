@@ -70,3 +70,17 @@ Press Esc to release the pointer and retain the result.
 
 The page counts 1,440 horizontal movement units as one turn. Use the result
 to check for stalled motion. It does not measure in-game sensitivity.
+
+## Nine-point touch test
+
+Open [touch-test.html](touch-test.html) in Chrome on the streamed Mac display.
+Use full screen and record the active display pixel dimensions, stream dimensions
+and `mac_native_touch` setting in the optional field. Tap the highlighted center
+once per target through the client. The host keyboard supports S to skip a
+missing contact, U to undo and R to restart. The page keeps the last completed result locally when browser storage is available.
+Use 查看上次結果 on the start screen to reopen it. Download JSON to keep multiple runs.
+
+Compare matching pixel dimensions with a scaled mode using the same client.
+The page estimates each axis as measured = scale × target + offset in CSS pixels.
+Missing sides suppress that axis estimate. Edge clipping can bias a fit.
+Browser pointer types alone cannot establish which host input backend was used.

@@ -375,6 +375,12 @@ consent prompt for directory ACLs, so the Web UI shows setup steps for correctin
             decision is recorded once per session, and every skipped copy is recorded as a
             "Clipboard sync" line.
             <br><br>
+            For successful inbound control frames, compare the kind, token and fingerprint in
+            "Clipboard sync received" lines within one session. Matching fingerprints with different
+            tokens indicate repeated bytes. For references the fingerprint covers the resolved payload.
+            The fingerprint uses a random key per session. Ignore "unavailable" values.
+            These diagnostics omit clipboard contents and do not suppress repeated writes.
+            <br><br>
             <strong>Note:</strong> An item larger than the 65500 byte frame a client accepts travels
             out of band. The client uploads it over HTTPS and names the returned id in a reference
             frame, which the host resolves from its in-memory store. The store holds at most 200 MiB and

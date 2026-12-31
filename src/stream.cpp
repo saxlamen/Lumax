@@ -546,6 +546,7 @@ namespace stream {
 
 #ifdef __APPLE__
     struct {
+      clipboard_sync::fingerprints_t fingerprints;  ///< Session-local tags for inbound control frames.
       std::atomic<std::uint32_t> inbound_applied {0};  ///< Clipboard frames written to the host clipboard.
       std::atomic<std::uint32_t> inbound_dropped {0};  ///< Clipboard frames rejected before the write.
       std::atomic<std::uint32_t> outbound_sent {0};  ///< Clipboard frames handed to this session's client.
@@ -1508,9 +1509,11 @@ namespace stream {
       }
       clipboard_echoes->remember(frame.token);
 
-      const auto applied = [session](std::size_t size) {
+      const auto applied = [session, &frame](std::string_view kind, std::span<const std::uint8_t> bytes) {
         session->clipboard.inbound_applied.fetch_add(1, std::memory_order_relaxed);
-        BOOST_LOG(info) << "Clipboard sync received "sv << size << " bytes from client"sv;
+        BOOST_LOG(info) << "Clipboard sync received "sv << bytes.size() << " bytes from client"sv
+                        << " kind=" << kind << " token=" << frame.token
+                        << " fingerprint=" << session->clipboard.fingerprints.tag(bytes);
       };
 
       if (frame.kind == clipboard_frame::kind_e::png) {
@@ -1518,7 +1521,7 @@ namespace stream {
           drop("inbound image", frame.payload.size());
           return;
         }
-        applied(frame.payload.size());
+        applied("image", frame.payload);
         return;
       }
 
@@ -1543,7 +1546,7 @@ namespace stream {
             drop("referenced image " + ref.id, bytes.size());
             return;
           }
-          applied(bytes.size());
+          applied("image", bytes);
           return;
         }
 
@@ -1553,7 +1556,7 @@ namespace stream {
             drop("referenced text " + ref.id, bytes.size());
             return;
           }
-          applied(bytes.size());
+          applied("text", bytes);
           return;
         }
 
@@ -1563,7 +1566,7 @@ namespace stream {
             drop("malformed file offer", bytes.size());
             return;
           }
-          applied(bytes.size());
+          applied("file_offer", bytes);
           return;
         }
 
@@ -1577,7 +1580,7 @@ namespace stream {
           drop("malformed file offer", frame.payload.size());
           return;
         }
-        applied(frame.payload.size());
+        applied("file_offer", frame.payload);
         return;
       }
 
@@ -1594,7 +1597,7 @@ namespace stream {
         drop("inbound text", text.size());
         return;
       }
-      applied(text.size());
+      applied("text", frame.payload);
     });
 #endif
 

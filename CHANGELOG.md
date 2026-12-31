@@ -8,6 +8,19 @@ adhere to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Lumax 1.0.0 is the first published release, so the categories below describe this fork rather than
 a long release timeline.
 
+## [Unreleased]
+
+### Added
+
+- Clipboard diagnostics log a session-specific fingerprint, item type and token
+  for incoming control stream items to help identify repeated copies.
+
+- Offline nine-point touch test for measuring scaling, offset and edge clipping
+  through a streaming client.
+
+- Local diagnostic build logs the first 16 touch starts and 16 left clicks per
+  session, including coordinates and native display mode lookup results.
+
 ## [1.0.14] - 2026-12-30
 
 ### Added

@@ -1543,6 +1543,20 @@ TEST(MacNativeTouch, IgnoresInvalidOrDuplicatePacketsAndReusesReleasedSlots) {
   EXPECT_EQ(move->contacts[1].y[1], 255);
 }
 
+TEST(MacNativeTouch, KeepsNineTargetsWithinHalfAPointAfterHidQuantization) {
+  for (float x : {0.25f, 0.5f, 0.75f}) {
+    for (float y : {0.25f, 0.5f, 0.75f}) {
+      platf::macos::touch_contacts_t contacts;
+      const auto pos = platf::macos::native_touch_t::compensate_position_for_display_scale({x, y}, 2560, 1920, 2752, 2064);
+      const auto report = contacts.update(LI_TOUCH_EVENT_DOWN, 1, pos);
+      ASSERT_TRUE(report);
+      const auto finger = mac_touch::encode_hid_report(*report).contacts[0];
+      EXPECT_NEAR((finger.x[0] + 256 * finger.x[1]) * 1376.0 / 65535, x * 1280, 0.5);
+      EXPECT_NEAR((finger.y[0] + 256 * finger.y[1]) * 1032.0 / 65535, y * 960, 0.5);
+    }
+  }
+}
+
 TEST(MacNativeTouch, CompensatesPositionWhenActiveModeDiffersFromStreamSize) {
   using platf::macos::native_touch_t;
 

@@ -8,11 +8,37 @@
 
 // lib includes
 #include <nlohmann/json.hpp>
+#include <openssl/crypto.h>
+#include <openssl/hmac.h>
+#include <openssl/rand.h>
 
 // local includes
 #include "src/clipboard_sync.h"
 
 namespace clipboard_sync {
+  fingerprints_t::fingerprints_t():
+      ready_(RAND_bytes(key_.data(), static_cast<int>(key_.size())) == 1) {
+  }
+
+  fingerprints_t::~fingerprints_t() {
+    OPENSSL_cleanse(key_.data(), key_.size());
+  }
+
+  std::string fingerprints_t::tag(std::span<const std::uint8_t> bytes) const {
+    std::array<unsigned char, EVP_MAX_MD_SIZE> digest {};
+    unsigned int len = 0;
+    if (!ready_ || !HMAC(EVP_sha256(), key_.data(), static_cast<int>(key_.size()), bytes.data(), bytes.size(), digest.data(), &len) || len < 12) {
+      return "unavailable";
+    }
+    constexpr char hex[] = "0123456789abcdef";
+    std::string result(24, '0');
+    for (unsigned i = 0; i < 12; ++i) {
+      result[2 * i] = hex[digest[i] >> 4];
+      result[2 * i + 1] = hex[digest[i] & 15];
+    }
+    return result;
+  }
+
   const char *offer_name(offer_e offer) {
     switch (offer) {
       case offer_e::off_config:

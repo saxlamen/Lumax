@@ -327,17 +327,29 @@ namespace platf::macos {
         return;
       }
     }
+    const auto before = position;
+    int active_w = 0;
+    int active_h = 0;
+    bool has_mode = false;
     if (position && stream_w > 0 && stream_h > 0 && display_ != 0) {
       if (auto mode = CGDisplayCopyDisplayMode(display_)) {
-        const auto active_w = static_cast<int>(CGDisplayModeGetPixelWidth(mode));
-        const auto active_h = static_cast<int>(CGDisplayModeGetPixelHeight(mode));
+        has_mode = true;
+        active_w = static_cast<int>(CGDisplayModeGetPixelWidth(mode));
+        active_h = static_cast<int>(CGDisplayModeGetPixelHeight(mode));
         CFRelease(mode);
         if (active_w > 0 && active_h > 0 && (active_w != stream_w || active_h != stream_h)) {
           position = compensate_position_for_display_scale(*position, active_w, active_h, stream_w, stream_h);
         }
       }
     }
-    if (auto report = contacts_.update(type, id, position); report && !send(*report)) {
+    const auto report = contacts_.update(type, id, position);
+    const bool sent = report && send(*report);
+    if (type == LI_TOUCH_EVENT_DOWN && position && traced_downs_ < 16) {
+      ++traced_downs_;
+      const auto bounds = CGDisplayBounds(display_);
+      BOOST_LOG(info) << "TouchDiag mode=" << has_mode << " pixels=" << active_w << 'x' << active_h << " bounds=" << bounds.size.width << 'x' << bounds.size.height << " before=" << (*before)[0] << ',' << (*before)[1] << " after=" << (*position)[0] << ',' << (*position)[1] << " sent=" << sent;
+    }
+    if (report && !sent) {
       BOOST_LOG(warning) << "macOS native touch report failed";
       disconnect();
     }
