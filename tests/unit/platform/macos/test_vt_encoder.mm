@@ -479,6 +479,15 @@ TEST(VTEncoder, TriesLowLatencyFirstOnlyForH264OnIntel) {
   EXPECT_FALSE(platf::vt::try_low_latency(kCMVideoCodecType_HEVC, false));
 }
 
+TEST(VTEncoder, OnlyStandardX86HevcCanRecoverByFlushing) {
+  for (bool arm64 : {false, true}) {
+    for (bool low_latency : {false, true}) {
+      EXPECT_FALSE(platf::vt::allow_first_frame_flush(kCMVideoCodecType_H264, arm64, low_latency));
+      EXPECT_EQ(platf::vt::allow_first_frame_flush(kCMVideoCodecType_HEVC, arm64, low_latency), !arm64 && !low_latency);
+    }
+  }
+}
+
 TEST(VTEncoder, AppleSiliconStandardSessionRunsAtTwiceTheStreamRate) {
   const auto rate = platf::vt::rate_control(kCMVideoCodecType_HEVC, true, false, 3840, 2160, 60, 80000);
   EXPECT_EQ(rate.timescale, 120);
@@ -617,8 +626,9 @@ TEST_P(VTEncodeDeviceTest, FirstSubmissionReturnsAfterItsIdrFrameIsDelivered) {
 }
 
 TEST_P(VTEncodeDeviceTest, DeliversEveryFrameOnceInSubmissionOrder) {
-  auto dark = make_nv12_image(width, height, 32);
-  auto light = make_nv12_image(width, height, 200);
+  // Avoid full-screen flashes that trigger scene-change IDRs on AMD encoders.
+  auto dark = make_nv12_image(width, height, 96);
+  auto light = make_nv12_image(width, height, 112);
   constexpr uint64_t frame_count = 30;
   for (uint64_t frame_index = 1; frame_index <= frame_count; ++frame_index) {
     ASSERT_TRUE(submit(frame_index % 2 ? *dark : *light, frame_index));
@@ -704,6 +714,72 @@ TEST_F(VTFrameTrackerTest, DeliversOverlappingFramesInSubmissionOrder) {
   for (uint64_t i = 0; i < 3; ++i) {
     EXPECT_EQ(collector.frames[i].frame_index, i + 1);
     EXPECT_EQ(collector.frames[i].idr, i == 0);
+  }
+}
+
+TEST_F(VTFrameTrackerTest, PromptFirstOutputKeepsOverlappingSubmissionsWithoutFlushing) {
+  frame_tracker_t session {2, [] {
+                             ADD_FAILURE() << "Unexpected flush";
+                             return false;
+                           }};
+  const auto *first = session.add({1, true, collector.sink(), nullptr}, std::chrono::milliseconds(0));
+  session.complete(first, [] {
+    return std::optional<frame_tracker_t::output_t> {{{1}, true, false}};
+  });
+  ASSERT_TRUE(session.submitted(first, true, std::chrono::milliseconds(0)));
+  for (int i = 2; i <= 3; ++i) {
+    const auto *frame = session.add({static_cast<uint64_t>(i), false, collector.sink(), nullptr}, std::chrono::milliseconds(0));
+    ASSERT_NE(frame, nullptr);
+    EXPECT_TRUE(session.submitted(frame, true, std::chrono::milliseconds(0)));
+  }
+}
+
+TEST_F(VTFrameTrackerTest, FirstFrameRecoveryDrainsSubsequentFramesWithoutHoldingTheLock) {
+  const frame_tracker_t::pending_frame_t *current = nullptr;
+  int drains = 0;
+  frame_tracker_t session {2, [&] {
+                             ++drains;
+                             session.complete(current, [] {
+                               return std::optional<frame_tracker_t::output_t> {{{1}, true, false}};
+                             });
+                             return true;
+                           }};
+  for (uint64_t i = 1; i <= 3; ++i) {
+    current = session.add({i, false, collector.sink(), nullptr}, std::chrono::milliseconds(0));
+    ASSERT_NE(current, nullptr);
+    ASSERT_TRUE(session.submitted(current, true, std::chrono::milliseconds(0)));
+    EXPECT_EQ(collector.count(), i);
+  }
+  EXPECT_EQ(drains, 3);
+}
+
+TEST_F(VTFrameTrackerTest, DrainFailureOrMissingOutputStopsTheSession) {
+  for (bool success : {false, true}) {
+    int drains = 0;
+    frame_tracker_t session {2, [&] {
+                               ++drains;
+                               return success;
+                             }};
+    const auto *first = session.add({1, true, collector.sink(), nullptr}, std::chrono::milliseconds(0));
+    EXPECT_FALSE(session.submitted(first, true, std::chrono::milliseconds(0)));
+    EXPECT_EQ(drains, 1);
+    EXPECT_EQ(session.add({2, false, collector.sink(), nullptr}, std::chrono::milliseconds(0)), nullptr);
+  }
+}
+
+TEST_F(VTFrameTrackerTest, RejectedOrDroppedFirstFrameNeverTriggersRecovery) {
+  for (bool accepted : {false, true}) {
+    frame_tracker_t session {2, [] {
+                               ADD_FAILURE() << "Unexpected flush";
+                               return false;
+                             }};
+    const auto *first = session.add({1, true, collector.sink(), nullptr}, std::chrono::milliseconds(0));
+    if (accepted) {
+      session.complete(first, [] {
+        return std::optional<frame_tracker_t::output_t> {};
+      });
+    }
+    EXPECT_FALSE(session.submitted(first, accepted, std::chrono::milliseconds(0)));
   }
 }
 

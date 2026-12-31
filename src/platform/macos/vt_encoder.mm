@@ -138,7 +138,17 @@ namespace {
       const int bitrate_kbps = config::video.max_bitrate > 0 ? std::min(config.bitrate, config::video.max_bitrate) : config.bitrate;
       const auto rate = platf::vt::rate_control(codec, arm64, low_latency, config.width, config.height, config.framerate, bitrate_kbps);
       timescale = rate.timescale;
-      tracker = std::make_unique<platf::vt::frame_tracker_t>(rate.max_frames_in_flight);
+      std::function<bool()> flush;
+      if (platf::vt::allow_first_frame_flush(codec, arm64, low_latency)) {
+        flush = [this] {
+          const auto status = VTCompressionSessionCompleteFrames(session, kCMTimeInvalid);
+          if (status != noErr) {
+            BOOST_LOG(error) << "VTCompressionSessionCompleteFrames failed: "sv << status;
+          }
+          return status == noErr;
+        };
+      }
+      tracker = std::make_unique<platf::vt::frame_tracker_t>(rate.max_frames_in_flight, std::move(flush));
       if (timescale != config.framerate) {
         BOOST_LOG(info) << "VideoToolbox session timeline runs at "sv << timescale << " fps for a "sv << config.framerate << " fps stream"sv;
       }
@@ -667,6 +677,10 @@ namespace platf::vt {
     return codec == kCMVideoCodecType_H264 && !arm64;
   }
 
+  bool allow_first_frame_flush(CMVideoCodecType codec, bool arm64, bool low_latency) {
+    return !arm64 && codec == kCMVideoCodecType_HEVC && !low_latency;
+  }
+
   rate_control_t rate_control(CMVideoCodecType codec, bool arm64, bool low_latency, int width, int height, int framerate, int bitrate_kbps) {
     const std::int64_t bits_per_second = static_cast<std::int64_t>(bitrate_kbps) * 1000;
     // The standard encoder overlaps consecutive frames: at 3840x2160 on an M3 Pro, two in flight
@@ -738,7 +752,8 @@ namespace platf::vt {
     return device;
   }
 
-  frame_tracker_t::frame_tracker_t(std::size_t max_frames_in_flight):
+  frame_tracker_t::frame_tracker_t(std::size_t max_frames_in_flight, std::function<bool()> flush):
+      flush {std::move(flush)},
       max_frames_in_flight {std::max<std::size_t>(max_frames_in_flight, 1)} {
   }
 
@@ -772,14 +787,45 @@ namespace platf::vt {
       cv.notify_all();
       return false;
     }
-    if (!delivered_any && !cv.wait_for(lock, first_frame_timeout, [this] {
-          return failed || delivered_any;
-        })) {
-      BOOST_LOG(error) << "VideoToolbox encode timed out"sv;
+    if (failed || discarding) {
+      return false;
+    }
+    if (!flush_each_frame) {
+      if (delivered_any) {
+        return true;
+      }
+      // Reserve half the normal startup wait for recovery on encoders with lookahead.
+      const auto wait = flush ? first_frame_timeout / 2 : first_frame_timeout;
+      if (cv.wait_for(lock, wait, [this] {
+            return failed || discarding || delivered_any;
+          })) {
+        return !failed && !discarding;
+      }
+      if (!flush) {
+        BOOST_LOG(error) << "VideoToolbox encode timed out"sv;
+        failed = true;
+        cv.notify_all();
+        return false;
+      }
+      BOOST_LOG(warning) << "VideoToolbox first frame delayed, flushing pending frames"sv;
+    }
+
+    // CompleteFrames can call complete() synchronously and drains all output before returning.
+    lock.unlock();
+    const bool drained = flush();
+    lock.lock();
+    if (!drained || failed || discarding || !delivered_any || !pending.empty()) {
+      BOOST_LOG(error) << "VideoToolbox failed to drain pending frames"sv;
       failed = true;
       cv.notify_all();
+      return false;
     }
-    return !failed;
+    if (!flush_each_frame) {
+      flush_each_frame = true;
+      max_frames_in_flight = 1;
+      BOOST_LOG(info) << "VideoToolbox first frame recovered, flushing each frame for this session"sv;
+    }
+    return true;
   }
 
   void frame_tracker_t::complete(const void *source_frame_refcon, const read_output_fn_t &read_output) {

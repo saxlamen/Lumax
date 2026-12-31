@@ -49,6 +49,9 @@ namespace platf::vt {
    */
   bool try_low_latency(CMVideoCodecType codec, bool arm64);
 
+  /** @brief Allow a recovery drain for delayed first frames in standard x86_64 HEVC sessions. */
+  bool allow_first_frame_flush(CMVideoCodecType codec, bool arm64, bool low_latency);
+
   /**
    * @brief Rate-control settings for a compression session.
    */
@@ -177,8 +180,9 @@ namespace platf::vt {
      * @brief Construct a tracker.
      *
      * @param max_frames_in_flight Most frames submitted and not yet returned by the encoder.
+     * @param flush Optional synchronous drain for sessions that buffer their first frame.
      */
-    explicit frame_tracker_t(std::size_t max_frames_in_flight);
+    explicit frame_tracker_t(std::size_t max_frames_in_flight, std::function<bool()> flush = {});
 
     /**
      * @brief Add a frame to the pending list once there is room for it.
@@ -200,7 +204,7 @@ namespace platf::vt {
      *
      * @param frame Frame returned by add().
      * @param accepted False when the encoder rejected or dropped the frame during submission.
-     * @param first_frame_timeout Longest wait for the first frame of the session.
+     * @param first_frame_timeout Callback wait budget. An optional synchronous drain starts halfway through and may block longer.
      * @return False when this or an earlier frame failed.
      */
     bool submitted(const pending_frame_t *frame, bool accepted, std::chrono::milliseconds first_frame_timeout);
@@ -232,12 +236,14 @@ namespace platf::vt {
      */
     std::unique_ptr<pending_frame_t> take(const void *source_frame_refcon, bool &was_oldest);
 
-    std::size_t max_frames_in_flight;  ///< Most frames submitted and not yet returned by the encoder.
+    const std::function<bool()> flush;  ///< Drain pending frames without holding the tracker lock.
     std::mutex mutex;  ///< Guards the state below.
     std::condition_variable cv;  ///< Signaled when a frame leaves the pending list or the state changes.
     std::deque<std::unique_ptr<pending_frame_t>> pending;  ///< Submitted frames, oldest first.
     bool failed = false;  ///< Whether a frame failed; later submissions and outputs are refused.
     bool discarding = false;  ///< Whether the session is being torn down; outputs are dropped.
+    std::size_t max_frames_in_flight;  ///< Submission limit for this session.
+    bool flush_each_frame = false;  ///< First output arrived during the recovery drain.
     bool delivered_any = false;  ///< Whether a frame has reached its sink.
     bool need_idr = false;  ///< Whether the next submission must be an IDR frame.
   };

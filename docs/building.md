@@ -152,3 +152,9 @@ logs a warm-up pair separately, then sends +8 and -8 horizontal counts twice,
 briefly disassociating the cursor for the final pair. Both pairs must deliver motion in the expected direction.
 Only the first pair should move the cursor. The test restores association on
 exit from the captured block. It does not test game or network input.
+
+## VideoToolbox regression tests
+
+After building the test target, run `./cmake-build-macos/tests/test_sunshine --gtest_filter='*VT*'`.
+Tracker tests simulate a buffered first frame on either architecture. Check for skipped device tests when hardware encoding is unavailable.
+On x86_64, check the session log for `VideoToolbox first frame recovered` only when the standard HEVC encoder stalls at startup.

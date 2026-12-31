@@ -21,6 +21,10 @@ a long release timeline.
 - Local diagnostic build logs the first 16 touch starts and 16 left clicks per
   session, including coordinates and native display mode lookup results.
 
+### Fixed
+
+- Recover delayed first frames in standard x86_64 HEVC sessions by draining VideoToolbox after 500 ms. Sessions that respond promptly keep their normal encoding throughput.
+
 ## [1.0.14] - 2026-12-30
 
 ### Added
