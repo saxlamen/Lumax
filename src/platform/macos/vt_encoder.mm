@@ -138,7 +138,11 @@ namespace {
       const int bitrate_kbps = config::video.max_bitrate > 0 ? std::min(config.bitrate, config::video.max_bitrate) : config.bitrate;
       const auto rate = platf::vt::rate_control(codec, arm64, low_latency, config.width, config.height, config.framerate, bitrate_kbps);
       timescale = rate.timescale;
-      tracker = std::make_unique<platf::vt::frame_tracker_t>(rate.max_frames_in_flight);
+      flush_each_frame = platf::vt::flush_each_frame(codec, arm64, low_latency);
+      tracker = std::make_unique<platf::vt::frame_tracker_t>(flush_each_frame ? 1 : rate.max_frames_in_flight);
+      if (flush_each_frame) {
+        BOOST_LOG(info) << "VideoToolbox session flushes each frame after submission"sv;
+      }
       if (timescale != config.framerate) {
         BOOST_LOG(info) << "VideoToolbox session timeline runs at "sv << timescale << " fps for a "sv << config.framerate << " fps stream"sv;
       }
@@ -210,12 +214,23 @@ namespace {
         CFRelease(frame_options);
       }
 
+      bool accepted = encode_status == noErr && !(info_flags & kVTEncodeInfo_FrameDropped);
       if (encode_status != noErr) {
         BOOST_LOG(error) << "VTCompressionSessionEncodeFrame failed: "sv << encode_status;
       } else if (info_flags & kVTEncodeInfo_FrameDropped) {
         BOOST_LOG(error) << "VideoToolbox dropped a frame during submission"sv;
+      } else if (flush_each_frame) {
+        // Standard-mode x86_64 HEVC (such as AppleGVAHEVCEncoder on AMD) buffers lookahead
+        // frames and will not emit frame 1 on its own. Flush all pending frames with
+        // kCMTimeInvalid without holding the tracker lock so synchronous or cross-thread
+        // output callbacks cannot deadlock.
+        const auto complete_status = VTCompressionSessionCompleteFrames(session, kCMTimeInvalid);
+        if (complete_status != noErr) {
+          BOOST_LOG(error) << "VTCompressionSessionCompleteFrames failed: "sv << complete_status;
+          accepted = false;
+        }
       }
-      return tracker->submitted(frame, encode_status == noErr && !(info_flags & kVTEncodeInfo_FrameDropped), 1s);
+      return tracker->submitted(frame, accepted, 1s);
     }
 
     /**
@@ -470,6 +485,7 @@ namespace {
     int timescale = 60;  ///< Session frames per second; frame indices are stamped on this timeline.
     CMVideoCodecType codec = kCMVideoCodecType_HEVC;
     bool low_latency = false;
+    bool flush_each_frame = false;
 
     std::unique_ptr<platf::vt::frame_tracker_t> tracker;  ///< Frames in flight; created once the rate settings are known.
     logging::min_max_avg_periodic_logger<double> frame_size_logger = {debug, "VideoToolbox: encoded frame sizes in kB", ""};  ///< Periodic encoded frame size statistics.
@@ -665,6 +681,10 @@ namespace platf::vt {
 
   bool try_low_latency(CMVideoCodecType codec, bool arm64) {
     return codec == kCMVideoCodecType_H264 && !arm64;
+  }
+
+  bool flush_each_frame(CMVideoCodecType codec, bool arm64, bool low_latency) {
+    return !arm64 && codec == kCMVideoCodecType_HEVC && !low_latency;
   }
 
   rate_control_t rate_control(CMVideoCodecType codec, bool arm64, bool low_latency, int width, int height, int framerate, int bitrate_kbps) {

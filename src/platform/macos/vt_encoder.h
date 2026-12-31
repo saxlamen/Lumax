@@ -50,6 +50,21 @@ namespace platf::vt {
   bool try_low_latency(CMVideoCodecType codec, bool arm64);
 
   /**
+   * @brief Decide whether to flush the compression session after every submitted frame.
+   *
+   * On x86_64 Macs, standard-mode HEVC (such as AppleGVAHEVCEncoder on AMD GPUs) buffers
+   * multiple lookahead frames and does not emit frame 1 on its own, which stalls synchronous
+   * startup probing and adds multi-frame latency. Apple silicon and low-latency sessions
+   * already emit frames without forcing a flush.
+   *
+   * @param codec CoreMedia codec type of the session.
+   * @param arm64 Whether the host is Apple silicon.
+   * @param low_latency Whether the session uses low-latency rate control.
+   * @return True when `VTCompressionSessionCompleteFrames(..., kCMTimeInvalid)` should run after each frame.
+   */
+  bool flush_each_frame(CMVideoCodecType codec, bool arm64, bool low_latency);
+
+  /**
    * @brief Rate-control settings for a compression session.
    */
   struct rate_control_t {

@@ -479,6 +479,17 @@ TEST(VTEncoder, TriesLowLatencyFirstOnlyForH264OnIntel) {
   EXPECT_FALSE(platf::vt::try_low_latency(kCMVideoCodecType_HEVC, false));
 }
 
+TEST(VTEncoder, FlushesEachFrameOnlyForStandardHevcOnIntel) {
+  EXPECT_FALSE(platf::vt::flush_each_frame(kCMVideoCodecType_H264, true, false));
+  EXPECT_FALSE(platf::vt::flush_each_frame(kCMVideoCodecType_HEVC, true, false));
+  EXPECT_FALSE(platf::vt::flush_each_frame(kCMVideoCodecType_H264, true, true));
+  EXPECT_FALSE(platf::vt::flush_each_frame(kCMVideoCodecType_HEVC, true, true));
+  EXPECT_FALSE(platf::vt::flush_each_frame(kCMVideoCodecType_H264, false, true));
+  EXPECT_FALSE(platf::vt::flush_each_frame(kCMVideoCodecType_HEVC, false, true));
+  EXPECT_FALSE(platf::vt::flush_each_frame(kCMVideoCodecType_H264, false, false));
+  EXPECT_TRUE(platf::vt::flush_each_frame(kCMVideoCodecType_HEVC, false, false));
+}
+
 TEST(VTEncoder, AppleSiliconStandardSessionRunsAtTwiceTheStreamRate) {
   const auto rate = platf::vt::rate_control(kCMVideoCodecType_HEVC, true, false, 3840, 2160, 60, 80000);
   EXPECT_EQ(rate.timescale, 120);
@@ -617,8 +628,10 @@ TEST_P(VTEncodeDeviceTest, FirstSubmissionReturnsAfterItsIdrFrameIsDelivered) {
 }
 
 TEST_P(VTEncodeDeviceTest, DeliversEveryFrameOnceInSubmissionOrder) {
-  auto dark = make_nv12_image(width, height, 32);
-  auto light = make_nv12_image(width, height, 200);
+  // Keep the frame-to-frame luma step moderate so encoders with scene-change detection
+  // (such as AppleGVAHEVCEncoder on AMD) do not emit an IDR for every frame.
+  auto dark = make_nv12_image(width, height, 96);
+  auto light = make_nv12_image(width, height, 112);
   constexpr uint64_t frame_count = 30;
   for (uint64_t frame_index = 1; frame_index <= frame_count; ++frame_index) {
     ASSERT_TRUE(submit(frame_index % 2 ? *dark : *light, frame_index));
