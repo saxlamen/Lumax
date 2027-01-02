@@ -149,6 +149,9 @@ namespace rtsp_stream {
    */
   bool has_running_session_for_cert(std::string_view cert);
 
+  /** @brief Return the clipboard receiver for an active client, or nullptr. */
+  std::shared_ptr<clipboard_sync::receiver_t> clipboard_receiver_for_cert(std::string_view cert);
+
   /**
    * @brief Count a clipboard exchange for the session owned by a certificate.
    *

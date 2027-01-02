@@ -510,3 +510,18 @@ INSTANTIATE_TEST_SUITE_P(
     StreamResolutionCapCase {100, 100, 10000, 2, true, 100, 2}
   )
 );
+
+/** @brief Check that both diagnostics are opt-in and independent. */
+TEST_F(ConfigPersistenceTest, InputDiagnosticsDefaultOffAndAllowIndependentOverrides) {
+  ASSERT_EQ(file_handler::write_file(config_file().string().c_str(), "{}"), 0);
+  config::stream.file_apps = config_file().string();
+  EXPECT_FALSE(config::input.touch_diagnostics);
+  EXPECT_FALSE(config::input.clipboard_diagnostics);
+  config::apply_config_for_test("touch_diagnostics = enabled\nclipboard_diagnostics = disabled\n");
+  EXPECT_TRUE(config::input.touch_diagnostics);
+  EXPECT_FALSE(config::input.clipboard_diagnostics);
+  config::apply_config_for_test("touch_diagnostics = disabled\nclipboard_diagnostics = enabled\n");
+  EXPECT_FALSE(config::input.touch_diagnostics);
+  EXPECT_TRUE(config::input.clipboard_diagnostics);
+  config::apply_config_for_test("touch_diagnostics = disabled\nclipboard_diagnostics = disabled\n");
+}

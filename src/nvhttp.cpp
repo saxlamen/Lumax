@@ -2018,7 +2018,8 @@ namespace nvhttp {
       return;
     }
 
-    if (!rtsp_stream::has_running_session_for_cert(last_verified_client_cert)) {
+    const auto receiver = rtsp_stream::clipboard_receiver_for_cert(last_verified_client_cert);
+    if (!receiver) {
       BOOST_LOG(debug) << "Clipboard write refused from a client that is not streaming"sv;
       response->write(SimpleWeb::StatusCode::client_error_forbidden, R"({"error":"not_streaming"})"sv);
       response->close_connection_after_response = true;
@@ -2029,7 +2030,8 @@ namespace nvhttp {
     body << request->content.rdbuf();
     const std::string text = body.str();
 
-    if (!platf::clipboard::write_text(text)) {
+    const auto result = receiver->receive(false, {reinterpret_cast<const std::uint8_t *>(text.data()), text.size()});
+    if (result == clipboard_sync::write_result_e::failed) {
       BOOST_LOG(warning) << "Clipboard write from client failed ("sv << text.size() << " bytes)"sv;
       rtsp_stream::note_clipboard_by_cert(last_verified_client_cert, clipboard_sync::clipboard_event_e::inbound_dropped);
       response->write(SimpleWeb::StatusCode::server_error_internal_server_error, R"({"error":"write_failed"})"sv);
@@ -2037,9 +2039,10 @@ namespace nvhttp {
       return;
     }
 
-    BOOST_LOG(info) << "Clipboard received "sv << text.size() << " bytes over HTTP"sv;
-
-    rtsp_stream::note_clipboard_by_cert(last_verified_client_cert, clipboard_sync::clipboard_event_e::inbound_applied);
+    if (result == clipboard_sync::write_result_e::applied) {
+      BOOST_LOG(info) << "Clipboard received "sv << text.size() << " bytes over HTTP"sv;
+      rtsp_stream::note_clipboard_by_cert(last_verified_client_cert, clipboard_sync::clipboard_event_e::inbound_applied);
+    }
 
     response->write(SimpleWeb::StatusCode::success_ok, R"({"ok":true})"sv, plain_text_headers());
     response->close_connection_after_response = true;

@@ -546,7 +546,7 @@ namespace stream {
 
 #ifdef __APPLE__
     struct {
-      clipboard_sync::fingerprints_t fingerprints;  ///< Session-local tags for inbound control frames.
+      std::shared_ptr<clipboard_sync::receiver_t> receiver = std::make_shared<clipboard_sync::receiver_t>();  ///< Shared with HTTP clipboard requests.
       std::atomic<std::uint32_t> inbound_applied {0};  ///< Clipboard frames written to the host clipboard.
       std::atomic<std::uint32_t> inbound_dropped {0};  ///< Clipboard frames rejected before the write.
       std::atomic<std::uint32_t> outbound_sent {0};  ///< Clipboard frames handed to this session's client.
@@ -1504,24 +1504,29 @@ namespace stream {
       if (clipboard_echoes->is_echo(frame.token)) {
         // An echo is the client handing back something we just sent it, so it is
         // working as intended and does not count as a dropped item.
-        BOOST_LOG(info) << "Clipboard sync skipped: echo of token "sv << frame.token;
+        if (config::input.clipboard_diagnostics) {
+          BOOST_LOG(info) << "Clipboard sync skipped: echo of token "sv << frame.token;
+        }
         return;
       }
       clipboard_echoes->remember(frame.token);
 
-      const auto applied = [session, &frame](std::string_view kind, std::span<const std::uint8_t> bytes) {
+      const auto applied = [session](std::size_t size) {
         session->clipboard.inbound_applied.fetch_add(1, std::memory_order_relaxed);
-        BOOST_LOG(info) << "Clipboard sync received "sv << bytes.size() << " bytes from client"sv
-                        << " kind=" << kind << " token=" << frame.token
-                        << " fingerprint=" << session->clipboard.fingerprints.tag(bytes);
+        BOOST_LOG(info) << "Clipboard sync received "sv << size << " bytes from client"sv;
+      };
+
+      const auto receive = [&](bool image, std::span<const std::uint8_t> bytes) {
+        const auto result = session->clipboard.receiver->receive(image, bytes, frame.token);
+        if (result == clipboard_sync::write_result_e::failed) {
+          drop(image ? "inbound image" : "inbound text", bytes.size());
+        } else if (result == clipboard_sync::write_result_e::applied) {
+          applied(bytes.size());
+        }
       };
 
       if (frame.kind == clipboard_frame::kind_e::png) {
-        if (!platf::clipboard::write_image(frame.payload)) {
-          drop("inbound image", frame.payload.size());
-          return;
-        }
-        applied("image", frame.payload);
+        receive(true, frame.payload);
         return;
       }
 
@@ -1541,22 +1546,8 @@ namespace stream {
 
         const std::string mime {blob.mime};
         const std::span<const std::uint8_t> bytes {blob.bytes.data(), blob.bytes.size()};
-        if (mime.starts_with("image/")) {
-          if (!platf::clipboard::write_image(bytes)) {
-            drop("referenced image " + ref.id, bytes.size());
-            return;
-          }
-          applied("image", bytes);
-          return;
-        }
-
-        if (mime.starts_with("text/")) {
-          const std::string text {reinterpret_cast<const char *>(blob.bytes.data()), blob.bytes.size()};
-          if (!platf::clipboard::write_text(text)) {
-            drop("referenced text " + ref.id, bytes.size());
-            return;
-          }
-          applied("text", bytes);
+        if (mime.starts_with("image/") || mime.starts_with("text/")) {
+          receive(mime.starts_with("image/"), bytes);
           return;
         }
 
@@ -1566,7 +1557,7 @@ namespace stream {
             drop("malformed file offer", bytes.size());
             return;
           }
-          applied("file_offer", bytes);
+          applied(bytes.size());
           return;
         }
 
@@ -1580,7 +1571,7 @@ namespace stream {
           drop("malformed file offer", frame.payload.size());
           return;
         }
-        applied("file_offer", frame.payload);
+        applied(frame.payload.size());
         return;
       }
 
@@ -1589,15 +1580,7 @@ namespace stream {
         return;
       }
 
-      const std::string text {
-        reinterpret_cast<const char *>(frame.payload.data()),
-        frame.payload.size()
-      };
-      if (!platf::clipboard::write_text(text)) {
-        drop("inbound text", text.size());
-        return;
-      }
-      applied("text", frame.payload);
+      receive(false, frame.payload);
     });
 #endif
 
@@ -3005,6 +2988,10 @@ namespace stream {
      * Both the control-stream handlers and the HTTP clipboard endpoints count
      * through here, so the summary a session writes covers either path.
      */
+    std::shared_ptr<clipboard_sync::receiver_t> clipboard_receiver(session_t &session) {
+      return session.clipboard.receiver;
+    }
+
     void note_clipboard(session_t &session, clipboard_sync::clipboard_event_e event) {
       switch (event) {
         case clipboard_sync::clipboard_event_e::inbound_applied:

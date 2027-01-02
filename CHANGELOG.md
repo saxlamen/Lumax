@@ -12,17 +12,17 @@ a long release timeline.
 
 ### Added
 
-- Clipboard diagnostics log a session-specific fingerprint, item type and token
-  for incoming control stream items to help identify repeated copies.
-
+- Optional Clipboard Diagnostics and Touch Diagnostics in Input settings.
+  Both default to off. Clipboard diagnostics report per-session fingerprints
+  without logging contents. Touch diagnostics cover the first 16 touch starts
+  and 16 left clicks per session.
 - Offline nine-point touch test for measuring scaling, offset and edge clipping
   through a streaming client.
 
-- Local diagnostic build logs the first 16 touch starts and 16 left clicks per
-  session, including coordinates and native display mode lookup results.
-
 ### Fixed
 
+- Skip repeated text and image writes while the Mac clipboard still holds the
+  last item received from the same session, including copies without a token.
 - Recover delayed first frames in standard x86_64 HEVC sessions by draining VideoToolbox after 500 ms. Sessions that respond promptly keep their normal encoding throughput.
 
 ## [1.0.14] - 2026-12-30

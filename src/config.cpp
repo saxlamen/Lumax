@@ -888,6 +888,8 @@ namespace config {
     true,  // native pen/touch support
     true,  // bidirectional clipboard sync enabled by default
     true,  // mac_native_mouse
+    false,  // touch_diagnostics
+    false,  // clipboard_diagnostics
     true,  // mac_native_touch
   };
 
@@ -1962,6 +1964,8 @@ namespace config {
     bool_f(vars, "native_pen_touch", input.native_pen_touch);
     bool_f(vars, "clipboard_sync", input.clipboard_sync);
     bool_f(vars, "mac_native_mouse", input.mac_native_mouse);
+    bool_f(vars, "touch_diagnostics", input.touch_diagnostics);
+    bool_f(vars, "clipboard_diagnostics", input.clipboard_diagnostics);
     bool_f(vars, "mac_native_touch", input.mac_native_touch);
     std::string pen_mode;
     string_f(vars, "pen_inject_mode", pen_mode);

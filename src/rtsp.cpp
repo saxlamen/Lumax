@@ -612,24 +612,24 @@ namespace rtsp_stream {
     }
 
     /**
-     * @brief Report whether a client certificate owns a running session.
+     * @brief Find the clipboard receiver of a running session for a client certificate.
      *
      * Clients that reach the host over HTTP need to know they are streaming before
      * the host answers them, so this is the check behind those endpoints.
      *
      * @param cert Certificate of the client to look for.
-     * @return True when a session for that certificate is running.
+     * @return The receiver or nullptr when no session is running.
      */
-    bool has_running_session_for_cert(std::string_view cert) {
+    std::shared_ptr<clipboard_sync::receiver_t> clipboard_receiver_for_cert(std::string_view cert) {
       auto lg = _session_slots.lock();
       for (auto &slot : *_session_slots) {
         auto &session = *slot;
         if (stream::session::client_cert(session) == cert && stream::session::state(session) == stream::session::state_e::RUNNING) {
-          return true;
+          return stream::session::clipboard_receiver(session);
         }
       }
 
-      return false;
+      return {};
     }
 
     /**
@@ -781,23 +781,25 @@ namespace rtsp_stream {
     /**
      * @brief Certificates a test recorded as owning a running session.
      *
-     * @return The set, created on first use.
+     * @return The receiver map, created on first use.
      */
-    std::set<std::string> &test_streaming_certs() {
-      static std::set<std::string> certs;
+    auto &test_streaming_certs() {
+      static std::unordered_map<std::string, std::shared_ptr<clipboard_sync::receiver_t>> certs;
       return certs;
     }
   }  // namespace
 
-  bool has_running_session_for_cert(std::string_view cert) {
-    // Drop timed out sessions first so a stale slot cannot answer for a client.
+  std::shared_ptr<clipboard_sync::receiver_t> clipboard_receiver_for_cert(std::string_view cert) {
     server.clear(false);
-
-    if (test_streaming_certs().count(std::string(cert)) != 0) {
-      return true;
+    const auto &receivers = test_streaming_certs();
+    if (const auto it = receivers.find(std::string(cert)); it != receivers.end()) {
+      return it->second;
     }
+    return server.clipboard_receiver_for_cert(cert);
+  }
 
-    return server.has_running_session_for_cert(cert);
+  bool has_running_session_for_cert(std::string_view cert) {
+    return clipboard_receiver_for_cert(cert) != nullptr;
   }
 
   void note_clipboard_by_cert(std::string_view cert, clipboard_sync::clipboard_event_e event) {
@@ -805,7 +807,7 @@ namespace rtsp_stream {
   }
 
   void mark_streaming_cert_for_testing(std::string_view cert) {
-    test_streaming_certs().insert(std::string(cert));
+    test_streaming_certs().emplace(std::string(cert), std::make_shared<clipboard_sync::receiver_t>());
   }
 
   void clear_streaming_certs_for_testing() {

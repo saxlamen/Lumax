@@ -205,6 +205,9 @@ describe('gamepad input configuration', () => {
           keyboard: 'disabled',
           mouse,
           mac_native_mouse: 'enabled',
+          clipboard_sync: 'enabled',
+          clipboard_diagnostics: 'disabled',
+          touch_diagnostics: 'disabled',
         },
       },
       global: {
@@ -233,6 +236,12 @@ describe('gamepad input configuration', () => {
     if (platform === 'macos') {
       expect(wrapper.get('#mac_native_mouse').attributes('default')).toBe('true')
     }
+  })
+
+  it.each(['clipboard_diagnostics', 'touch_diagnostics'])('defaults %s to off on macOS', id => {
+    expect(configTabs.find(tab => tab.id === 'input').options[id]).toBe('disabled')
+    expect(mountInputs('macos').get('#' + id).attributes('default')).toBe('false')
+    expect(mountInputs('windows').find('#' + id).exists()).toBe(false)
   })
 
   it('shows the existing Enable Gamepad Input control on macOS', () => {

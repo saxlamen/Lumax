@@ -18,6 +18,7 @@
   #import <AppKit/AppKit.h>
 
   // local includes
+  #include <src/clipboard_sync.h>
   #include <src/platform/common.h>
 
 namespace {
@@ -36,6 +37,40 @@ namespace {
     return bytes;
   }
 }  // namespace
+
+TEST(ClipboardReceiver, ChecksBytesKindAndPasteboardOwnershipAcrossTokens) {
+  using enum clipboard_sync::write_result_e;
+  clipboard_sync::receiver_t receiver;
+  const std::vector<std::uint8_t> a {'A'};
+  const std::vector<std::uint8_t> b {'B'};
+  ASSERT_EQ(receiver.receive(false, a), applied);
+  const auto first = platf::clipboard::change_count();
+  EXPECT_EQ(receiver.receive(false, a), duplicate);
+  EXPECT_EQ(receiver.receive(false, a, 1), duplicate);
+  EXPECT_EQ(platf::clipboard::change_count(), first);
+  EXPECT_EQ(receiver.receive(false, b, 2), applied);
+  EXPECT_EQ(receiver.receive(false, a), applied);
+  ASSERT_TRUE(platf::clipboard::write_text("local"));
+  EXPECT_EQ(receiver.receive(false, a), applied);
+  EXPECT_EQ(platf::clipboard::read_text(), "A");
+  EXPECT_EQ(receiver.receive(true, a), applied);
+  const auto image_count = platf::clipboard::change_count();
+  EXPECT_EQ(receiver.receive(true, a), duplicate);
+  EXPECT_EQ(platf::clipboard::change_count(), image_count);
+  EXPECT_EQ(receiver.receive(false, a), applied);
+  EXPECT_EQ(receiver.receive(false, {}), applied);
+  EXPECT_EQ(receiver.receive(false, {}), duplicate);
+}
+
+TEST(ClipboardReceiver, FailedWritesRemainRetryable) {
+  using enum clipboard_sync::write_result_e;
+  clipboard_sync::receiver_t receiver;
+  const std::vector<std::uint8_t> invalid {0xff};
+  EXPECT_EQ(receiver.receive(false, invalid), failed);
+  EXPECT_EQ(receiver.receive(false, invalid), failed);
+  EXPECT_EQ(receiver.receive(true, {}), failed);
+  EXPECT_EQ(receiver.receive(true, {}), failed);
+}
 
 TEST(ClipboardMacosTextTest, WrittenTextIsReadBackUnchanged) {
   const std::string text = "Lumax clipboard round trip 剪貼簿";

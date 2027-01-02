@@ -435,9 +435,10 @@ namespace platf {
      * @brief Write UTF-8 text to the system clipboard.
      *
      * @param text UTF-8 text payload.
+     * @param generation Optional output for the pasteboard change count claimed by this write.
      * @return True on success.
      */
-    bool write_text(std::string_view text);
+    bool write_text(std::string_view text, std::int64_t *generation = nullptr);
 
     /**
      * @brief Read image bytes from the system clipboard.
@@ -462,9 +463,10 @@ namespace platf {
      * @brief Write image bytes to the system clipboard.
      *
      * @param image Image bytes in the format the platform clipboard stores.
+     * @param generation Optional output for the pasteboard change count claimed by this write.
      * @return True on success.
      */
-    bool write_image(std::span<const std::uint8_t> image);
+    bool write_image(std::span<const std::uint8_t> image, std::int64_t *generation = nullptr);
 
     /**
      * @brief Write a file URL to the system clipboard.

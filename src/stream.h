@@ -149,6 +149,9 @@ namespace stream {
     const std::string &client_name(session_t &session);
 
 #ifdef __APPLE__
+    /** @brief Share the session clipboard receiver without retaining the session lock. */
+    std::shared_ptr<clipboard_sync::receiver_t> clipboard_receiver(session_t &session);
+
     /**
      * @brief Count one clipboard exchange for a session.
      *

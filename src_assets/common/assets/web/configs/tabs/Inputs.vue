@@ -132,6 +132,14 @@ watch(
               default="true"
     ></Checkbox>
 
+    <Checkbox class="mb-3"
+              v-if="platform === 'macos'"
+              id="clipboard_diagnostics"
+              locale-prefix="config"
+              v-model="config.clipboard_diagnostics"
+              default="false"
+    ></Checkbox>
+
     <!-- Virtual gamepad backend policy -->
     <div class="mb-3" v-if="platform === 'windows' || platform === 'macos'">
       <label for="gamepad_driver" class="form-label">{{ $t('config.gamepad_driver') }}</label>
@@ -356,6 +364,14 @@ watch(
               locale-prefix="config"
               v-model="config.mac_native_mouse"
               default="true"
+    ></Checkbox>
+
+    <Checkbox class="mb-3"
+              v-if="platform === 'macos'"
+              id="touch_diagnostics"
+              locale-prefix="config"
+              v-model="config.touch_diagnostics"
+              default="false"
     ></Checkbox>
 
     <!-- High resolution scrolling support -->

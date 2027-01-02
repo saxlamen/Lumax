@@ -371,15 +371,10 @@ consent prompt for directory ACLs, so the Web UI shows setup steps for correctin
             arrive in a different bit space that carries FEC status, session id and DualSense haptics,
             and no clipboard bit at all.
             <br><br>
-            When sync looks broken, read the reason from the lumax log rather than the client: the offer
-            decision is recorded once per session, and every skipped copy is recorded as a
-            "Clipboard sync" line.
-            <br><br>
-            For successful inbound control frames, compare the kind, token and fingerprint in
-            "Clipboard sync received" lines within one session. Matching fingerprints with different
-            tokens indicate repeated bytes. For references the fingerprint covers the resolved payload.
-            The fingerprint uses a random key per session. Ignore "unavailable" values.
-            These diagnostics omit clipboard contents and do not suppress repeated writes.
+            Lumax skips repeated text or image writes from the same session when the type
+            and bytes match the previous successful write and the Mac pasteboard has not changed.
+            This also applies to HTTP text and items with a zero token. A local copy or a new
+            session allows the same content to be written again. File offers keep their own handling.
             <br><br>
             <strong>Note:</strong> An item larger than the 65500 byte frame a client accepts travels
             out of band. The client uploads it over HTTPS and names the returned id in a reference
@@ -400,6 +395,15 @@ consent prompt for directory ACLs, so the Web UI shows setup steps for correctin
             @endcode</td>
     </tr>
 </table>
+
+### clipboard_diagnostics
+
+Enable **Clipboard Diagnostics** in Input settings or set `clipboard_diagnostics = enabled`.
+The default is `disabled`. Compare `Clipboard sync incoming` and `Clipboard sync duplicate`
+entries for text and images within one session. The log records the type, byte count, token
+and a keyed fingerprint of the resolved payload. A zero token means no token. Fingerprints
+change between sessions. An unavailable fingerprint disables the duplicate check for that item.
+Clipboard contents are omitted. Deduplication works with diagnostics off.
 
 ### gamepad_driver
 
@@ -845,6 +849,12 @@ consent prompt for directory ACLs, so the Web UI shows setup steps for correctin
             @endcode</td>
     </tr>
 </table>
+
+### touch_diagnostics
+
+Enable **Touch Diagnostics** in Input settings or set `touch_diagnostics = enabled`.
+The default is `disabled`. The first 16 touch starts and 16 left clicks per session
+can log coordinates, input routing, display mode and scaling under `TouchDiag`.
 
 ### high_resolution_scrolling
 

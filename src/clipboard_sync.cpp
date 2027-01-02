@@ -14,6 +14,9 @@
 
 // local includes
 #include "src/clipboard_sync.h"
+#include "src/config.h"
+#include "src/logging.h"
+#include "src/platform/common.h"
 
 namespace clipboard_sync {
   fingerprints_t::fingerprints_t():
@@ -37,6 +40,28 @@ namespace clipboard_sync {
       result[2 * i + 1] = hex[digest[i] & 15];
     }
     return result;
+  }
+
+  write_result_e receiver_t::receive(bool image, std::span<const std::uint8_t> bytes, std::uint32_t token) {
+    const auto tag = fingerprints_.tag(bytes);
+    std::lock_guard lock {mutex_};
+    const bool duplicate = generation_ >= 0 && image == last_image_ && tag != "unavailable" && tag == last_tag_ && platf::clipboard::change_count() == generation_;
+    if (config::input.clipboard_diagnostics) {
+      BOOST_LOG(info) << "Clipboard sync " << (duplicate ? "duplicate" : "incoming") << " kind=" << (image ? "image" : "text") << " bytes=" << bytes.size() << " token=" << token << " fingerprint=" << tag;
+    }
+    if (duplicate) {
+      return write_result_e::duplicate;
+    }
+    std::int64_t claimed = -1;
+    const bool written = image ? platf::clipboard::write_image(bytes, &claimed) :
+                                 platf::clipboard::write_text(bytes.empty() ? std::string_view {} : std::string_view {reinterpret_cast<const char *>(bytes.data()), bytes.size()}, &claimed);
+    if (!written) {
+      return write_result_e::failed;
+    }
+    generation_ = claimed;
+    last_tag_ = tag;
+    last_image_ = image;
+    return write_result_e::applied;
   }
 
   const char *offer_name(offer_e offer) {

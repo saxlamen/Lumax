@@ -339,6 +339,8 @@ namespace config {
     bool native_pen_touch;  ///< Enable native pen and touch injection.
     bool clipboard_sync;  ///< Enable bidirectional clipboard sync during streaming sessions.
     bool mac_native_mouse;  ///< Prefer HID after a relative mouse packet.
+    bool touch_diagnostics;  ///< Trace touch routing and click coordinates.
+    bool clipboard_diagnostics;  ///< Trace clipboard tokens and session-local fingerprints.
     bool mac_native_touch;  ///< Prefer the macOS DriverKit touchscreen backend.
   };
 

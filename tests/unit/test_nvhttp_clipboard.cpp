@@ -161,6 +161,22 @@ namespace {
     EXPECT_EQ(response.body, "host clipboard over HTTP");
   }
 
+  TEST_F(ClipboardActionsTest, RepeatedPostsSucceedWithoutReplacingAnUnchangedPasteboard) {
+    mark_streaming();
+    ASSERT_EQ(write("?type=text", "first").status, "200");
+    const auto first = platf::clipboard::change_count();
+    EXPECT_EQ(write("?type=text", "first").status, "200");
+    EXPECT_EQ(platf::clipboard::change_count(), first);
+    ASSERT_TRUE(platf::clipboard::write_text("local"));
+    ASSERT_EQ(write("?type=text", "first").status, "200");
+    EXPECT_EQ(platf::clipboard::read_text(), "first");
+    const auto before_reconnect = platf::clipboard::change_count();
+    rtsp_stream::clear_streaming_certs_for_testing();
+    mark_streaming();
+    EXPECT_EQ(write("?type=text", "first").status, "200");
+    EXPECT_NE(platf::clipboard::change_count(), before_reconnect);
+  }
+
   TEST_F(ClipboardActionsTest, WriteReplacesTheHostClipboardWhileStreaming) {
     ASSERT_TRUE(platf::clipboard::write_text("previous"));
 

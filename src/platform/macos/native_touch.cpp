@@ -4,6 +4,7 @@
  */
 #include "native_touch.h"
 
+#include "src/config.h"
 #include "src/logging.h"
 
 #include <algorithm>
@@ -344,7 +345,7 @@ namespace platf::macos {
     }
     const auto report = contacts_.update(type, id, position);
     const bool sent = report && send(*report);
-    if (type == LI_TOUCH_EVENT_DOWN && position && traced_downs_ < 16) {
+    if (config::input.touch_diagnostics && type == LI_TOUCH_EVENT_DOWN && position && traced_downs_ < 16) {
       ++traced_downs_;
       const auto bounds = CGDisplayBounds(display_);
       BOOST_LOG(info) << "TouchDiag mode=" << has_mode << " pixels=" << active_w << 'x' << active_h << " bounds=" << bounds.size.width << 'x' << bounds.size.height << " before=" << (*before)[0] << ',' << (*before)[1] << " after=" << (*position)[0] << ',' << (*position)[1] << " sent=" << sent;

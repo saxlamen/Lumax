@@ -105,7 +105,7 @@ namespace platf::clipboard {
     }
   }
 
-  bool write_text(std::string_view text) {
+  bool write_text(std::string_view text, std::int64_t *generation) {
     @autoreleasepool {
       NSString *str = [[NSString alloc] initWithBytes:text.data()
                                                length:text.size()
@@ -114,10 +114,13 @@ namespace platf::clipboard {
         return false;
       }
       NSPasteboard *pb = [NSPasteboard generalPasteboard];
-      [pb clearContents];
+      const auto claimed = static_cast<std::int64_t>([pb clearContents]);
       const BOOL ok = [pb setString:str forType:NSPasteboardTypeString];
       if (ok) {
-        g_last_written_change_count.store(static_cast<std::int64_t>([pb changeCount]), std::memory_order_relaxed);
+        if (generation) {
+          *generation = claimed;
+        }
+        g_last_written_change_count.store(claimed, std::memory_order_relaxed);
       }
       return ok == YES;
     }
@@ -237,7 +240,7 @@ namespace platf::clipboard {
     }
   }
 
-  bool write_image(std::span<const std::uint8_t> image) {
+  bool write_image(std::span<const std::uint8_t> image, std::int64_t *generation) {
     @autoreleasepool {
       NSData *data = make_data(image);
       if (!data) {
@@ -245,10 +248,13 @@ namespace platf::clipboard {
       }
 
       NSPasteboard *pb = [NSPasteboard generalPasteboard];
-      [pb clearContents];
+      const auto claimed = static_cast<std::int64_t>([pb clearContents]);
       const BOOL ok = [pb setData:data forType:NSPasteboardTypePNG];
       if (ok) {
-        g_last_written_change_count.store(static_cast<std::int64_t>([pb changeCount]), std::memory_order_relaxed);
+        if (generation) {
+          *generation = claimed;
+        }
+        g_last_written_change_count.store(claimed, std::memory_order_relaxed);
       }
       return ok == YES;
     }

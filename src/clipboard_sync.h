@@ -21,6 +21,7 @@
 // standard includes
 #include <array>
 #include <cstdint>
+#include <mutex>
 #include <span>
 #include <string>
 #include <vector>
@@ -42,6 +43,27 @@ namespace clipboard_sync {
   private:
     std::array<unsigned char, 32> key_ {};  ///< Never logged or persisted.
     bool ready_;  ///< Whether the random key was generated successfully.
+  };
+
+  /** @brief Result of applying a client clipboard item to the host. */
+  enum class write_result_e {
+    applied,  ///< Replaced the clipboard.
+    duplicate,  ///< The same item still owns the clipboard.
+    failed,  ///< The platform refused the write.
+  };
+
+  /** @brief Last successful text or image write for one session across both transports. */
+  class receiver_t {
+  public:
+    /** @brief Apply the payload unless the same kind and bytes still own the pasteboard. */
+    write_result_e receive(bool image, std::span<const std::uint8_t> bytes, std::uint32_t token = 0);
+
+  private:
+    std::mutex mutex_;  ///< Serialize control and HTTP writes for this session.
+    fingerprints_t fingerprints_;  ///< Session-local tags, never plaintext.
+    std::string last_tag_;  ///< Last successfully applied payload tag.
+    std::int64_t generation_ = -1;  ///< Pasteboard generation owned by the last write.
+    bool last_image_ = false;  ///< Whether the last payload was an image.
   };
 
   /**

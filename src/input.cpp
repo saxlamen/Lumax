@@ -1069,7 +1069,9 @@ namespace input {
 
     const auto [x_out, y_out] = rotate_to_output({tpcoords->first - touch_port.offset_x, tpcoords->second - touch_port.offset_y}, touch_port);
 #ifdef __APPLE__
-    input->last_absolute = {x, y, width, height, x_out + touch_port.offset_x, y_out + touch_port.offset_y};
+    if (config::input.touch_diagnostics) {
+      input->last_absolute = {x, y, width, height, x_out + touch_port.offset_x, y_out + touch_port.offset_y};
+    }
     input->native_mouse.absolute();
 #endif
     platf::abs_mouse(platf_input, platform_touch_port(touch_port), x_out + touch_port.offset_x, y_out + touch_port.offset_y);
@@ -1090,7 +1092,7 @@ namespace input {
     auto button = util::endian::big(packet->button);
 #ifdef __APPLE__
     if (button == BUTTON_LEFT) {
-      if (!release && input->mouse_samples < 16) {
+      if (config::input.touch_diagnostics && !release && input->mouse_samples < 16) {
         const auto &a = input->last_absolute;
         BOOST_LOG(info) << "TouchDiag left=" << ++input->mouse_samples << " last_abs=" << a[0] << ',' << a[1] << " size=" << a[2] << 'x' << a[3] << " mapped=" << a[4] << ',' << a[5];
       }
@@ -2105,7 +2107,7 @@ namespace input {
    */
   void passthrough(std::shared_ptr<input_t> &input, PSS_TOUCH_PACKET packet) {
 #ifdef __APPLE__
-    const bool trace = packet->eventType == LI_TOUCH_EVENT_DOWN && input->touch_samples < 16;
+    const bool trace = config::input.touch_diagnostics && packet->eventType == LI_TOUCH_EVENT_DOWN && input->touch_samples < 16;
     if (trace) {
       BOOST_LOG(info) << "TouchDiag down=" << ++input->touch_samples << " raw=" << from_clamped_netfloat(packet->x, 0.f, 1.f) << ',' << from_clamped_netfloat(packet->y, 0.f, 1.f) << " native=" << config::input.native_pen_touch << " mac=" << config::input.mac_native_touch;
     }
